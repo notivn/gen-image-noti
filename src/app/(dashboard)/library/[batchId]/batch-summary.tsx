@@ -1,7 +1,9 @@
 "use client"
-// Progress card of a batch (bar + counters + "you can leave" hint, or why the progress stopped updating) with the
-// collapsible batch details: facts (absolute creation time in APP_TIMEZONE), note / scene text, the input images (each
-// opens the shared lightbox) and the final prompt sent to the AI (collapsed).
+// Batch summary card: counters (+ a progress bar only while running, "you can leave" hint, or why the progress
+// stopped updating) and the batch details: facts (absolute creation time in APP_TIMEZONE), note / scene text, the
+// input images (each opens the shared lightbox) and the final prompt sent to the AI (collapsed).
+// Phones/tablets: the card sits above the grid and the details are collapsible. lg+: it is the sticky right column
+// next to the grid and the details are always shown (the toggle is only a phone affordance).
 import * as React from "react"
 import { ArrowDown01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -40,10 +42,10 @@ function Fact({
 
 function InputThumb({ assetId, label }: { assetId: string; label: string }) {
   return (
-    <figure className="flex w-20 flex-col gap-1">
+    <figure className="flex w-24 flex-col gap-1">
       <ZoomableImage
         images={[{ src: mediaSrc(assetId), alt: label }]}
-        className="aspect-square w-20 overflow-hidden rounded-xl border bg-muted"
+        className="aspect-square w-24 overflow-hidden rounded-xl border bg-muted"
       >
         {/* eslint-disable-next-line @next/next/no-img-element -- auth-gated media route */}
         <img
@@ -128,6 +130,7 @@ export function BatchSummary({
   timeZone: string
 }) {
   const [open, setOpen] = React.useState(false)
+  const detailsId = React.useId()
   const chips = [
     counts.done > 0 && {
       key: "done",
@@ -180,22 +183,20 @@ export function BatchSummary({
           <p className="text-sm font-medium tabular-nums">
             {t.batch.progress(counts.finished, counts.total)}
           </p>
-          <p className="text-sm text-muted-foreground tabular-nums">
-            {counts.percent}%
-          </p>
-        </div>
-        <Progress
-          value={counts.percent}
-          aria-label={t.batch.progressLabel}
-          className={cn(
-            "h-2",
-            // finished without errors: success tone; otherwise the brand bar
-            !running &&
-              counts.failed === 0 &&
-              counts.done > 0 &&
-              "[&_[data-slot=progress-indicator]]:bg-success"
+          {running && (
+            <p className="text-sm text-muted-foreground tabular-nums">
+              {counts.percent}%
+            </p>
           )}
-        />
+        </div>
+        {/* a finished batch already says "Hoàn tất" in the header: no full-width 100% bar, only the counters */}
+        {running && (
+          <Progress
+            value={counts.percent}
+            aria-label={t.batch.progressLabel}
+            className="h-2"
+          />
+        )}
         {chips.length > 0 && (
           <p className="flex flex-wrap gap-x-3 gap-y-1 text-[13px] leading-5 text-muted-foreground tabular-nums">
             {chips.map((c) => (
@@ -238,8 +239,15 @@ export function BatchSummary({
           </p>
         )}
       </CardContent>
-      <Collapsible open={open} onOpenChange={setOpen} className="border-t">
-        <CollapsibleTrigger className="flex min-h-11 w-full items-center justify-between gap-2 px-4 text-sm font-medium outline-none hover:bg-muted/40 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset lg:px-5">
+      <div className="border-t">
+        {/* phones / tablets: a toggle; lg+: a plain heading, the details are always shown */}
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={detailsId}
+          onClick={() => setOpen((o) => !o)}
+          className="flex min-h-11 w-full items-center justify-between gap-2 px-4 text-sm font-medium outline-none hover:bg-muted/40 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset lg:hidden"
+        >
           {t.batch.details}
           <HugeiconsIcon
             icon={ArrowDown01Icon}
@@ -250,9 +258,18 @@ export function BatchSummary({
             )}
             aria-hidden
           />
-        </CollapsibleTrigger>
-        <CollapsibleContent className="flex flex-col gap-4 px-4 pb-4 lg:px-5 lg:pb-5">
-          <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+        </button>
+        <h2 className="px-5 pt-4 text-sm font-semibold max-lg:hidden">
+          {t.batch.details}
+        </h2>
+        <div
+          id={detailsId}
+          className={cn(
+            "flex-col gap-4 px-4 pb-4 lg:px-5 lg:pt-3 lg:pb-5",
+            open ? "flex" : "hidden lg:flex"
+          )}
+        >
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4 lg:grid-cols-2">
             <Fact label={t.batch.createdAt}>
               <time dateTime={batch.createdAt} className="tabular-nums">
                 {`${formatDate(batch.createdAt, timeZone)} ${formatTime(batch.createdAt, timeZone)}`}
@@ -271,7 +288,7 @@ export function BatchSummary({
             )}
           </dl>
           {(batch.userNote || batch.sceneText) && (
-            <dl className="grid gap-3 sm:grid-cols-2">
+            <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
               {batch.userNote && (
                 <Fact label={t.batch.note}>
                   <span className="font-normal whitespace-pre-line">
@@ -301,8 +318,8 @@ export function BatchSummary({
             </div>
           )}
           <FinalPrompt items={items} />
-        </CollapsibleContent>
-      </Collapsible>
+        </div>
+      </div>
     </Card>
   )
 }

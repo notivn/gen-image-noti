@@ -514,158 +514,170 @@ export function BatchView({
         primaryAction={primaryAction}
       />
 
-      <BatchSummary
-        batch={batch}
-        items={items}
-        counts={counts}
-        running={running}
-        stale={stale}
-        lost={lost}
-        isOwner={isOwner}
-        timeZone={timeZone}
-      />
+      {/* phones: summary above the grid; lg+: grid left, sticky summary right (same columns as Tạo ảnh) */}
+      <div className="flex flex-col gap-4 md:gap-5 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-6">
+        <aside className="lg:sticky lg:top-[calc(var(--app-topbar-offset,0px)+1rem)] lg:col-start-2 lg:row-start-1">
+          <BatchSummary
+            batch={batch}
+            items={items}
+            counts={counts}
+            running={running}
+            stale={stale}
+            lost={lost}
+            isOwner={isOwner}
+            timeZone={timeZone}
+          />
+        </aside>
 
-      <section
-        aria-labelledby="batch-items-title"
-        className="flex flex-col gap-3"
-      >
-        <div className="flex min-h-10 items-center justify-between gap-3">
-          <h2 id="batch-items-title" className="text-base font-semibold">
-            {t.batch.itemsLabel}{" "}
-            <span className="font-normal text-muted-foreground tabular-nums">
-              ({items.length})
-            </span>
-          </h2>
-          {doneItems.length > 0 &&
-            (selecting ? (
-              <Button
-                variant="ghost"
-                onClick={endSelect}
-                className="pointer-coarse:h-10"
-              >
-                {t.selection.done}
-              </Button>
-            ) : (
-              <Button
-                variant="ghost"
-                onClick={() => startSelect()}
-                className="pointer-coarse:h-10"
-              >
-                <HugeiconsIcon
-                  icon={CheckListIcon}
-                  strokeWidth={2}
-                  data-icon="inline-start"
-                  aria-hidden
-                />
-                {t.actions.select}
-              </Button>
-            ))}
-        </div>
-        {doneItems.length > 1 && !selecting && (
-          <p className="text-[13px] leading-5 text-muted-foreground pointer-fine:hidden">
-            {t.selection.hintLongPress}
-          </p>
-        )}
-        <ul
-          aria-label={t.batch.itemsLabel}
-          className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4 2xl:grid-cols-5"
-        >
-          {items.map((item) => (
-            <ItemTile
-              key={item.id}
-              item={item}
-              aspect={aspect}
-              selecting={selecting}
-              selected={selected.has(item.id)}
-              canManage={canManage}
-              canLogo={canManage}
-              canShare={canShare}
-              retrying={retrying.has(item.id)}
-              editHref={editHref}
-              onOpen={() => setViewerId(item.id)}
-              onToggle={() => toggle(item.id)}
-              onStartSelect={() => startSelect(item.id)}
-              onRetry={() => void retryOne(item.id)}
-              onAction={(a) => onTileAction(item, a)}
-            />
-          ))}
-        </ul>
-      </section>
-
-      {selecting && (
-        <div
-          role="toolbar"
-          aria-label={t.selection.label}
-          className="glass-strong sticky bottom-[calc(var(--app-bottom-offset)+0.5rem)] z-30 flex flex-col gap-2 rounded-2xl p-2 shadow-lg ring-1 ring-foreground/10 sm:flex-row sm:items-center sm:justify-between sm:p-3"
-        >
-          <div className="flex items-center justify-between gap-2 px-2 sm:justify-start">
-            <p className="text-sm font-medium tabular-nums" aria-live="polite">
-              {selected.size > 0
-                ? t.selection.count(selectedItems.length)
-                : t.selection.none}
-            </p>
-            <Button
-              variant="link"
-              size="sm"
-              className="h-10 px-2 sm:h-8"
-              onClick={() =>
-                setSelected(
-                  selectedItems.length === doneItems.length
-                    ? new Set()
-                    : new Set(doneItems.map((i) => i.id))
-                )
-              }
+        <div className="flex min-w-0 flex-col gap-4 lg:col-start-1 lg:row-start-1">
+          <section
+            aria-labelledby="batch-items-title"
+            className="flex flex-col gap-3"
+          >
+            <div className="flex min-h-10 items-center justify-between gap-3">
+              <h2 id="batch-items-title" className="text-base font-semibold">
+                {t.batch.itemsLabel}{" "}
+                <span className="font-normal text-muted-foreground tabular-nums">
+                  ({items.length})
+                </span>
+              </h2>
+              {doneItems.length > 0 &&
+                (selecting ? (
+                  <Button
+                    variant="ghost"
+                    onClick={endSelect}
+                    className="pointer-coarse:h-10"
+                  >
+                    {t.selection.done}
+                  </Button>
+                ) : (
+                  <Button
+                    variant="ghost"
+                    onClick={() => startSelect()}
+                    className="pointer-coarse:h-10"
+                  >
+                    <HugeiconsIcon
+                      icon={CheckListIcon}
+                      strokeWidth={2}
+                      data-icon="inline-start"
+                      aria-hidden
+                    />
+                    {t.actions.select}
+                  </Button>
+                ))}
+            </div>
+            {doneItems.length > 1 && !selecting && (
+              <p className="text-[13px] leading-5 text-muted-foreground pointer-fine:hidden">
+                {t.selection.hintLongPress}
+              </p>
+            )}
+            <ul
+              aria-label={t.batch.itemsLabel}
+              // fixed-size tiles that fill rows (auto-fill), so a 2-image batch stays 2 normal tiles instead of
+              // stretching each one to a fifth of a wide screen
+              className="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] sm:gap-3 xl:grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] 2xl:grid-cols-[repeat(auto-fill,minmax(16rem,1fr))]"
             >
-              {selectedItems.length === doneItems.length
-                ? t.selection.clear
-                : t.selection.selectAll}
-            </Button>
-          </div>
-          <div className="grid auto-cols-fr grid-flow-col gap-1 sm:flex sm:items-center sm:gap-2">
-            <BarButton
-              icon={Download04Icon}
-              label={t.selection.download}
-              disabled={selectedItems.length === 0}
-              onClick={() => download(selectedItems)}
-            />
-            {canShare && (
-              <BarButton
-                icon={Share08Icon}
-                label={t.selection.share}
-                disabled={selectedItems.length === 0}
-                onClick={() => void share(selectedItems)}
-              />
-            )}
-            {canManage && (
-              <BarButton
-                icon={Stamp01Icon}
-                label={t.selection.logo}
-                disabled={selectedItems.length === 0}
-                onClick={() => setLogoFor(selectedItems)}
-              />
-            )}
-            {canManage && (
-              <BarButton
-                icon={Delete02Icon}
-                label={t.selection.delete}
-                destructive
-                disabled={selectedItems.length === 0}
-                onClick={() =>
-                  ask({
-                    kind: "deleteItems",
-                    ids: selectedItems.map((i) => i.id),
-                  })
-                }
-              />
-            )}
-            <BarButton
-              icon={Cancel01Icon}
-              label={t.selection.done}
-              onClick={endSelect}
-            />
-          </div>
+              {items.map((item) => (
+                <ItemTile
+                  key={item.id}
+                  item={item}
+                  aspect={aspect}
+                  selecting={selecting}
+                  selected={selected.has(item.id)}
+                  canManage={canManage}
+                  canLogo={canManage}
+                  canShare={canShare}
+                  retrying={retrying.has(item.id)}
+                  editHref={editHref}
+                  onOpen={() => setViewerId(item.id)}
+                  onToggle={() => toggle(item.id)}
+                  onStartSelect={() => startSelect(item.id)}
+                  onRetry={() => void retryOne(item.id)}
+                  onAction={(a) => onTileAction(item, a)}
+                />
+              ))}
+            </ul>
+          </section>
+
+          {selecting && (
+            <div
+              role="toolbar"
+              aria-label={t.selection.label}
+              className="glass-strong sticky bottom-[calc(var(--app-bottom-offset)+0.5rem)] z-30 flex flex-col gap-2 rounded-2xl p-2 shadow-lg ring-1 ring-foreground/10 sm:flex-row sm:items-center sm:justify-between sm:p-3"
+            >
+              <div className="flex items-center justify-between gap-2 px-2 sm:justify-start">
+                <p
+                  className="text-sm font-medium tabular-nums"
+                  aria-live="polite"
+                >
+                  {selected.size > 0
+                    ? t.selection.count(selectedItems.length)
+                    : t.selection.none}
+                </p>
+                <Button
+                  variant="link"
+                  size="sm"
+                  className="h-10 px-2 sm:h-8"
+                  onClick={() =>
+                    setSelected(
+                      selectedItems.length === doneItems.length
+                        ? new Set()
+                        : new Set(doneItems.map((i) => i.id))
+                    )
+                  }
+                >
+                  {selectedItems.length === doneItems.length
+                    ? t.selection.clear
+                    : t.selection.selectAll}
+                </Button>
+              </div>
+              <div className="grid auto-cols-fr grid-flow-col gap-1 sm:flex sm:items-center sm:gap-2">
+                <BarButton
+                  icon={Download04Icon}
+                  label={t.selection.download}
+                  disabled={selectedItems.length === 0}
+                  onClick={() => download(selectedItems)}
+                />
+                {canShare && (
+                  <BarButton
+                    icon={Share08Icon}
+                    label={t.selection.share}
+                    disabled={selectedItems.length === 0}
+                    onClick={() => void share(selectedItems)}
+                  />
+                )}
+                {canManage && (
+                  <BarButton
+                    icon={Stamp01Icon}
+                    label={t.selection.logo}
+                    disabled={selectedItems.length === 0}
+                    onClick={() => setLogoFor(selectedItems)}
+                  />
+                )}
+                {canManage && (
+                  <BarButton
+                    icon={Delete02Icon}
+                    label={t.selection.delete}
+                    destructive
+                    disabled={selectedItems.length === 0}
+                    onClick={() =>
+                      ask({
+                        kind: "deleteItems",
+                        ids: selectedItems.map((i) => i.id),
+                      })
+                    }
+                  />
+                )}
+                <BarButton
+                  icon={Cancel01Icon}
+                  label={t.selection.done}
+                  onClick={endSelect}
+                />
+              </div>
+            </div>
+          )}
         </div>
-      )}
+      </div>
 
       {viewerIndex >= 0 && (
         <ImageLightbox
