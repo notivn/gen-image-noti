@@ -34,8 +34,11 @@ Ngoai `upstream/` (khong bao gio sua):
 
 ### Patch dang ap dung
 
-Chua co patch nao trong `patches/` (xem `patches/README.md` cho cac patch du kien, cho kiem
-tren tai khoan that). Viet hoa giao dien + chuoi loi backend lam o buoc build bang `i18n/`
+| Patch | Muc dich | Ap o dau |
+|---|---|---|
+| `english-locale.patch` (2026-12-09) | Doi `OAI-Language`/`Accept-Language` zh-CN -> en-US, van tay trinh duyet `language-zh-CN` -> `en-US`, 2 cau goi y prompt anh tieng Trung -> tieng Anh. Truoc do ChatGPT dat ten cuoc chat va gui thong bao "anh da xong" bang tieng Trung. | `services/openai_backend_api.py`, `utils/pow.py`, `services/protocol/conversation.py`; Dockerfile ap TRUOC `vietnamize` |
+
+Cac patch con lai van la du kien (xem `patches/README.md`). Viet hoa giao dien + chuoi loi backend lam o buoc build bang `i18n/`
 (giu nguyen tu topskill).
 
 ## Nguyen tac BAT BIEN

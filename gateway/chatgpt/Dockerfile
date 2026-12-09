@@ -113,6 +113,14 @@ COPY upstream/services ./services
 COPY upstream/utils ./utils
 COPY upstream/scripts ./scripts
 
+# --- GEN-IMAGE PATCH (2026-12-09): english-locale.patch ---------------------
+# upstream sends OAI-Language/Accept-Language zh-CN, a zh-CN browser fingerprint and Chinese
+# image-prompt hints, so ChatGPT titled chats and sent "image ready" notifications in Chinese.
+# Applied BEFORE vietnamize (which would otherwise rewrite the hint strings the patch matches).
+# git apply fails the build if upstream drifted; never applied loosely.
+COPY patches/english-locale.patch /tmp/patches/english-locale.patch
+RUN git apply --verbose /tmp/patches/english-locale.patch && rm -rf /tmp/patches
+
 # --- PHA 3: Viet hoa chuoi TIENG TRUNG hien thi ra san pham sang tieng Viet ---
 # Chay SAU khi copy source (can source ton tai de thay). Tu dien CHI chua chuoi
 # display-only da xac minh khong bi so sanh (an toan). Nguon upstream/ trong git

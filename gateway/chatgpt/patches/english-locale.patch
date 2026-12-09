@@ -1,0 +1,57 @@
+diff -ru a/services/openai_backend_api.py b/services/openai_backend_api.py
+--- a/services/openai_backend_api.py
++++ b/services/openai_backend_api.py
+@@ -261,7 +261,7 @@
+             "User-Agent": self.user_agent,
+             "Origin": self.base_url,
+             "Referer": self.base_url + "/",
+-            "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8,en-US;q=0.7",
++            "Accept-Language": "en-US,en;q=0.9",
+             "Cache-Control": "no-cache",
+             "Pragma": "no-cache",
+             "Priority": "u=1, i",
+@@ -279,7 +279,7 @@
+             "Sec-Fetch-Site": "same-origin",
+             "OAI-Device-Id": self.device_id,
+             "OAI-Session-Id": self.session_id,
+-            "OAI-Language": "zh-CN",
++            "OAI-Language": "en-US",
+             "OAI-Client-Version": self.client_version,
+             "OAI-Client-Build-Number": self.client_build_number,
+         })
+@@ -631,7 +631,7 @@
+         return {
+             "User-Agent": self.user_agent,
+             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+-            "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
++            "Accept-Language": "en-US,en;q=0.9",
+             "Sec-Ch-Ua": self.session.headers["Sec-Ch-Ua"],
+             "Sec-Ch-Ua-Mobile": self.session.headers["Sec-Ch-Ua-Mobile"],
+             "Sec-Ch-Ua-Platform": self.session.headers["Sec-Ch-Ua-Platform"],
+diff -ru a/services/protocol/conversation.py b/services/protocol/conversation.py
+--- a/services/protocol/conversation.py
++++ b/services/protocol/conversation.py
+@@ -436,9 +436,9 @@
+ def build_image_prompt(prompt: str, size: str | None, quality: str = "auto") -> str:
+     hints = []
+     if size:
+-        hints.append(f"输出图片尺寸为 {size}。")
++        hints.append(f"Output image size: {size}. ")
+     if quality:
+-        hints.append(f"输出图片质量为 {quality}。")
++        hints.append(f"Output image quality: {quality}.")
+     return f"{prompt.strip()}\n\n{''.join(hints)}" if hints else prompt
+ 
+ 
+diff -ru a/utils/pow.py b/utils/pow.py
+--- a/utils/pow.py
++++ b/utils/pow.py
+@@ -87,7 +87,7 @@
+         "doNotTrack",
+         "serial−[object Serial]",
+         "pdfViewerEnabled−true",
+-        "language−zh-CN",
++        "language−en-US",
+         "geolocation−[object Geolocation]",
+         "userAgentData−[object NavigatorUAData]",
+         "getUserMedia−function getUserMedia() { [native code] }",
