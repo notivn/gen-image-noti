@@ -23,7 +23,10 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: open ? tAuth.setup.metaTitle : common.notFound.metaTitle }
 }
 
-/** First run only: 404 as soon as any user exists (the action re-checks under a lock). */
+/**
+ * First run only: 404 as soon as any user exists (the action re-checks under a lock).
+ * No loading.tsx here on purpose: a Suspense boundary streams a 200 before notFound() runs.
+ */
 export default async function SetupPage() {
   if ((await countUsers()) > 0) notFound()
   const configured = !!process.env.SETUP_TOKEN?.trim()
