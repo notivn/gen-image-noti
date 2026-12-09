@@ -32,6 +32,7 @@ import { ensurePromptTemplatesSeeded } from "@/server/seed/prompt-templates"
 import { listCharacterItems } from "@/server/services/characters"
 import { listLogoPresetItems } from "@/server/services/logo-presets"
 import { listPromptTemplateItems } from "@/server/services/prompt-templates"
+import { getSetting } from "@/server/settings/app-settings"
 
 import { AssetsTabs } from "./assets-tabs"
 import { logoPresetActions } from "./logos/logo-actions"
@@ -76,9 +77,20 @@ const ADD_HREF: Record<Exclude<AssetTab, "characters">, string> = {
 }
 
 /** The tab's add action as THE brand button of the page. */
-function AddButton({ tab }: { tab: AssetTab }) {
+function AddButton({
+  tab,
+  maxUploadEdge,
+}: {
+  tab: AssetTab
+  maxUploadEdge: number
+}) {
   if (tab === "characters")
-    return <AddCharacterButton actions={characterActions} />
+    return (
+      <AddCharacterButton
+        actions={characterActions}
+        maxUploadEdge={maxUploadEdge}
+      />
+    )
   return (
     <Button variant="brand" className="h-10 md:h-9" asChild>
       <Link href={ADD_HREF[tab]}>
@@ -104,11 +116,15 @@ export default async function AssetsPage({
   const tab = parseAssetTab((await searchParams).tab)
   // first visit of a fresh install: starter prompt templates (idempotent, no-op once anything exists)
   await ensurePromptTemplatesSeeded()
-  const [chars, logos, prompts] = await Promise.all([
+  const [chars, logos, prompts, imageSettings] = await Promise.all([
     listCharacterItems(),
     listLogoPresetItems(),
     listPromptTemplateItems({ includeInactive: isAdmin }),
+    getSetting("image_processing"),
   ])
+  const addButton = (
+    <AddButton tab={tab} maxUploadEdge={imageSettings.maxUploadEdge} />
+  )
   const counts = {
     characters: chars.length,
     logos: logos.length,
@@ -124,7 +140,7 @@ export default async function AssetsPage({
         className="pb-0"
         title={t.title}
         description={t.description}
-        primaryAction={canAdd && !isEmpty ? <AddButton tab={tab} /> : undefined}
+        primaryAction={canAdd && !isEmpty ? addButton : undefined}
       />
       <AssetsTabs value={tab} counts={counts} />
       {isEmpty ? (
@@ -139,7 +155,7 @@ export default async function AssetsPage({
             }
             action={
               canAdd ? (
-                <AddButton tab={tab} />
+                addButton
               ) : (
                 <Button variant="brand" className="h-10 md:h-9" asChild>
                   <Link href="/studio">{t.goStudio}</Link>

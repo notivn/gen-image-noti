@@ -113,6 +113,9 @@ export const auth = {
       "Bạn đang dùng mật khẩu tạm do quản trị viên cấp. Hãy đặt mật khẩu mới để tiếp tục. Sau khi đổi, các thiết bị khác bị đăng xuất.",
     current: "Mật khẩu hiện tại",
     currentForcedHint: "Mật khẩu tạm bạn vừa dùng để đăng nhập.",
+    currentPrefilled:
+      "Đã điền sẵn mật khẩu tạm bạn vừa dùng để đăng nhập. Chỉ cần đặt mật khẩu mới.",
+    currentRetype: "Nhập lại mật khẩu tạm",
     next: "Mật khẩu mới",
     nextHint: "Ít nhất 8 ký tự, khác mật khẩu hiện tại.",
     confirm: "Nhập lại mật khẩu mới",

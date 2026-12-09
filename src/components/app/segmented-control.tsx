@@ -51,8 +51,9 @@ export function SegmentedControl<T extends string>({
           key={o.value}
           value={o.value}
           aria-label={o.ariaLabel}
+          // GEN-IMAGE: pointer-coarse min-h-10 (was min-h-9) so each option is a 40px touch target.
           className={cn(
-            "inline-flex min-h-8 flex-auto items-center justify-center rounded-xl px-2 py-1 text-[13px] pointer-coarse:min-h-9 font-medium whitespace-nowrap text-muted-foreground transition-colors outline-none sm:px-3 sm:text-sm",
+            "inline-flex min-h-8 flex-auto items-center justify-center rounded-xl px-2 py-1 text-[13px] pointer-coarse:min-h-10 font-medium whitespace-nowrap text-muted-foreground transition-colors outline-none sm:px-3 sm:text-sm",
             "hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50",
             "data-[state=on]:bg-card data-[state=on]:text-foreground data-[state=on]:shadow-sm data-[state=on]:ring-1 data-[state=on]:ring-border",
             "dark:data-[state=on]:bg-input/50",

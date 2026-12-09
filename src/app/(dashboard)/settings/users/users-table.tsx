@@ -37,6 +37,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { common } from "@/lib/i18n/vi/common"
 import { users as tUsers } from "@/lib/i18n/vi/users"
 import { REAUTH_REQUIRED_FIELD } from "@/lib/schemas/reauth"
 
@@ -297,19 +298,21 @@ export function UsersTable({
     [currentUserId, openDialog]
   )
 
+  /** null result = the request never got an answer (network), not a missing user */
   async function runConfirm(
-    fn: () => Promise<{ ok: boolean; error?: string; message?: string } | null>
+    fn: () => Promise<{ ok: boolean; error?: string; message?: string } | null>,
+    fallback: string
   ) {
     const res = await fn().catch(() => null)
     if (!res) {
-      toast.error(tUsers.errors.notFound)
+      toast.error(common.networkError)
       return false
     }
     if (!res.ok) {
-      toast.error(res.error)
+      toast.error(res.error ?? common.genericError)
       return false
     }
-    toast.success(res.message)
+    toast.success(res.message ?? fallback)
     refresh()
     return true
   }
@@ -419,7 +422,7 @@ export function UsersTable({
               setDialog({ ...dialog, fresh: false })
               return false
             }
-            return runConfirm(async () => res)
+            return runConfirm(async () => res, tUsers.toast.twoFactorReset)
           }}
         />
       )}
@@ -470,8 +473,9 @@ export function UsersTable({
             }
             confirmLabel={banning ? tUsers.ban.confirm : tUsers.unban.confirm}
             onConfirm={() =>
-              runConfirm(() =>
-                actions.setBanned({ userId: target.id, banned: banning })
+              runConfirm(
+                () => actions.setBanned({ userId: target.id, banned: banning }),
+                banning ? tUsers.toast.banned : tUsers.toast.unbanned
               )
             }
           />

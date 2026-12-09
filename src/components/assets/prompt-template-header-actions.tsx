@@ -24,6 +24,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { assets as tAssets } from "@/lib/i18n/vi/assets"
+import { common } from "@/lib/i18n/vi/common"
 
 import { studioHref } from "./prompt-template-list"
 import type { PromptTemplateActions } from "./types"
@@ -42,23 +43,23 @@ export function PromptTemplateHeaderActions({
 
   async function duplicate() {
     const res = await actions.duplicate({ id: template.id }).catch(() => null)
-    if (!res) return toast.error(tAssets.uploadErrors.network)
+    if (!res) return toast.error(common.networkError)
     if (!res.ok) return toast.error(res.error)
-    toast.success(res.message)
+    toast.success(res.message ?? t.duplicated)
     router.push(`/assets/prompts/${res.data.id}`)
   }
 
   async function remove() {
     const res = await actions.remove({ id: template.id }).catch(() => null)
     if (!res) {
-      toast.error(tAssets.uploadErrors.network)
+      toast.error(common.networkError)
       return false
     }
     if (!res.ok) {
       toast.error(res.error)
       return false
     }
-    toast.success(res.message)
+    toast.success(res.message ?? t.deleted)
     if (res.data.result === "deleted") router.replace("/assets?tab=prompts")
     else router.refresh()
   }

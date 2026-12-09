@@ -2,6 +2,8 @@
 
 // /settings/image-processing form: JPG quality, master PNG, watermark removal, EXIF phones + date range, upload size,
 // retention. Validated with the shared zod schema on both sides; the server action writes app_settings + activity log.
+// Same save pattern as the Kho editors: dirty state, a leave warning while unsaved, and a sticky glass bar at the
+// bottom ("Có thay đổi chưa lưu", "Huỷ thay đổi", brand "Lưu cài đặt" enabled only when something changed).
 import * as React from "react"
 import { Alert02Icon, InformationCircleIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -26,7 +28,7 @@ import {
 } from "@/components/ui/field"
 import { Spinner } from "@/components/ui/spinner"
 import type { ActionResult } from "@/lib/action-result"
-import { auth as tAuth } from "@/lib/i18n/vi/auth"
+import { common } from "@/lib/i18n/vi/common"
 import { settings } from "@/lib/i18n/vi/settings"
 import {
   imageProcessingFormSchema,
@@ -62,6 +64,8 @@ export function ImageProcessingForm({
   deviceOptions: readonly PhoneDeviceOption[]
 }) {
   const router = useRouter()
+  // the last saved values: the baseline of "dirty" (moves forward after each successful save)
+  const [saved, setSaved] = React.useState(initial)
   const [keepMaster, setKeepMaster] = React.useState(initial.keepMaster)
   const [watermarkRemoval, setWatermarkRemoval] = React.useState(
     initial.watermarkRemoval
@@ -78,6 +82,36 @@ export function ImageProcessingForm({
   const [errors, setErrors] = React.useState<Record<string, string>>({})
   const [error, setError] = React.useState<string | null>(null)
   const [pending, startTransition] = React.useTransition()
+
+  const dirty =
+    keepMaster !== saved.keepMaster ||
+    watermarkRemoval !== saved.watermarkRemoval ||
+    JSON.stringify(phoneDevices) !== JSON.stringify(saved.phoneDevices) ||
+    text.jpgQuality !== toText(saved.jpgQuality) ||
+    text.exifDaysBack !== toText(saved.exifDaysBack) ||
+    text.maxUploadEdge !== toText(saved.maxUploadEdge) ||
+    text.retentionDays !== toText(saved.retentionDays)
+
+  React.useEffect(() => {
+    if (!dirty || pending) return
+    const onBeforeUnload = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener("beforeunload", onBeforeUnload)
+    return () => window.removeEventListener("beforeunload", onBeforeUnload)
+  }, [dirty, pending])
+
+  function discard() {
+    setKeepMaster(saved.keepMaster)
+    setWatermarkRemoval(saved.watermarkRemoval)
+    setPhoneDevices(saved.phoneDevices)
+    setText({
+      jpgQuality: toText(saved.jpgQuality),
+      exifDaysBack: toText(saved.exifDaysBack),
+      maxUploadEdge: toText(saved.maxUploadEdge),
+      retentionDays: toText(saved.retentionDays),
+    })
+    setErrors({})
+    setError(null)
+  }
 
   const numberField = (key: NumberKey) => ({
     id: `ip-${key}`,
@@ -116,11 +150,12 @@ export function ImageProcessingForm({
     setErrors({})
     startTransition(async () => {
       const res = await action(parsed.data).catch(() => null)
-      if (!res) return setError(tAuth.errors.NETWORK)
+      if (!res) return setError(common.networkError)
       if (!res.ok) {
         setErrors(res.fieldErrors ?? {})
         return setError(res.error)
       }
+      setSaved(parsed.data)
       toast.success(res.message ?? t.saved)
       router.refresh()
     })
@@ -243,12 +278,27 @@ export function ImageProcessingForm({
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
-      <div className="flex justify-end">
+      <div className="glass-strong sticky bottom-[calc(var(--app-bottom-offset,0px)+0.5rem)] z-30 flex items-center justify-end gap-2 rounded-2xl px-3 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] md:px-4">
+        <p
+          className="mr-auto hidden text-sm font-medium text-muted-foreground sm:block"
+          aria-live="polite"
+        >
+          {dirty ? common.saveBar.unsaved : t.noChanges}
+        </p>
+        <Button
+          type="button"
+          variant="outline"
+          className="h-11 flex-1 sm:h-9 sm:flex-none"
+          onClick={discard}
+          disabled={!dirty || pending}
+        >
+          {t.discard}
+        </Button>
         <Button
           type="submit"
           variant="brand"
-          className="h-10 w-full sm:w-auto"
-          disabled={pending}
+          className="h-11 flex-[2] sm:h-9 sm:flex-none"
+          disabled={!dirty || pending}
         >
           {pending && <Spinner aria-hidden />}
           {pending ? t.saving : t.save}

@@ -18,6 +18,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { auth as tAuth } from "@/lib/i18n/vi/auth"
+import { common } from "@/lib/i18n/vi/common"
 import {
   authErrorMessage,
   backupCodeSchema,
@@ -81,7 +82,7 @@ export function TwoFactorForm({
       }
       window.location.assign(next ?? "/")
     } catch {
-      setError(tAuth.errors.NETWORK)
+      setError(common.networkError)
     } finally {
       setPending(false)
     }

@@ -10,7 +10,6 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useRouter } from "next/navigation"
 import { Controller, useForm, useWatch, type Path } from "react-hook-form"
-import { toast } from "sonner"
 
 import {
   CopyField,
@@ -42,7 +41,6 @@ import {
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
-import { auth as tAuth } from "@/lib/i18n/vi/auth"
 import { common } from "@/lib/i18n/vi/common"
 import { users as tUsers } from "@/lib/i18n/vi/users"
 import {
@@ -118,18 +116,23 @@ export function CreateUserDialog({
         : base
     ).catch(() => null)
     setReauth(EMPTY_REAUTH)
-    if (!res) return setError(tAuth.errors.NETWORK)
+    if (!res) return setError(common.networkError)
     if (!res.ok) {
-      setError(res.error)
-      setReauthErrors({
-        password: res.fieldErrors?.["reauth.password"],
-        code: res.fieldErrors?.["reauth.code"],
-      })
+      const re = {
+        password:
+          res.fieldErrors?.["reauth.password"] ?? res.fieldErrors?.password,
+        code: res.fieldErrors?.["reauth.code"] ?? res.fieldErrors?.code,
+      }
+      // shown once: under the password / code field when that is where it belongs
+      setError(
+        re.password === res.error || re.code === res.error ? null : res.error
+      )
+      setReauthErrors(re)
       for (const [k, msg] of Object.entries(res.fieldErrors ?? {}))
         form.setError(k as Path<CreateUserInput>, { message: msg })
       return
     }
-    toast.success(res.message ?? tUsers.toast.created)
+    // no toast: the dialog switches to its own "Đã tạo người dùng" view (a toast covered "Sao chép" on phones)
     setCreated({
       email: values.email.trim().toLowerCase(),
       password: values.password,

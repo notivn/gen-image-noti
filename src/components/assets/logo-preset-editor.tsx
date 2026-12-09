@@ -3,8 +3,9 @@
 // Logo preset editor (/assets/logos/new, /assets/logos/[id], admin). Upload PNG/SVG (server trims transparent edges and
 // stores a PNG with alpha), name, 6x6 cell, opacity, size, padding, default. The live preview uses computeLogoRect on a
 // sample photo (1:1 / 4:5 / 9:16) or on the admin's own test image; "Xem ảnh thật" asks the server to composite it with
-// the export code and opens the result in the lightbox. Phone order: file -> preview (tap a cell on the image) ->
-// cell picker -> sliders; desktop: settings left, sticky preview right.
+// the export code and opens the result in the lightbox. The 6x6 cell picker is laid over the preview (tap a cell on the
+// image, arrow keys), so phone and desktop pick the cell where they see the result. Phone order: file -> preview with
+// grid -> sliders; desktop: settings left, sticky preview right.
 import * as React from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -52,7 +53,6 @@ import {
 
 import {
   CHECKERBOARD,
-  LogoGridPicker,
   LogoLivePreview,
   type PreviewBase,
 } from "./logo-placement"
@@ -320,11 +320,11 @@ export function LogoPresetEditor({
         setErrors(res.fieldErrors ?? {})
         return setError(res.error)
       }
-      toast.success(res.message)
+      toast.success(res.message ?? t.saved)
       router.replace("/assets?tab=logos")
       router.refresh()
     } catch {
-      setError(tAssets.uploadErrors.network)
+      setError(common.networkError)
     } finally {
       setPending(false)
     }
@@ -434,7 +434,7 @@ export function LogoPresetEditor({
         </Card>
 
         {/* 2. preview (phones: right after the file; desktop: sticky right column) */}
-        <Card className="lg:sticky lg:top-[calc(var(--app-topbar-offset,0px)+1rem)] lg:col-start-2 lg:row-span-3 lg:row-start-1">
+        <Card className="lg:sticky lg:top-[calc(var(--app-topbar-offset,0px)+1rem)] lg:col-start-2 lg:row-span-2 lg:row-start-1">
           <CardHeader>
             <CardTitle>{t.sections.preview}</CardTitle>
             <CardDescription>{t.sections.previewHint}</CardDescription>
@@ -477,11 +477,13 @@ export function LogoPresetEditor({
                 onPickCell={setCell}
               />
             </div>
-            {!logo && (
-              <p className="text-center text-[13px] text-muted-foreground">
-                {p.noLogo}
-              </p>
-            )}
+            <p
+              className="text-center text-sm text-muted-foreground"
+              aria-live="polite"
+            >
+              {f.selectedCell(cell.row + 1, cell.col + 1)}
+              {!logo && ` · ${p.noLogo}`}
+            </p>
             <div className="flex flex-wrap gap-2">
               <Button
                 type="button"
@@ -535,27 +537,8 @@ export function LogoPresetEditor({
           </CardContent>
         </Card>
 
-        {/* 3. cell */}
+        {/* 3. look */}
         <Card className="lg:col-start-1 lg:row-start-2">
-          <CardHeader>
-            <CardTitle>{t.sections.placement}</CardTitle>
-            <CardDescription>{t.sections.placementHint}</CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col items-center gap-3">
-            <LogoGridPicker
-              row={cell.row}
-              col={cell.col}
-              onChange={setCell}
-              className="max-w-80"
-            />
-            <p className="text-sm text-muted-foreground" aria-live="polite">
-              {f.selectedCell(cell.row + 1, cell.col + 1)}
-            </p>
-          </CardContent>
-        </Card>
-
-        {/* 4. look */}
-        <Card className="lg:col-start-1 lg:row-start-3">
           <CardHeader>
             <CardTitle>{t.sections.look}</CardTitle>
           </CardHeader>

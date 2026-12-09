@@ -32,7 +32,6 @@ import {
   FieldLabel,
 } from "@/components/ui/field"
 import { Spinner } from "@/components/ui/spinner"
-import { auth as tAuth } from "@/lib/i18n/vi/auth"
 import { common } from "@/lib/i18n/vi/common"
 import { users as tUsers } from "@/lib/i18n/vi/users"
 import { REAUTH_REQUIRED_FIELD } from "@/lib/schemas/reauth"
@@ -120,14 +119,18 @@ export function ChangeRoleDialog({
       const res = await action(parsed.data)
       if (!res.ok) {
         setReauth(EMPTY_REAUTH)
-        setErrors(reauthErrorsFrom(res.fieldErrors) as Record<string, string>)
-        return setError(res.error)
+        const re = reauthErrorsFrom(res.fieldErrors)
+        setErrors(re as Record<string, string>)
+        // shown once: under the password / code field when that is where it belongs
+        return setError(
+          re.password === res.error || re.code === res.error ? null : res.error
+        )
       }
       toast.success(res.message ?? tUsers.toast.roleChanged)
       onOpenChange(false)
       onDone()
     } catch {
-      setError(tAuth.errors.NETWORK)
+      setError(common.networkError)
     } finally {
       setPending(false)
     }
@@ -236,15 +239,19 @@ export function ResetPasswordDialog({
       const res = await action(parsed.data)
       if (!res.ok) {
         setReauth(EMPTY_REAUTH)
-        setReauthErrors(reauthErrorsFrom(res.fieldErrors))
+        const re = reauthErrorsFrom(res.fieldErrors)
+        setReauthErrors(re)
         if (res.fieldErrors?.[REAUTH_REQUIRED_FIELD]) setNeedsReauth(true)
-        return setError(res.error)
+        // shown once: under the password / code field when that is where it belongs
+        return setError(
+          re.password === res.error || re.code === res.error ? null : res.error
+        )
       }
-      toast.success(res.message ?? tUsers.toast.passwordReset)
+      // no toast: the dialog itself switches to its "Đã đặt lại mật khẩu" view
       setDone(true)
       onDone()
     } catch {
-      setError(tAuth.errors.NETWORK)
+      setError(common.networkError)
     } finally {
       setPending(false)
     }

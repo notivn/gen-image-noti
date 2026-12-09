@@ -1,5 +1,8 @@
 "use client"
 
+// Change password: the voluntary form of /account and the forced first-login step (/security/change-password). On the
+// forced step the temporary password the user just signed in with is pre-filled (temp-password-handoff.ts) and its
+// field hidden behind "Nhập lại mật khẩu tạm"; the server still verifies it.
 import * as React from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Alert02Icon } from "@hugeicons/core-free-icons"
@@ -25,6 +28,7 @@ import {
 import { Spinner } from "@/components/ui/spinner"
 import type { ActionResult } from "@/lib/action-result"
 import { auth as tAuth } from "@/lib/i18n/vi/auth"
+import { common } from "@/lib/i18n/vi/common"
 import { reauth as tReauth } from "@/lib/i18n/vi/reauth"
 import {
   changePasswordSchema,
@@ -32,6 +36,7 @@ import {
 } from "@/lib/schemas/auth"
 
 import { PasswordInput } from "../../password-input"
+import { takeTempPasswordHandoff } from "../../temp-password-handoff"
 
 const t = tAuth.changePassword
 
@@ -57,6 +62,8 @@ export function ChangePasswordForm({
   const [code, setCode] = React.useState("")
   const [codeError, setCodeError] = React.useState<string | null>(null)
   const codeRef = React.useRef<HTMLInputElement>(null)
+  // forced step: the current (temporary) password was handed over by the login form
+  const [prefilled, setPrefilled] = React.useState(false)
   const form = useForm<ChangePasswordInput>({
     resolver: zodResolver(changePasswordSchema),
     defaultValues: {
@@ -66,6 +73,21 @@ export function ChangePasswordForm({
     },
   })
 
+  // sessionStorage is read after mount (not during render) so SSR and hydration match
+  const handoffRead = React.useRef(false)
+  const readHandoff = React.useEffectEvent(() => {
+    const pw = takeTempPasswordHandoff()
+    if (!pw) return
+    form.setValue("currentPassword", pw)
+    setPrefilled(true)
+    form.setFocus("newPassword")
+  })
+  React.useEffect(() => {
+    if (!forced || handoffRead.current) return
+    handoffRead.current = true
+    readHandoff()
+  }, [forced])
+
   const onSubmit = form.handleSubmit(async (values) => {
     setError(null)
     setCodeError(null)
@@ -74,9 +96,11 @@ export function ChangePasswordForm({
     const res = await action(withCode ? { ...values, code } : values).catch(
       () => null
     )
-    if (!res) return setError(tAuth.errors.NETWORK)
+    if (!res) return setError(common.networkError)
     if (!res.ok) {
       setError(res.error)
+      // the pre-filled password was refused: show the field so it can be typed
+      if (res.fieldErrors?.currentPassword) setPrefilled(false)
       for (const [k, msg] of Object.entries(res.fieldErrors ?? {})) {
         if (k === "code") {
           // a wrong / used code: type a fresh one (other failures keep the code the user typed)
@@ -127,31 +151,50 @@ export function ChangePasswordForm({
       className="flex flex-col gap-5"
     >
       <FieldGroup className="gap-4">
-        {fields.map((f, i) => (
-          <Controller
-            key={f.name}
-            control={form.control}
-            name={f.name}
-            render={({ field, fieldState }) => (
-              <Field data-invalid={fieldState.invalid || undefined}>
-                <FieldLabel htmlFor={`${idPrefix}-${f.name}`}>
-                  {f.label}
-                </FieldLabel>
-                <PasswordInput
-                  {...field}
-                  id={`${idPrefix}-${f.name}`}
-                  autoComplete={f.autoComplete}
-                  autoFocus={forced && i === 0}
-                  aria-invalid={fieldState.invalid || undefined}
-                />
-                {f.hint && !fieldState.error && (
-                  <FieldDescription>{f.hint}</FieldDescription>
-                )}
-                <FieldError errors={[fieldState.error]} />
-              </Field>
-            )}
-          />
-        ))}
+        {prefilled && (
+          <div className="flex flex-col items-start gap-1 rounded-xl bg-muted/60 px-3 py-2.5 text-[13px] text-muted-foreground">
+            <p>{t.currentPrefilled}</p>
+            <Button
+              type="button"
+              variant="link"
+              className="h-10 px-0 text-[13px]"
+              onClick={() => {
+                form.setValue("currentPassword", "")
+                setPrefilled(false)
+                window.setTimeout(() => form.setFocus("currentPassword"), 0)
+              }}
+            >
+              {t.currentRetype}
+            </Button>
+          </div>
+        )}
+        {fields
+          .filter((f) => !(prefilled && f.name === "currentPassword"))
+          .map((f, i) => (
+            <Controller
+              key={f.name}
+              control={form.control}
+              name={f.name}
+              render={({ field, fieldState }) => (
+                <Field data-invalid={fieldState.invalid || undefined}>
+                  <FieldLabel htmlFor={`${idPrefix}-${f.name}`}>
+                    {f.label}
+                  </FieldLabel>
+                  <PasswordInput
+                    {...field}
+                    id={`${idPrefix}-${f.name}`}
+                    autoComplete={f.autoComplete}
+                    autoFocus={forced && i === 0 && !prefilled}
+                    aria-invalid={fieldState.invalid || undefined}
+                  />
+                  {f.hint && !fieldState.error && (
+                    <FieldDescription>{f.hint}</FieldDescription>
+                  )}
+                  <FieldError errors={[fieldState.error]} />
+                </Field>
+              )}
+            />
+          ))}
         {withCode && (
           <Field data-invalid={!!codeError || undefined}>
             <FieldLabel htmlFor={`${idPrefix}-code`}>

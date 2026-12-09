@@ -18,6 +18,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { auth as tAuth } from "@/lib/i18n/vi/auth"
+import { common } from "@/lib/i18n/vi/common"
 import {
   authErrorMessage,
   loginSchema,
@@ -26,6 +27,7 @@ import {
 
 import { authClient } from "../auth-client"
 import { PasswordInput } from "../password-input"
+import { storeTempPasswordHandoff } from "../temp-password-handoff"
 
 export function LoginForm({ next }: { next: string | null }) {
   const router = useRouter()
@@ -54,9 +56,17 @@ export function LoginForm({ next }: { next: string | null }) {
         )
         return
       }
+      // temporary password: the forced "Đổi mật khẩu" page pre-fills it instead of asking again
+      const user = data && "user" in data ? (data.user as unknown) : null
+      if (
+        user &&
+        typeof user === "object" &&
+        (user as { mustChangePassword?: unknown }).mustChangePassword === true
+      )
+        storeTempPasswordHandoff(values.password)
       window.location.assign(next ?? "/")
     } catch {
-      setError(tAuth.errors.NETWORK)
+      setError(common.networkError)
     }
   })
 

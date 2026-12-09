@@ -27,6 +27,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { assets as tAssets } from "@/lib/i18n/vi/assets"
+import { common } from "@/lib/i18n/vi/common"
 
 import { CHECKERBOARD, LogoCellIndicator } from "./logo-placement"
 import type { LogoPresetActions, LogoPresetItem } from "./types"
@@ -52,7 +53,7 @@ export function LogoPresetList({
     const res = await actions
       .setDefault({ id: p.id, isDefault: next })
       .catch(() => null)
-    if (!res) return toast.error(tAssets.uploadErrors.network)
+    if (!res) return toast.error(common.networkError)
     if (!res.ok) return toast.error(res.error)
     toast.success(next ? t.defaultSet(p.name) : t.defaultUnset)
     router.refresh()
@@ -62,14 +63,14 @@ export function LogoPresetList({
     if (!actions || !deleting) return false
     const res = await actions.remove({ id: deleting.id }).catch(() => null)
     if (!res) {
-      toast.error(tAssets.uploadErrors.network)
+      toast.error(common.networkError)
       return false
     }
     if (!res.ok) {
       toast.error(res.error)
       return false
     }
-    toast.success(res.message)
+    toast.success(res.message ?? t.deleted)
     router.refresh()
   }
 
@@ -91,7 +92,7 @@ export function LogoPresetList({
               <button
                 type="button"
                 onClick={() => setZoom(i)}
-                aria-label={t.alt(p.name)}
+                aria-label={t.zoom(p.name)}
                 className={cn(
                   CHECKERBOARD,
                   "flex aspect-square w-full cursor-zoom-in items-center justify-center overflow-hidden rounded-xl p-4 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"

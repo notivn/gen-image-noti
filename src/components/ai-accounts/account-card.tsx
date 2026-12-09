@@ -2,7 +2,8 @@
 
 // One AI account (a ChatGPT pool account or a Gemini gateway instance): status, limits, renewal / connection, today's
 // image count, model and priority; enable switch; Gemini quick actions (paste cookie, reconnect); "more" menu with edit,
-// renew (ChatGPT, auto-renew accounts), extension (Gemini, public HTTPS only) and delete (ChatGPT, confirmed).
+// renew (ChatGPT, auto-renew accounts), extension (Gemini, public HTTPS only) and delete (ChatGPT, password + TOTP
+// re-auth like adding an account).
 import * as React from "react"
 import {
   ChatGptIcon,
@@ -18,7 +19,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 
-import { ConfirmDialog, StatusBadge, ToneBadge } from "@/components/app"
+import { ReauthDialog, StatusBadge, ToneBadge } from "@/components/app"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -34,7 +35,7 @@ import {
   formatVnDate,
   formatVnShort,
 } from "@/lib/i18n/vi/ai-accounts"
-import { auth as tAuth } from "@/lib/i18n/vi/auth"
+import { common } from "@/lib/i18n/vi/common"
 
 import { EditAccountDialog } from "./edit-account-dialog"
 import { GeminiCookieDialog } from "./gemini-cookie-dialog"
@@ -88,7 +89,7 @@ export function AccountCard({
       before?.()
       const r = await call().catch(() => null)
       setBusyWhat(null)
-      if (!r) toast.error(tAuth.errors.NETWORK)
+      if (!r) toast.error(common.networkError)
       else if (!r.ok) toast.error(r.error)
       else if (r.message) toast.success(r.message)
       router.refresh()
@@ -378,20 +379,20 @@ export function AccountCard({
         />
       )}
       {isChatgpt && (
-        <ConfirmDialog
+        <ReauthDialog
           open={dialog === "delete"}
           onOpenChange={(o) => setDialog(o ? "delete" : null)}
-          title={t.chatgpt.deleteTitle}
-          description={t.chatgpt.deleteDescription(account.label)}
-          confirmLabel={t.card.delete}
+          twoFactorEnabled={actorTwoFactor}
+          idPrefix={`delete-reauth-${account.id}`}
+          texts={{
+            title: t.chatgpt.deleteTitle,
+            description: t.chatgpt.deleteDescription(account.label),
+            submit: t.card.delete,
+          }}
           destructive
-          onConfirm={async () => {
-            const r = await actions.remove({ id: account.id }).catch(() => null)
-            if (!r || !r.ok) {
-              toast.error(r ? r.error : tAuth.errors.NETWORK)
-              return false
-            }
-            toast.success(r.message ?? t.chatgpt.deleted)
+          onSubmit={(reauth) => actions.remove({ id: account.id, reauth })}
+          onSuccess={(_, message) => {
+            toast.success(message ?? t.chatgpt.deleted)
             router.refresh()
           }}
         />

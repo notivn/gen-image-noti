@@ -9,7 +9,6 @@ import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 import {
   Command,
-  CommandDialog,
   CommandEmpty,
   CommandGroup,
   CommandInput,
@@ -17,6 +16,12 @@ import {
   CommandList,
   CommandSeparator,
 } from "@/components/ui/command"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { Kbd, KbdGroup } from "@/components/ui/kbd"
 import {
   Sheet,
@@ -225,14 +230,20 @@ export function CommandPalette({
       )}
 
       {isDesktop ? (
-        <CommandDialog
-          open={open}
-          onOpenChange={setOpen}
-          title={common.commandPalette.title}
-          description={common.commandPalette.description}
-          // Concentric radii: dialog 20px = inner 12px + 8px padding. Fixed width keeps it calm on desktop.
-          className="top-[18%] w-[calc(100%-2rem)] max-w-xl rounded-[20px]! sm:max-w-xl"
-        >
+        // GEN-IMAGE: Dialog + title INSIDE the content instead of ui CommandDialog (its sr-only title sits outside the
+        // content, so "Tìm nhanh" stayed in the accessibility tree while the palette was closed)
+        <Dialog open={open} onOpenChange={setOpen}>
+          <DialogContent
+            showCloseButton={false}
+            // Concentric radii: dialog 20px = inner 12px + 8px padding. Fixed width keeps it calm on desktop.
+            className="top-[18%] w-[calc(100%-2rem)] max-w-xl translate-y-0 overflow-hidden rounded-[20px]! p-0 sm:top-[18%] sm:max-w-xl sm:translate-y-0"
+          >
+            <DialogTitle className="sr-only">
+              {common.commandPalette.title}
+            </DialogTitle>
+            <DialogDescription className="sr-only">
+              {common.commandPalette.description}
+            </DialogDescription>
           <Command
             className={cn(
               "rounded-none bg-transparent p-2",
@@ -270,7 +281,8 @@ export function CommandPalette({
               </span>
             </div>
           </Command>
-        </CommandDialog>
+          </DialogContent>
+        </Dialog>
       ) : (
         // Phones/tablets: bottom sheet, 80% of the screen like the guide sheet (solid surface, grab handle).
         <Sheet open={open} onOpenChange={setOpen}>

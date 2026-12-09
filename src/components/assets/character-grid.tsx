@@ -27,6 +27,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { assets as tAssets } from "@/lib/i18n/vi/assets"
+import { common } from "@/lib/i18n/vi/common"
 
 import { CharacterDialog } from "./character-dialog"
 import type { CharacterActions, CharacterItem } from "./types"
@@ -38,9 +39,12 @@ const t = tAssets.characters
 export function AddCharacterButton({
   actions,
   className,
+  maxUploadEdge,
 }: {
   actions: CharacterActions
   className?: string
+  /** image_processing.maxUploadEdge: photos are downscaled to it in the browser */
+  maxUploadEdge?: number
 }) {
   const [open, setOpen] = React.useState(false)
   return (
@@ -63,6 +67,7 @@ export function AddCharacterButton({
         onOpenChange={setOpen}
         character={null}
         actions={actions}
+        maxUploadEdge={maxUploadEdge}
       />
     </>
   )
@@ -79,8 +84,12 @@ export function CharacterGrid({
 }) {
   const router = useRouter()
   const [lightbox, setLightbox] = React.useState<number | null>(null)
+  // the item stays set while its dialog animates out (only `open` flips), so the closing dialog keeps its title and
+  // does not flash the "Thêm nhân vật" form or an empty name
   const [editing, setEditing] = React.useState<CharacterItem | null>(null)
+  const [editOpen, setEditOpen] = React.useState(false)
   const [deleting, setDeleting] = React.useState<CharacterItem | null>(null)
+  const [deleteOpen, setDeleteOpen] = React.useState(false)
 
   const images = characters.map((c) => ({
     src: mediaUrl(c.assetId),
@@ -93,14 +102,14 @@ export function CharacterGrid({
     if (!deleting) return false
     const res = await actions.remove({ id: deleting.id }).catch(() => null)
     if (!res) {
-      toast.error(tAssets.uploadErrors.network)
+      toast.error(common.networkError)
       return false
     }
     if (!res.ok) {
       toast.error(res.error)
       return false
     }
-    toast.success(res.message)
+    toast.success(res.message ?? t.deleted)
     router.refresh()
   }
 
@@ -152,7 +161,12 @@ export function CharacterGrid({
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="min-w-44">
-                        <DropdownMenuItem onSelect={() => setEditing(c)}>
+                        <DropdownMenuItem
+                          onSelect={() => {
+                            setEditing(c)
+                            setEditOpen(true)
+                          }}
+                        >
                           <HugeiconsIcon
                             icon={Edit02Icon}
                             strokeWidth={2}
@@ -163,7 +177,10 @@ export function CharacterGrid({
                         <DropdownMenuSeparator />
                         <DropdownMenuItem
                           variant="destructive"
-                          onSelect={() => setDeleting(c)}
+                          onSelect={() => {
+                            setDeleting(c)
+                            setDeleteOpen(true)
+                          }}
                         >
                           <HugeiconsIcon
                             icon={Delete02Icon}
@@ -210,15 +227,17 @@ export function CharacterGrid({
           onIndexChange={setLightbox}
         />
       )}
-      <CharacterDialog
-        open={editing !== null}
-        onOpenChange={(o) => !o && setEditing(null)}
-        character={editing}
-        actions={actions}
-      />
+      {editing && (
+        <CharacterDialog
+          open={editOpen}
+          onOpenChange={setEditOpen}
+          character={editing}
+          actions={actions}
+        />
+      )}
       <ConfirmDialog
-        open={deleting !== null}
-        onOpenChange={(o) => !o && setDeleting(null)}
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
         title={t.deleteTitle(deleting?.name ?? "")}
         description={t.deleteDescription}
         confirmLabel={t.delete}

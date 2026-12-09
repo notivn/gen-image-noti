@@ -202,7 +202,7 @@ export function PromptTemplateForm({
         setError(res.error)
         return
       }
-      toast.success(res.message)
+      toast.success(res.message ?? (template ? t.saved : t.created))
       if (!template && "id" in (res.data as object)) {
         lastKey.current = JSON.stringify(KEYS.map((k) => parsed.data[k]))
         router.replace(`/assets/prompts/${(res.data as { id: string }).id}`)
@@ -210,7 +210,7 @@ export function PromptTemplateForm({
         router.refresh()
       }
     } catch {
-      setError(tAssets.uploadErrors.network)
+      setError(common.networkError)
     } finally {
       setPending(false)
     }

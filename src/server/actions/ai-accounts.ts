@@ -1,6 +1,6 @@
 "use server"
 // Admin actions of /settings/ai-accounts. Pattern: requireUserForAction({role:"admin"}) -> zod -> (re-auth gate for
-// adding accounts / cookies) -> gateway admin call (never inside a DB transaction) -> rows + activity log in ONE
+// adding / deleting accounts and cookies) -> gateway admin call (never inside a DB transaction) -> rows + activity log in ONE
 // transaction -> revalidatePath. Secrets typed by the admin (access token, OAuth callback, Gemini cookies) go straight
 // to the gateway: they are never stored, logged, put in activity metadata or returned.
 import { revalidatePath } from "next/cache"
@@ -18,6 +18,7 @@ import {
   updateAccountSchema,
 } from "@/lib/schemas/ai-accounts"
 import { zodFieldErrors } from "@/lib/schemas/auth"
+import { reauthFieldsSchema } from "@/lib/schemas/reauth"
 import { actorOf, logRequestActivity } from "@/server/audit/activity-log"
 import { toUserMessage, UserFacingError } from "@/server/auth/errors"
 import {
@@ -60,6 +61,11 @@ import {
 import { setSetting } from "@/server/settings/app-settings"
 
 const PATH = "/settings/ai-accounts"
+
+/** Deleting a pool account is as sensitive as adding one: password (+ TOTP) of the admin. */
+const deleteChatgptAccountSchema = accountTargetSchema.extend({
+  reauth: reauthFieldsSchema,
+})
 
 function failFrom(e: unknown, context: string): ActionResult<never> {
   if (e instanceof ReauthError) return fail(e.message, e.fieldErrors)
@@ -370,9 +376,20 @@ export async function deleteChatgptAccountAction(
 ): Promise<ActionResult> {
   try {
     const s = await admin()
-    const parsed = accountTargetSchema.safeParse(input)
-    if (!parsed.success) return fail(parsed.error.issues[0]!.message)
+    const parsed = deleteChatgptAccountSchema.safeParse(input)
+    if (!parsed.success)
+      return fail(parsed.error.issues[0]!.message, zodFieldErrors(parsed.error))
     const acc = await accountOf(parsed.data.id, "chatgpt")
+    await requireReauth(
+      s.user,
+      {
+        action: "ai_account.delete",
+        target: { type: "ai_account", id: acc.id, label: acc.label },
+        metadata: { provider: "chatgpt", gatewayRef: acc.gatewayRef },
+      },
+      await requestReauthVerifier(s.user, parsed.data.reauth),
+      { sessionId: s.sessionId }
+    )
     const r = await deleteChatgptAccount(acc.gatewayRef)
     await withTx(async (tx) => {
       if (!r.pending) await deleteAccountRow(acc.id, tx)

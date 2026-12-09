@@ -10,7 +10,8 @@ in the code and listed below. Files not listed here are byte-identical to the so
 | Our path | Notes |
 |---|---|
 | `src/app/globals.css`, `src/app/fonts.ts` | verbatim |
-| `src/app/layout.tsx`, `src/app/error.tsx`, `src/app/global-error.tsx`, `src/app/not-found.tsx` | verbatim; text comes from `src/lib/i18n/vi/common.ts` (product name "Gen Image by noti.vn") |
+| `src/app/layout.tsx` | GEN-IMAGE: renders `AppToaster` (`src/components/app/app-toaster.tsx`) instead of `<Toaster position="bottom-center" />`. |
+| `src/app/error.tsx`, `src/app/global-error.tsx`, `src/app/not-found.tsx` | verbatim; text comes from `src/lib/i18n/vi/common.ts` (product name "Gen Image by noti.vn") |
 | `src/components/theme-provider.tsx` | verbatim |
 | `src/components/ui/*.tsx` (43 files) | verbatim (Ads Agent density changes of `card`, `field`, `select` included) |
 | `src/hooks/use-mobile.ts` | verbatim |
@@ -23,14 +24,20 @@ Removed on purpose: `src/components/ui/chart.tsx` (needs `recharts`, no chart in
 
 | File | Change |
 |---|---|
-| `app-shell.tsx` | GEN-IMAGE: no system notices, legal links, feedback button, page guide, stop-all, approvals badge (features this app does not have). Nav = Tổng quan, Tạo ảnh, Thư viện, Kho + group Quản trị (from `src/lib/nav.ts`). |
-| `bottom-nav.tsx` | GEN-IMAGE: tabs Tổng quan · Tạo ảnh · Thư viện · Kho · Menu; Menu sheet without legal links / guide. |
+| `app-shell.tsx` | GEN-IMAGE: no system notices, legal links, feedback button, page guide, stop-all, approvals badge (features this app does not have). Nav = Tổng quan, Tạo ảnh, Thư viện, Kho + group Quản trị (from `src/lib/nav.ts`). GEN-IMAGE: a page can replace the whole breadcrumb trail (`BreadcrumbReplace`, used by the dashboard 404). |
+| `bottom-nav.tsx` | GEN-IMAGE: tabs Tổng quan · Tạo ảnh · Thư viện · Kho · Menu; Menu sheet without legal links / guide; sheet groups "Quản trị" and "Tài khoản của bạn" separately; theme radios use roving tabindex. |
 | `nav.ts` | re-export of `src/lib/nav.ts` (comment only). |
 | `nav-icons.ts` | GEN-IMAGE: icon set of this app's nav (names verified in `@hugeicons/core-free-icons` 4.3.5). |
 | `status.ts` | GEN-IMAGE: status kinds `batch`, `item`, `aiAccount` (types from `src/server/db/enums.ts`, type-only import); labels in `common.status`. |
 | `types.ts` | GEN-IMAGE: `AppRole` re-exported from `src/lib/nav.ts`. |
 | `index.ts` | GEN-IMAGE: exports of the modules not vendored here removed. |
 | `transparency.ts` | GEN-IMAGE: storage key / event `gen-image:transparency`. |
+| `segmented-control.tsx` | GEN-IMAGE: options are `pointer-coarse:min-h-10` (40px touch target). |
+| `command-palette.tsx` | GEN-IMAGE: desktop palette uses `Dialog` + `DialogContent` with the sr-only title inside the content, so the heading is not in the a11y tree while closed. |
+| `confirm-dialog.tsx` | GEN-IMAGE: confirm button is `default` (destructive styling only when `destructive`); never `brand`, so a page keeps exactly one brand button. |
+| `reauth-dialog.tsx` | GEN-IMAGE: submit `default`/`destructive` (not `brand`); wrong-password error shown once (field only); Cancel resets the form; network error = `common.networkError`. |
+| `breadcrumb-label.tsx` | GEN-IMAGE: `BreadcrumbReplace` + `replacedTrailKey` to replace the whole trail. |
+| `app-toaster.tsx` | GEN-IMAGE (new file): toasts at the top on phones (< 768px) so they never cover the bottom nav or sticky save bars; bottom-center on larger screens. |
 | `brand-logo.tsx`, `page-header.tsx`, `select-all-row.tsx`, `tone-badge.tsx` | comments only (no em dash, no Ads Agent wording). |
 
 Not vendored (Ads Agent features absent here): `legal-links`, `kpi-card`, `feedback-button`, `page-guide`,

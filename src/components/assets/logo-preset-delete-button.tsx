@@ -9,6 +9,7 @@ import { toast } from "sonner"
 import { ConfirmDialog } from "@/components/app"
 import { Button } from "@/components/ui/button"
 import { assets as tAssets } from "@/lib/i18n/vi/assets"
+import { common } from "@/lib/i18n/vi/common"
 
 import type { LogoPresetActions } from "./types"
 
@@ -42,14 +43,14 @@ export function LogoPresetDeleteButton({
       onConfirm={async () => {
         const res = await remove({ id: preset.id }).catch(() => null)
         if (!res) {
-          toast.error(tAssets.uploadErrors.network)
+          toast.error(common.networkError)
           return false
         }
         if (!res.ok) {
           toast.error(res.error)
           return false
         }
-        toast.success(res.message)
+        toast.success(res.message ?? t.deleted)
         router.replace("/assets?tab=logos")
         router.refresh()
       }}

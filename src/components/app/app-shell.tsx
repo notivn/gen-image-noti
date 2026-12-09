@@ -38,6 +38,7 @@ import { SidebarVersion } from "./app-version"
 import { BottomNav } from "./bottom-nav"
 import {
   BreadcrumbLabelsProvider,
+  replacedTrailKey,
   useBreadcrumbLabels,
 } from "./breadcrumb-label"
 import { BrandLogo, BrandMark } from "./brand-logo"
@@ -314,7 +315,11 @@ function SidebarUserMenuWithContext(props: { user: AppUser } & SignOutProps) {
 function AutoBreadcrumb({ pathname }: { pathname: string | null }) {
   // entity names registered by the page (<BreadcrumbLabel>) instead of "Chi tiết"
   const labels = useBreadcrumbLabels()
-  const crumbs = buildBreadcrumbs(pathname, labels)
+  // GEN-IMAGE: a 404 screen replaces the trail of a URL that names a missing / forbidden page
+  const replaced = labels[replacedTrailKey(pathname ?? "")]
+  const crumbs = replaced
+    ? [{ label: replaced }]
+    : buildBreadcrumbs(pathname, labels)
   return (
     <Breadcrumb aria-label={common.nav.breadcrumb}>
       <BreadcrumbList className="flex-nowrap">

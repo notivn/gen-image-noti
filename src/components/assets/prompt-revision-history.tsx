@@ -17,6 +17,7 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible"
 import { assets as tAssets } from "@/lib/i18n/vi/assets"
+import { common } from "@/lib/i18n/vi/common"
 
 import type { PromptTemplateActions, PromptTemplateRevisionView } from "./types"
 
@@ -49,14 +50,14 @@ export function PromptRevisionHistory({
       () => null
     )
     if (!res) {
-      toast.error(tAssets.uploadErrors.network)
+      toast.error(common.networkError)
       return false
     }
     if (!res.ok) {
       toast.error(res.error)
       return false
     }
-    toast.success(res.message)
+    toast.success(res.message ?? t.restored)
     router.refresh()
   }
 

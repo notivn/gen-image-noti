@@ -70,7 +70,7 @@ export function EnableTwoFactorFlow({
   const onPassword = pwForm.handleSubmit(async (values) => {
     setError(null)
     const res = await begin(values).catch(() => null)
-    if (!res) return setError(tAuth.errors.NETWORK)
+    if (!res) return setError(common.networkError)
     if (!res.ok) {
       setError(res.error)
       pwForm.resetField("password")
@@ -104,7 +104,7 @@ export function EnableTwoFactorFlow({
       toast.success(t.enabledToast)
       setStep(2)
     } catch {
-      setError(tAuth.errors.NETWORK)
+      setError(common.networkError)
     } finally {
       setVerifying(false)
     }

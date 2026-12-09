@@ -2,11 +2,13 @@
 
 // Body of /settings/ai-accounts: fake-mode banner, ChatGPT section (gateway connection, "ảnh không lưu lịch sử"
 // switch, account cards) and Gemini section (one card per configured instance). The page header (with the single
-// brand button "Thêm tài khoản ChatGPT") is rendered by the server page.
+// brand button "Thêm tài khoản ChatGPT") is rendered by the server page. Problems are said plainly first ("Chưa bật
+// Gemini. Nhờ người cài đặt bật giúp bạn."); env / docker details sit in a collapsed "Chi tiết kỹ thuật".
 import * as React from "react"
 import {
   AiBrain01Icon,
   Alert02Icon,
+  ArrowDown01Icon,
   InformationCircleIcon,
   PlusSignIcon,
   ServerStack01Icon,
@@ -21,7 +23,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { aiAccounts as t } from "@/lib/i18n/vi/ai-accounts"
-import { auth as tAuth } from "@/lib/i18n/vi/auth"
+import { common } from "@/lib/i18n/vi/common"
 
 import { AccountCard } from "./account-card"
 import { AddChatgptDialog } from "./add-chatgpt-dialog"
@@ -45,7 +47,7 @@ export function CheckConnectionButton({
       onClick={() =>
         start(async () => {
           const r = await action().catch(() => null)
-          if (!r) toast.error(tAuth.errors.NETWORK)
+          if (!r) toast.error(common.networkError)
           else if (!r.ok) toast.error(r.error)
           else
             toast.success(t.page.checked, {
@@ -98,6 +100,28 @@ function SectionHeader({
   )
 }
 
+/** Collapsed env / docker details for whoever installed the server (the owner reads the plain sentence above it). */
+function TechDetails({ children }: { children: React.ReactNode }) {
+  return (
+    <details className="group mt-1 w-full text-left text-[13px] leading-5">
+      <summary className="flex min-h-10 w-fit cursor-pointer list-none items-center gap-1.5 rounded-lg font-medium text-foreground/80 outline-none focus-visible:ring-3 focus-visible:ring-ring/30 [&::-webkit-details-marker]:hidden">
+        <HugeiconsIcon
+          icon={ArrowDown01Icon}
+          strokeWidth={2}
+          className="size-4 -rotate-90 transition-transform group-open:rotate-0 motion-reduce:transition-none"
+          aria-hidden
+        />
+        {t.page.techDetails}
+      </summary>
+      <div className="flex flex-col gap-1.5 pb-1 break-words text-muted-foreground">
+        <p className="text-xs">{t.page.techDetailsHint}</p>
+        {children}
+        <p>{t.page.docsHint}</p>
+      </div>
+    </details>
+  )
+}
+
 function RetryButton() {
   const router = useRouter()
   const [pending, start] = React.useTransition()
@@ -140,7 +164,7 @@ function HideChatsTile({
           setChecked(next)
           const r = await action({ enabled: next }).catch(() => null)
           if (!r || !r.ok) {
-            toast.error(r ? r.error : tAuth.errors.NETWORK)
+            toast.error(r ? r.error : common.networkError)
             return
           }
           if (r.data.applied)
@@ -217,7 +241,7 @@ export function AiAccountsView({
     <ToneBadge tone="success">{t.connection.ok}</ToneBadge>
   ) : (
     <ToneBadge tone={geminiReady > 0 ? "warning" : "danger"}>
-      {`${geminiReady}/${geminiLive.length} ${t.gemini.connected.toLowerCase()}`}
+      {t.gemini.readyCount(geminiReady, geminiLive.length)}
     </ToneBadge>
   )
 
@@ -247,7 +271,12 @@ export function AiAccountsView({
           <Alert>
             <HugeiconsIcon icon={Alert02Icon} strokeWidth={2} aria-hidden />
             <AlertTitle>{t.chatgpt.notConfiguredTitle}</AlertTitle>
-            <AlertDescription>{t.chatgpt.notConfiguredHelp}</AlertDescription>
+            <AlertDescription>
+              <p>{t.chatgpt.notConfiguredPlain}</p>
+              <TechDetails>
+                <p>{t.chatgpt.notConfiguredHelp}</p>
+              </TechDetails>
+            </AlertDescription>
           </Alert>
         )}
         {!data.fake && cg.configured && !cg.reachable && (
@@ -255,12 +284,12 @@ export function AiAccountsView({
             <HugeiconsIcon icon={Alert02Icon} strokeWidth={2} aria-hidden />
             <AlertTitle>{t.chatgpt.downTitle}</AlertTitle>
             <AlertDescription>
-              {cg.error &&
-                cg.error !== t.admin.unreachable("gateway ChatGPT") && (
-                  <p className="break-words">{cg.error}</p>
-                )}
-              <p>{t.chatgpt.downHelp}</p>
+              <p>{t.chatgpt.downPlain}</p>
               <RetryButton />
+              <TechDetails>
+                {cg.error && <p>{cg.error}</p>}
+                <p>{t.chatgpt.downHelp}</p>
+              </TechDetails>
             </AlertDescription>
           </Alert>
         )}
@@ -322,7 +351,13 @@ export function AiAccountsView({
         {!data.fake && !data.geminiConfigured && gemini.length > 0 && (
           <Alert>
             <HugeiconsIcon icon={Alert02Icon} strokeWidth={2} aria-hidden />
-            <AlertDescription>{t.gemini.notConfiguredHelp}</AlertDescription>
+            <AlertTitle>{t.gemini.notConfiguredTitle}</AlertTitle>
+            <AlertDescription>
+              <p>{t.gemini.emptyPlain}</p>
+              <TechDetails>
+                <p>{t.gemini.notConfiguredHelp}</p>
+              </TechDetails>
+            </AlertDescription>
           </Alert>
         )}
         {!data.fake &&
@@ -332,8 +367,11 @@ export function AiAccountsView({
               <HugeiconsIcon icon={Alert02Icon} strokeWidth={2} aria-hidden />
               <AlertTitle>{t.gemini.downTitle}</AlertTitle>
               <AlertDescription>
-                <p>{t.gemini.downHelp}</p>
+                <p>{t.gemini.downPlain}</p>
                 <RetryButton />
+                <TechDetails>
+                  <p>{t.gemini.downHelp}</p>
+                </TechDetails>
               </AlertDescription>
             </Alert>
           )}
@@ -346,13 +384,25 @@ export function AiAccountsView({
             modelsOf={(a) => a.gemini?.models ?? []}
             gatewayUsable={(a) => data.fake || !!a.gemini?.reachable}
           />
+        ) : null}
+        {gemini.length > 0 ? (
+          <TechDetails>
+            <p>{t.gemini.addHelp}</p>
+          </TechDetails>
         ) : (
           <div className="rounded-xl border bg-card">
             <EmptyState
               icon={ServerStack01Icon}
               title={t.gemini.emptyTitle}
-              description={t.gemini.emptyDescription}
-              action={<RetryButton />}
+              description={t.gemini.emptyPlain}
+              action={
+                <div className="flex flex-col items-center gap-1">
+                  <RetryButton />
+                  <TechDetails>
+                    <p>{t.gemini.emptyDescription}</p>
+                  </TechDetails>
+                </div>
+              }
             />
           </div>
         )}

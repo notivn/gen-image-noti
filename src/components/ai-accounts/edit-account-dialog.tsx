@@ -35,7 +35,6 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
-import { auth as tAuth } from "@/lib/i18n/vi/auth"
 import { aiAccounts as t } from "@/lib/i18n/vi/ai-accounts"
 import { common } from "@/lib/i18n/vi/common"
 import { updateAccountSchema } from "@/lib/schemas/ai-accounts"
@@ -121,7 +120,7 @@ function EditAccountForm({
     startPending(async () => {
       const r = await action(input).catch(() => null)
       onPendingChange(false)
-      if (!r) return setError(tAuth.errors.NETWORK)
+      if (!r) return setError(common.networkError)
       if (!r.ok) {
         setError(r.error)
         setErrors(r.fieldErrors ?? {})

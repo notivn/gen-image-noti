@@ -4,12 +4,18 @@ import { z } from "zod"
 
 import "./zod-locale"
 
-const intIn = (min: number, max: number) =>
-  z
-    .number({ error: `Nhập số nguyên từ ${min} đến ${max}.` })
-    .int({ error: `Nhập số nguyên từ ${min} đến ${max}.` })
-    .min(min, { error: `Nhập số nguyên từ ${min} đến ${max}.` })
-    .max(max, { error: `Nhập số nguyên từ ${min} đến ${max}.` })
+import { settings } from "@/lib/i18n/vi/settings"
+
+const v = settings.imageProcessing.validation
+
+const intIn = (min: number, max: number) => {
+  const error = v.intRange(min, max)
+  return z
+    .number({ error })
+    .int({ error })
+    .min(min, { error })
+    .max(max, { error })
+}
 
 /**
  * Phones written into the random EXIF. null = every phone ("Tất cả", default). The server drops ids that are not in
@@ -17,7 +23,7 @@ const intIn = (min: number, max: number) =>
  */
 export const phoneDevicesSchema = z
   .array(z.string().trim().min(1).max(80))
-  .min(1, { error: "Chọn ít nhất 1 điện thoại hoặc bật Tất cả." })
+  .min(1, { error: v.phoneDevicesMin })
   .max(200)
   .nullable()
 

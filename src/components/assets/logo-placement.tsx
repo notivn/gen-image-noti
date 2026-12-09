@@ -1,8 +1,9 @@
 "use client"
 
-// Logo placement widgets: the 6x6 cell picker (radio group: tap a cell, arrow keys move) and the live preview that
-// draws the logo over a base image with the SAME computeLogoRect math as the sharp compositor (src/lib/logo-grid.ts),
-// so what you see here is where the exported file puts it. Percentages keep it exact at any display size.
+// Logo placement widgets: the live preview that draws the logo over a base image with the SAME computeLogoRect math as
+// the sharp compositor (src/lib/logo-grid.ts), so what you see here is where the exported file puts it, and the 6x6
+// cell picker laid over that preview (radio group: tap a cell on the image, arrow keys move; same idea as the library
+// logo dialog). Percentages keep it exact at any display size.
 import * as React from "react"
 import { cn } from "cn"
 
@@ -21,84 +22,6 @@ const CELLS = Array.from(
     col: i % LOGO_GRID_SIZE,
   })
 )
-
-export function LogoGridPicker({
-  row,
-  col,
-  onChange,
-  disabled,
-  className,
-}: {
-  row: number
-  col: number
-  onChange: (cell: { row: number; col: number }) => void
-  disabled?: boolean
-  className?: string
-}) {
-  const refs = React.useRef<(HTMLButtonElement | null)[]>([])
-  const focusCell = (r: number, c: number) => {
-    const nr = Math.min(LOGO_GRID_SIZE - 1, Math.max(0, r))
-    const nc = Math.min(LOGO_GRID_SIZE - 1, Math.max(0, c))
-    onChange({ row: nr, col: nc })
-    refs.current[nr * LOGO_GRID_SIZE + nc]?.focus()
-  }
-  return (
-    <div
-      role="radiogroup"
-      aria-label={f.grid}
-      className={cn(
-        "grid aspect-square w-full grid-cols-6 gap-1 rounded-2xl bg-muted p-1.5",
-        disabled && "pointer-events-none opacity-60",
-        className
-      )}
-    >
-      {CELLS.map(({ row: r, col: c }) => {
-        const on = r === row && c === col
-        return (
-          <button
-            key={`${r}-${c}`}
-            ref={(el) => {
-              refs.current[r * LOGO_GRID_SIZE + c] = el
-            }}
-            type="button"
-            role="radio"
-            aria-checked={on}
-            aria-label={f.cell(r + 1, c + 1)}
-            tabIndex={on ? 0 : -1}
-            disabled={disabled}
-            onClick={() => onChange({ row: r, col: c })}
-            onKeyDown={(e) => {
-              const moves: Record<string, [number, number]> = {
-                ArrowUp: [-1, 0],
-                ArrowDown: [1, 0],
-                ArrowLeft: [0, -1],
-                ArrowRight: [0, 1],
-              }
-              const m = moves[e.key]
-              if (!m) return
-              e.preventDefault()
-              focusCell(r + m[0], c + m[1])
-            }}
-            className={cn(
-              "flex min-h-10 min-w-10 items-center justify-center rounded-lg transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none",
-              on
-                ? "bg-linear-135 from-primary-from to-primary-to text-white shadow-sm"
-                : "bg-card hover:bg-brand-red/10"
-            )}
-          >
-            <span
-              aria-hidden
-              className={cn(
-                "size-2 rounded-full",
-                on ? "bg-white" : "bg-foreground/15"
-              )}
-            />
-          </button>
-        )
-      })}
-    </div>
-  )
-}
 
 export interface PreviewBase {
   src: string
@@ -165,31 +88,109 @@ export function LogoLivePreview({
           }}
         />
       )}
-      {showGrid && (
-        <div className="absolute inset-0 grid grid-cols-6 grid-rows-6">
-          {CELLS.map(({ row, col }) => {
-            const on = row === placement.row && col === placement.col
-            const common = cn(
-              "[border-style:dashed] border-white/50 outline-none",
-              col < LOGO_GRID_SIZE - 1 && "border-r",
-              row < LOGO_GRID_SIZE - 1 && "border-b",
-              on && "bg-brand-red/15 ring-2 ring-brand-red ring-inset"
-            )
-            return onPickCell ? (
-              <button
+      {onPickCell ? (
+        <CellOverlay
+          row={placement.row}
+          col={placement.col}
+          showGrid={!!showGrid}
+          onPick={onPickCell}
+        />
+      ) : (
+        showGrid && (
+          <div
+            aria-hidden
+            className="absolute inset-0 grid grid-cols-6 grid-rows-6"
+          >
+            {CELLS.map(({ row, col }) => (
+              <span
                 key={`${row}-${col}`}
-                type="button"
-                tabIndex={-1}
-                aria-hidden
-                onClick={() => onPickCell({ row, col })}
-                className={cn(common, "hover:bg-white/15")}
+                className={cellLines(
+                  row,
+                  col,
+                  row === placement.row && col === placement.col
+                )}
               />
-            ) : (
-              <span key={`${row}-${col}`} aria-hidden className={common} />
-            )
-          })}
-        </div>
+            ))}
+          </div>
+        )
       )}
+    </div>
+  )
+}
+
+function cellLines(row: number, col: number, on: boolean) {
+  return cn(
+    "[border-style:dashed] border-white/50",
+    col < LOGO_GRID_SIZE - 1 && "border-r",
+    row < LOGO_GRID_SIZE - 1 && "border-b",
+    on && "bg-brand-red/15 ring-2 ring-brand-red ring-inset"
+  )
+}
+
+const MOVES: Record<string, [number, number]> = {
+  ArrowUp: [-1, 0],
+  ArrowDown: [1, 0],
+  ArrowLeft: [0, -1],
+  ArrowRight: [0, 1],
+}
+
+/**
+ * The 36 cells over the preview as a radio group (roving tabindex, arrow keys move and select). Cells stay tappable
+ * when the grid lines are hidden ("Hiện lưới" off), so the logo can always be moved by tapping the image.
+ */
+function CellOverlay({
+  row,
+  col,
+  showGrid,
+  onPick,
+}: {
+  row: number
+  col: number
+  showGrid: boolean
+  onPick: (cell: { row: number; col: number }) => void
+}) {
+  const refs = React.useRef<(HTMLButtonElement | null)[]>([])
+  const move = (r: number, c: number) => {
+    const nr = Math.min(LOGO_GRID_SIZE - 1, Math.max(0, r))
+    const nc = Math.min(LOGO_GRID_SIZE - 1, Math.max(0, c))
+    onPick({ row: nr, col: nc })
+    refs.current[nr * LOGO_GRID_SIZE + nc]?.focus()
+  }
+  return (
+    <div
+      role="radiogroup"
+      aria-label={f.grid}
+      className="absolute inset-0 grid grid-cols-6 grid-rows-6"
+    >
+      {CELLS.map(({ row: r, col: c }) => {
+        const on = r === row && c === col
+        return (
+          <button
+            key={`${r}-${c}`}
+            ref={(el) => {
+              refs.current[r * LOGO_GRID_SIZE + c] = el
+            }}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            aria-label={f.cell(r + 1, c + 1)}
+            tabIndex={on ? 0 : -1}
+            onClick={() => onPick({ row: r, col: c })}
+            onKeyDown={(e) => {
+              const m = MOVES[e.key]
+              if (!m) return
+              e.preventDefault()
+              move(r + m[0], c + m[1])
+            }}
+            className={cn(
+              "cursor-pointer outline-none focus-visible:ring-3 focus-visible:ring-white focus-visible:ring-inset",
+              showGrid
+                ? cn(cellLines(r, c, on), !on && "hover:bg-white/15")
+                : "hover:bg-white/10"
+            )}
+          />
+        )
+      })}
     </div>
   )
 }

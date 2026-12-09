@@ -1,9 +1,9 @@
 import type { Metadata, Viewport } from "next"
 import "./globals.css"
 import { fontMono, inter } from "./fonts"
+import { AppToaster } from "@/components/app/app-toaster"
 import { TransparencyScript } from "@/components/app/transparency-script"
 import { ThemeProvider } from "@/components/theme-provider"
-import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { common } from "@/lib/i18n/vi/common"
 import { cn } from "@/lib/utils"
@@ -47,7 +47,8 @@ export default function RootLayout({
         <ThemeProvider>
           <TooltipProvider>
             {children}
-            <Toaster position="bottom-center" richColors />
+            {/* GEN-IMAGE: top toasts on phones so they never cover sticky bars */}
+            <AppToaster />
           </TooltipProvider>
         </ThemeProvider>
       </body>

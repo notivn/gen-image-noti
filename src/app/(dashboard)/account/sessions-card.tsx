@@ -1,5 +1,7 @@
 "use client"
 
+// Tài khoản -> Phiên đăng nhập: devices signed in to this account. Signing out one device or every other device is
+// confirmed first (destructive style); a network failure shows an error toast and keeps the dialog open.
 import * as React from "react"
 import {
   ArrowDown01Icon,
@@ -25,6 +27,7 @@ import { Spinner } from "@/components/ui/spinner"
 import type { ActionResult } from "@/lib/action-result"
 import { formatIp } from "@/lib/format-ip"
 import { account as tAccount } from "@/lib/i18n/vi/account"
+import { common } from "@/lib/i18n/vi/common"
 
 const t = tAccount.sessions
 
@@ -52,6 +55,9 @@ export function SessionsCard({
   const router = useRouter()
   const [busy, setBusy] = React.useState<string | null>(null)
   const [expanded, setExpanded] = React.useState(false)
+  // the session stays set while its confirm dialog animates out (only `confirmOpen` flips)
+  const [target, setTarget] = React.useState<AccountSession | null>(null)
+  const [confirmOpen, setConfirmOpen] = React.useState(false)
   const ordered = React.useMemo(
     () => [...sessions].sort((a, b) => Number(b.current) - Number(a.current)),
     [sessions]
@@ -60,15 +66,24 @@ export function SessionsCard({
   const shown = expanded ? ordered : ordered.slice(0, VISIBLE)
   const hidden = ordered.length - shown.length
 
-  async function run(id: string, fn: () => Promise<ActionResult>) {
+  /** false keeps the confirm dialog open (failure or no connection) */
+  async function run(
+    id: string,
+    fn: () => Promise<ActionResult>,
+    fallback: string
+  ): Promise<boolean> {
     setBusy(id)
     try {
-      const res = await fn()
+      const res = await fn().catch(() => null)
+      if (!res) {
+        toast.error(common.networkError)
+        return false
+      }
       if (!res.ok) {
         toast.error(res.error)
         return false
       }
-      toast.success(res.message)
+      toast.success(res.message ?? fallback)
       router.refresh()
       return true
     } finally {
@@ -122,7 +137,10 @@ export function SessionsCard({
                     className="h-10 shrink-0 px-3"
                     disabled={busy !== null}
                     aria-label={t.revokeLabel(s.device)}
-                    onClick={() => void run(s.id, () => revokeOne(s.id))}
+                    onClick={() => {
+                      setTarget(s)
+                      setConfirmOpen(true)
+                    }}
                   >
                     {busy === s.id && <Spinner aria-hidden />}
                     {t.revoke}
@@ -162,7 +180,10 @@ export function SessionsCard({
               title={t.revokeOthersTitle}
               description={t.revokeOthersDescription}
               confirmLabel={t.revokeOthers}
-              onConfirm={() => run("others", revokeOthers)}
+              destructive
+              onConfirm={() =>
+                run("others", revokeOthers, t.revokedOthersToast)
+              }
             />
           </div>
         ) : (
@@ -170,6 +191,19 @@ export function SessionsCard({
             {t.empty}
           </p>
         )}
+        <ConfirmDialog
+          open={confirmOpen}
+          onOpenChange={setConfirmOpen}
+          title={t.revokeOneTitle}
+          description={target ? t.revokeOneDescription(target.device) : null}
+          confirmLabel={t.revoke}
+          destructive
+          onConfirm={() =>
+            target
+              ? run(target.id, () => revokeOne(target.id), t.revokedToast)
+              : false
+          }
+        />
       </CardContent>
     </Card>
   )

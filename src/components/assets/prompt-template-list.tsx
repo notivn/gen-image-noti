@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Switch } from "@/components/ui/switch"
 import { assets as tAssets } from "@/lib/i18n/vi/assets"
+import { common } from "@/lib/i18n/vi/common"
 
 import type { PromptTemplateActions, PromptTemplateListItem } from "./types"
 
@@ -175,10 +176,10 @@ function AdminCard({
     try {
       const res = await actions.setActive({ id: tpl.id, active: next })
       if (!res.ok) return toast.error(res.error)
-      toast.success(res.message)
+      toast.success(res.message ?? (next ? t.activeOn : t.activeOff))
       router.refresh()
     } catch {
-      toast.error(tAssets.uploadErrors.network)
+      toast.error(common.networkError)
     } finally {
       setBusy(false)
       React.startTransition(() => setOptimistic(null))
@@ -187,23 +188,23 @@ function AdminCard({
 
   async function duplicate() {
     const res = await actions.duplicate({ id: tpl.id }).catch(() => null)
-    if (!res) return toast.error(tAssets.uploadErrors.network)
+    if (!res) return toast.error(common.networkError)
     if (!res.ok) return toast.error(res.error)
-    toast.success(res.message)
+    toast.success(res.message ?? t.duplicated)
     router.push(`/assets/prompts/${res.data.id}`)
   }
 
   async function remove() {
     const res = await actions.remove({ id: tpl.id }).catch(() => null)
     if (!res) {
-      toast.error(tAssets.uploadErrors.network)
+      toast.error(common.networkError)
       return false
     }
     if (!res.ok) {
       toast.error(res.error)
       return false
     }
-    toast.success(res.message)
+    toast.success(res.message ?? t.deleted)
     router.refresh()
   }
 

@@ -247,7 +247,8 @@ export const assets = {
       "Ảnh đã chèn logo trước đây vẫn giữ nguyên. Lô ảnh đang chạy dùng mẫu này sẽ xuất ảnh không có logo.",
     deleted: "Đã xoá mẫu logo.",
     notFound: "Không tìm thấy mẫu logo này.",
-    alt: (name: string) => `Logo ${name}`,
+    alt: (name: string) => `Logo của mẫu "${name}"`,
+    zoom: (name: string) => `Phóng to logo của mẫu "${name}"`,
     placementSummary: (cell: string, opacity: number) =>
       `Ô ${cell} · đậm ${opacity}%`,
     cellName: (row: number, col: number) => `hàng ${row}, cột ${col}`,
@@ -263,12 +264,10 @@ export const assets = {
       logo: "File logo",
       logoHint:
         "PNG hoặc SVG nền trong suốt (WebP cũng được). Viền trong suốt thừa được tự cắt bớt.",
-      placement: "Vị trí trên ảnh",
-      placementHint:
-        "Ảnh được chia lưới 6x6. Bấm 1 ô để đặt logo vào giữa ô đó.",
       look: "Độ đậm và kích thước",
-      preview: "Xem trước",
-      previewHint: "Vị trí tính giống hệt khi xuất file.",
+      preview: "Vị trí trên ảnh",
+      previewHint:
+        "Ảnh được chia lưới 6x6. Bấm 1 ô trên ảnh để đặt logo vào giữa ô đó. Vị trí tính giống hệt khi xuất file.",
     },
     fields: {
       name: "Tên mẫu",

@@ -24,12 +24,22 @@ export function AssetsTabs({
         router.replace(`${pathname}?tab=${v}`, { scroll: false })
       }
     >
-      <div className="-mx-1 overflow-x-auto px-1">
-        <TabsList variant="line" aria-label={t.tabsLabel}>
+      {/* the active tab: brand text + a brand underline sitting on the list's bottom border (not clipped by the
+          horizontal scroller), count in a tinted pill */}
+      <div className="-mx-1 overflow-x-auto border-b px-1">
+        <TabsList
+          variant="line"
+          aria-label={t.tabsLabel}
+          className="h-auto gap-2 p-0 group-data-horizontal/tabs:h-auto"
+        >
           {ASSET_TABS.map((tab) => (
-            <TabsTrigger key={tab} value={tab} className="min-h-10">
+            <TabsTrigger
+              key={tab}
+              value={tab}
+              className="group/tab min-h-11 rounded-none px-2.5 after:rounded-full after:bg-brand-red group-data-horizontal/tabs:after:bottom-0 group-data-horizontal/tabs:after:h-[3px] data-active:font-semibold data-active:text-brand-ink dark:data-active:text-brand-ink"
+            >
               {t.tabs[tab]}
-              <span className="text-[13px] text-muted-foreground tabular-nums">
+              <span className="rounded-full bg-muted px-1.5 text-xs leading-5 font-medium text-muted-foreground tabular-nums group-data-active/tab:bg-brand-red/12 group-data-active/tab:text-brand-ink">
                 {counts[tab]}
               </span>
             </TabsTrigger>

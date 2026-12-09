@@ -17,7 +17,7 @@ import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import type { ActionResult } from "@/lib/action-result"
 import { account as tAccount } from "@/lib/i18n/vi/account"
-import { auth as tAuth } from "@/lib/i18n/vi/auth"
+import { common } from "@/lib/i18n/vi/common"
 import { profileSchema, type ProfileInput } from "@/lib/schemas/auth"
 
 import { RoleBadge } from "../settings/users/role-badge"
@@ -45,7 +45,7 @@ export function ProfileForm({
 
   const onSubmit = form.handleSubmit(async (values) => {
     const res = await action(values).catch(() => null)
-    if (!res) return toast.error(tAuth.errors.NETWORK)
+    if (!res) return toast.error(common.networkError)
     if (!res.ok) {
       form.setError("name", { message: res.fieldErrors?.name ?? res.error })
       return

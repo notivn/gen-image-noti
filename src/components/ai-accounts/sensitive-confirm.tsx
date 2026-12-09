@@ -96,3 +96,13 @@ export function reauthErrorsOf(
     code: fieldErrors?.code ?? fieldErrors?.["reauth.code"],
   }
 }
+
+/** The form-level error of a failed action, or null when the same text is already shown under a field. */
+export function formErrorOf(
+  error: string,
+  fieldErrors: Record<string, string> | undefined
+): string | null {
+  return fieldErrors && Object.values(fieldErrors).includes(error)
+    ? null
+    : error
+}

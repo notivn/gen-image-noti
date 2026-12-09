@@ -26,6 +26,8 @@ export const common = {
   retry: "Thử lại",
   noData: "Chưa có dữ liệu",
   genericError: "Đã có lỗi xảy ra. Vui lòng thử lại.",
+  /** request never reached the server / no answer (fetch threw, server action rejected). Use everywhere. */
+  networkError: "Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.",
   forbidden: "Bạn không có quyền thực hiện thao tác này.",
   statusHintLabel: "Việc cần làm:",
 
@@ -85,6 +87,8 @@ export const common = {
     menuTitle: "Menu",
     menuDescription: "Trang quản trị, tài khoản, giao diện và đăng xuất.",
     adminGroup: "Quản trị",
+    /** own account page, shown apart from the admin pages */
+    ownAccount: "Tài khoản của bạn",
     appearance: "Giao diện",
   },
 

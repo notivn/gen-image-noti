@@ -1,7 +1,9 @@
 "use client"
 
-// Add / edit a character. Add: pick or take a photo (preview opens the lightbox), name, tags -> the file goes to
-// POST /assets/upload (sanitized server-side, progress shown), then createCharacter. Edit: name + tags only.
+// Add / edit a character. Add: pick or take a photo (preview opens the lightbox), name, tags -> the photo is prepared in
+// the browser like Studio uploads (prepareImage: downscaled to the max upload edge, iPhone HEIC re-encoded to JPEG when
+// the browser can decode it), goes to POST /assets/upload (sanitized server-side, progress shown), then
+// createCharacter. Edit: name + tags only. Camera button on touch screens, "Kéo ảnh vào đây" only with a mouse.
 // One component for phone (bottom sheet) and desktop (centered dialog) via ui/dialog.
 import * as React from "react"
 import Image from "next/image"
@@ -16,6 +18,11 @@ import { cn } from "cn"
 import { toast } from "sonner"
 
 import { ZoomableImage } from "@/components/media"
+import {
+  prepareImage,
+  UPLOAD_ACCEPT,
+  uploadFileName,
+} from "@/components/upload"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import {
@@ -46,19 +53,23 @@ import { uploadKhoFile, UploadFailure } from "./upload-file"
 const t = tAssets.characters
 const d = t.dialog
 
-const ACCEPT = "image/jpeg,image/png,image/webp,image/heic,image/heif"
+/** Longest edge sent from the browser when the page does not pass the image_processing setting. */
+const DEFAULT_MAX_EDGE = 4096
 
 export function CharacterDialog({
   open,
   onOpenChange,
   character,
   actions,
+  maxUploadEdge = DEFAULT_MAX_EDGE,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   /** null = add a new character */
   character: CharacterItem | null
   actions: CharacterActions
+  /** image_processing.maxUploadEdge (the server would downscale to it anyway) */
+  maxUploadEdge?: number
 }) {
   const abortRef = React.useRef<AbortController | null>(null)
   const pendingRef = React.useRef(false)
@@ -74,6 +85,7 @@ export function CharacterDialog({
         <CharacterForm
           character={character}
           actions={actions}
+          maxUploadEdge={maxUploadEdge}
           abortRef={abortRef}
           pendingRef={pendingRef}
           onDone={() => onOpenChange(false)}
@@ -87,6 +99,7 @@ export function CharacterDialog({
 function CharacterForm({
   character,
   actions,
+  maxUploadEdge,
   abortRef,
   pendingRef,
   onDone,
@@ -94,6 +107,7 @@ function CharacterForm({
 }: {
   character: CharacterItem | null
   actions: CharacterActions
+  maxUploadEdge: number
   abortRef: React.RefObject<AbortController | null>
   pendingRef: React.RefObject<boolean>
   onDone: () => void
@@ -109,6 +123,7 @@ function CharacterForm({
   const [progress, setProgress] = React.useState<number | null>(null)
   const [pending, setPendingState] = React.useState(false)
   const [dragging, setDragging] = React.useState(false)
+  const [preparing, setPreparing] = React.useState(false)
   const fileRef = React.useRef<HTMLInputElement>(null)
   const cameraRef = React.useRef<HTMLInputElement>(null)
 
@@ -123,11 +138,24 @@ function CharacterForm({
     return () => URL.revokeObjectURL(preview)
   }, [preview])
 
-  const pick = (f: File | undefined | null) => {
-    if (!f) return
+  const pick = async (picked: File | undefined | null) => {
+    if (!picked) return
+    setError(null)
+    setPreparing(true)
+    let f: File = picked
+    try {
+      const blob = await prepareImage(picked, maxUploadEdge)
+      if (blob !== picked)
+        f = new File(
+          [blob],
+          uploadFileName(picked.name, blob, "nhan-vat.jpg"),
+          { type: blob.type }
+        )
+    } finally {
+      setPreparing(false)
+    }
     setFile(f)
     setPreview(URL.createObjectURL(f))
-    setError(null)
     if (errors.file) setErrors(({ file: _, ...rest }) => rest)
     // a name to start from: file name without extension (users usually rename)
     if (!name.trim())
@@ -160,7 +188,7 @@ function CharacterForm({
           setErrors(res.fieldErrors ?? {})
           return setError(res.error)
         }
-        toast.success(res.message)
+        toast.success(res.message ?? t.updated)
       } else {
         abortRef.current = new AbortController()
         setProgress(0)
@@ -179,16 +207,12 @@ function CharacterForm({
           setErrors(res.fieldErrors ?? {})
           return setError(res.error)
         }
-        toast.success(res.message)
+        toast.success(res.message ?? t.created)
       }
       onDone()
       router.refresh()
     } catch (err) {
-      setError(
-        err instanceof UploadFailure
-          ? err.message
-          : tAssets.uploadErrors.network
-      )
+      setError(err instanceof UploadFailure ? err.message : common.networkError)
     } finally {
       setPending(false)
       setProgress(null)
@@ -231,8 +255,9 @@ function CharacterForm({
                     size="sm"
                     className="w-fit pointer-coarse:h-10"
                     onClick={() => fileRef.current?.click()}
-                    disabled={pending}
+                    disabled={pending || preparing}
                   >
+                    {preparing && <Spinner aria-hidden />}
                     {d.change}
                   </Button>
                 </div>
@@ -247,7 +272,7 @@ function CharacterForm({
                 onDrop={(e) => {
                   e.preventDefault()
                   setDragging(false)
-                  pick(e.dataTransfer.files?.[0])
+                  void pick(e.dataTransfer.files?.[0])
                 }}
                 className={cn(
                   "flex flex-col items-center gap-3 rounded-2xl border border-dashed px-4 py-6 text-center transition-colors",
@@ -264,20 +289,25 @@ function CharacterForm({
                     aria-hidden
                   />
                 </span>
-                <p className="text-sm text-muted-foreground">{d.dropHint}</p>
+                <p className="hidden text-sm text-muted-foreground pointer-fine:block">
+                  {d.dropHint}
+                </p>
                 <div className="flex flex-wrap justify-center gap-2">
                   <Button
                     type="button"
                     variant="outline"
                     className="h-10"
                     onClick={() => fileRef.current?.click()}
+                    disabled={preparing}
                   >
+                    {preparing && <Spinner aria-hidden />}
                     {d.pick}
                   </Button>
                   <Button
                     type="button"
                     variant="ghost"
-                    className="h-10 md:hidden"
+                    className="hidden h-10 pointer-coarse:inline-flex"
+                    disabled={preparing}
                     onClick={() => cameraRef.current?.click()}
                   >
                     <HugeiconsIcon
@@ -298,11 +328,12 @@ function CharacterForm({
               ref={fileRef}
               id="character-file"
               type="file"
-              accept={ACCEPT}
+              accept={UPLOAD_ACCEPT}
               className="sr-only"
               tabIndex={-1}
+              aria-hidden
               onChange={(e) => {
-                pick(e.target.files?.[0])
+                void pick(e.target.files?.[0])
                 e.target.value = ""
               }}
             />
@@ -315,7 +346,7 @@ function CharacterForm({
               tabIndex={-1}
               aria-hidden
               onChange={(e) => {
-                pick(e.target.files?.[0])
+                void pick(e.target.files?.[0])
                 e.target.value = ""
               }}
             />
@@ -386,7 +417,7 @@ function CharacterForm({
         <Button type="button" variant="outline" onClick={onCancel}>
           {common.cancel}
         </Button>
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" disabled={pending || preparing}>
           {pending && <Spinner aria-hidden />}
           {pending ? d.submitting : character ? d.submitEdit : d.submitCreate}
         </Button>

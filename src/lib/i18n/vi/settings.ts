@@ -75,5 +75,13 @@ export const settings = {
     saving: "Đang lưu...",
     saved: "Đã lưu cài đặt xử lý ảnh",
     invalid: "Giá trị chưa hợp lệ. Bạn kiểm tra lại các ô được đánh dấu.",
+    discard: "Huỷ thay đổi",
+    noChanges: "Chưa có thay đổi",
+    /** messages of src/lib/schemas/settings.ts */
+    validation: {
+      intRange: (min: number, max: number) =>
+        `Nhập số nguyên từ ${min} đến ${max}.`,
+      phoneDevicesMin: "Chọn ít nhất 1 điện thoại hoặc bật Tất cả.",
+    },
   },
 } as const

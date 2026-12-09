@@ -46,7 +46,7 @@ export function SetupForm({
   const onSubmit = form.handleSubmit(async (values) => {
     setError(null)
     const res = await action(values).catch(() => null)
-    if (!res) return setError(tAuth.errors.NETWORK)
+    if (!res) return setError(common.networkError)
     if (!res.ok) {
       setError(res.error)
       for (const [k, msg] of Object.entries(res.fieldErrors ?? {})) {

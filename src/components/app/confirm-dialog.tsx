@@ -148,8 +148,10 @@ export function ConfirmDialog({
           <AlertDialogCancel disabled={pending}>
             {cancelLabel}
           </AlertDialogCancel>
+          {/* GEN-IMAGE: "default", not "brand", for a plain confirm: the page under the dialog already has its one
+              brand button (design system: one brand button per page) */}
           <Button
-            variant={destructive ? "default" : "brand"}
+            variant="default"
             disabled={!matches || pending}
             onClick={() => void handleConfirm()}
             className={cn(

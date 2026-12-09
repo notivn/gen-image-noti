@@ -99,7 +99,7 @@ export function PasswordDialog({
       if (successContent) setDone(true)
       else setOpen(false)
     } catch {
-      setError(tAuth.errors.NETWORK)
+      setError(common.networkError)
     } finally {
       setPending(false)
     }

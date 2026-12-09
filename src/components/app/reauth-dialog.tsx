@@ -2,6 +2,8 @@
 
 // Dialog asking for password (+ TOTP when 2FA is on) before a sensitive action. `onSubmit` receives the
 // re-auth fields and calls the server action; on success the dialog closes and `onSuccess` gets the data.
+// GEN-IMAGE: every close resets the typed password; a wrong password / code is shown once (under its field, not again
+// as a form error); the submit button is "default" or "destructive", never a second "brand" button on the page.
 import * as React from "react"
 
 import { Button } from "@/components/ui/button"
@@ -16,7 +18,6 @@ import {
 import { FieldGroup } from "@/components/ui/field"
 import { Spinner } from "@/components/ui/spinner"
 import type { ActionResult } from "@/lib/action-result"
-import { auth as tAuth } from "@/lib/i18n/vi/auth"
 import { common } from "@/lib/i18n/vi/common"
 import { reauth as t } from "@/lib/i18n/vi/reauth"
 
@@ -85,7 +86,7 @@ export function ReauthDialog<T>({
       try {
         r = await onSubmit(reauthPayload(values, twoFactorEnabled))
       } catch {
-        setError(tAuth.errors.NETWORK)
+        setError(common.networkError)
         return
       }
       if (r.ok) {
@@ -99,21 +100,25 @@ export function ReauthDialog<T>({
         onOpenChange(false)
         return
       }
-      setError(r.error)
-      setFieldErrors(r.fieldErrors ?? {})
+      const fe = r.fieldErrors ?? {}
+      // the message already sits under the password / code field: do not repeat it as a form error
+      const shownOnField =
+        (fe.password && fe.password === r.error) ||
+        (fe.code && fe.code === r.error)
+      setError(shownOnField ? null : r.error)
+      setFieldErrors(fe)
       setValues(EMPTY_REAUTH)
     })
   }
 
+  const changeOpen = (o: boolean) => {
+    if (pending) return
+    if (!o) reset()
+    onOpenChange(o)
+  }
+
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => {
-        if (pending) return
-        if (!o) reset()
-        onOpenChange(o)
-      }}
-    >
+    <Dialog open={open} onOpenChange={changeOpen}>
       <DialogContent>
         <form onSubmit={submit} className="flex flex-col gap-6">
           <DialogHeader>
@@ -143,13 +148,13 @@ export function ReauthDialog<T>({
               type="button"
               variant="outline"
               disabled={pending}
-              onClick={() => onOpenChange(false)}
+              onClick={() => changeOpen(false)}
             >
               {common.cancel}
             </Button>
             <Button
               type="submit"
-              variant={destructive ? "destructive" : "brand"}
+              variant={destructive ? "destructive" : "default"}
               disabled={pending || !canSubmit || !reauthComplete(values, twoFactorEnabled)}
             >
               {pending && <Spinner aria-hidden />}

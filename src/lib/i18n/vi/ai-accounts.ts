@@ -11,28 +11,29 @@ const timeFmt = new Intl.DateTimeFormat("vi-VN", {
   timeZone: "Asia/Ho_Chi_Minh",
   hour: "2-digit",
   minute: "2-digit",
+  hour12: false,
 })
-const dateTimeFmt = new Intl.DateTimeFormat("vi-VN", {
-  timeZone: "Asia/Ho_Chi_Minh",
-  hour: "2-digit",
-  minute: "2-digit",
-  day: "2-digit",
-  month: "2-digit",
-})
+
+/** "dd/MM" built from parts: vi-VN Intl prints "18-12" for day + month only on some ICU versions. */
+function dayMonth(d: Date): string {
+  const parts = dateFmt.formatToParts(d)
+  const day = parts.find((p) => p.type === "day")?.value ?? ""
+  const month = parts.find((p) => p.type === "month")?.value ?? ""
+  return `${day}/${month}`
+}
 
 /** "14:30" today, "14:30 12/12" on another day (Vietnam time). */
 export function formatVnShort(iso: string, now = new Date()): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return ""
-  return dateFmt.format(d) === dateFmt.format(now)
-    ? timeFmt.format(d)
-    : dateTimeFmt.format(d)
+  const time = timeFmt.format(d)
+  return dayMonth(d) === dayMonth(now) ? time : `${time} ${dayMonth(d)}`
 }
 
 /** "12/12" (Vietnam time). */
 export function formatVnDate(iso: string): string {
   const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? "" : dateFmt.format(d)
+  return Number.isNaN(d.getTime()) ? "" : dayMonth(d)
 }
 
 export const aiAccounts = {
@@ -262,6 +263,9 @@ export const aiAccounts = {
     },
     reauthTitle: "Xác nhận bằng mật khẩu của bạn",
     reauthHint: "Thao tác nhạy cảm: cần mật khẩu (và mã 2FA nếu đã bật).",
+    techDetails: "Chi tiết kỹ thuật",
+    techDetailsHint: "Dành cho người cài đặt máy chủ.",
+    docsHint: "Hướng dẫn: docs/tai-khoan-ai.md",
     providerIcon: { chatgpt: "ChatGPT", gemini: "Gemini" },
   },
 
@@ -275,16 +279,19 @@ export const aiAccounts = {
   chatgpt: {
     title: "ChatGPT",
     description:
-      "Gateway ChatGPT tự chọn tài khoản trong nhóm cho mỗi ảnh. Tắt một tài khoản để gateway không dùng nó nữa.",
+      "Mỗi ảnh tự dùng một tài khoản ChatGPT còn lượt trong danh sách dưới. Tắt một tài khoản để không dùng nó nữa.",
     add: "Thêm tài khoản ChatGPT",
     listLabel: "Tài khoản ChatGPT",
     emptyTitle: "Chưa có tài khoản ChatGPT",
     emptyDescription:
       "Thêm tài khoản bằng Đăng nhập OpenAI (tự gia hạn) hoặc dán access token.",
-    downTitle: "Chưa kết nối được gateway ChatGPT",
+    downTitle: "Chưa kết nối được ChatGPT",
+    downPlain:
+      "Dịch vụ ChatGPT trên máy chủ đang tắt hoặc gặp lỗi. Bấm Thử lại, nếu vẫn lỗi thì nhờ người cài đặt kiểm tra giúp bạn. Tài khoản đã có vẫn hiện bên dưới nhưng chưa cập nhật.",
     downHelp:
-      "Kiểm tra container chatgpt-gateway đang chạy (docker compose ps) và CHATGPT_GATEWAY_AUTH_KEY giống khóa của gateway, rồi bấm Thử lại. Tài khoản đã có vẫn hiện bên dưới nhưng chưa cập nhật.",
-    notConfiguredTitle: "Chưa cấu hình gateway ChatGPT",
+      "Kiểm tra container chatgpt-gateway đang chạy (docker compose ps) và CHATGPT_GATEWAY_AUTH_KEY giống khóa của gateway, rồi bấm Thử lại.",
+    notConfiguredTitle: "Chưa bật ChatGPT",
+    notConfiguredPlain: "Nhờ người cài đặt bật giúp bạn.",
     notConfiguredHelp:
       "Đặt CHATGPT_GATEWAY_AUTH_KEY (>= 32 ký tự, giống khóa của gateway) trong .env, bật profile chatgpt-gateway rồi khởi động lại.",
     hideChats: "Ảnh không lưu lịch sử ChatGPT",
@@ -312,7 +319,7 @@ export const aiAccounts = {
     renewPending: "Gateway đang gia hạn, kiểm tra lại sau ít phút.",
     deleteTitle: "Xoá tài khoản ChatGPT?",
     deleteDescription: (label: string) =>
-      `Gỡ "${label}" khỏi gateway. Ảnh đã tạo vẫn giữ nguyên. Muốn dùng lại phải thêm lại tài khoản.`,
+      `Gỡ "${label}" khỏi gateway. Ảnh đã tạo vẫn giữ nguyên. Muốn dùng lại phải thêm lại tài khoản. Nhập mật khẩu của bạn để xác nhận.`,
     deleted: "Đã xoá tài khoản khỏi gateway",
     deletePending: "Gateway đang xoá tài khoản, kiểm tra lại sau ít phút.",
   },
@@ -320,23 +327,31 @@ export const aiAccounts = {
   gemini: {
     title: "Gemini",
     description:
-      "Mỗi gateway Gemini là 1 tài khoản Google. Thêm tài khoản = chạy thêm 1 container và khai báo trong GEMINI_GATEWAYS.",
+      "Mỗi thẻ dưới đây là 1 tài khoản Google dùng Gemini. Muốn thêm tài khoản Google, nhờ người cài đặt thêm giúp bạn.",
+    addHelp:
+      "Thêm tài khoản Google = chạy thêm 1 container gemini-gateway (mỗi container 1 tài khoản) và khai báo nó trong GEMINI_GATEWAYS, rồi khởi động lại ứng dụng.",
     listLabel: "Gateway Gemini",
-    downTitle: "Chưa kết nối được gateway Gemini",
+    downTitle: "Chưa kết nối được Gemini",
+    downPlain:
+      "Dịch vụ Gemini trên máy chủ đang tắt hoặc gặp lỗi. Bấm Thử lại, nếu vẫn lỗi thì nhờ người cài đặt kiểm tra giúp bạn.",
     downHelp:
       "Kiểm tra container gemini-gateway đang chạy (docker compose ps) và GEMINI_GATEWAYS đúng địa chỉ, rồi bấm Thử lại.",
-    emptyTitle: "Chưa cấu hình gateway Gemini",
+    emptyTitle: "Chưa bật Gemini",
+    emptyPlain: "Nhờ người cài đặt bật giúp bạn.",
     emptyDescription:
       "Khai báo GEMINI_GATEWAYS (ví dụ gemini-1=http://gemini-gateway:22222) và GEMINI_GATEWAY_API_KEY trong .env, bật profile gemini-gateway rồi khởi động lại.",
+    notConfiguredTitle: "Gemini chưa bật xong",
     notConfiguredHelp:
       "Thiếu GEMINI_GATEWAY_API_KEY: ứng dụng chưa gọi được gateway Gemini. Đặt bằng API_KEYS của gateway rồi khởi động lại.",
+    readyCount: (ready: number, total: number) =>
+      `${ready}/${total} đã kết nối`,
     connected: "Đã kết nối",
     notReady: "Chưa sẵn sàng",
     unreachable: "Không kết nối được",
     noCookie: "Chưa có cookie",
     hasCookie: "Đã có cookie",
     adminMissing:
-      "Chưa đặt GEMINI_GATEWAY_ADMIN_PASSWORD nên không đổi cookie hay kết nối lại từ đây được.",
+      "Chưa bật đổi cookie và kết nối lại ngay trên trang này. Nhờ người cài đặt bật giúp bạn (GEMINI_GATEWAY_ADMIN_PASSWORD).",
     pasteCookie: "Dán cookie",
     reconnect: "Kết nối lại",
     reconnecting: "Đang kết nối lại…",
@@ -378,10 +393,10 @@ export const aiAccounts = {
     limitedUntil: (time: string) => `Hết lượt đến ${time}`,
     model: (m: string) => `Model: ${m}`,
     modelDefault: "Model mặc định của gateway",
-    priority: (n: number) => `Ưu tiên ${n}`,
+    priority: (n: number) => `Thứ tự ưu tiên: ${n} (số nhỏ dùng trước)`,
     lastError: "Lỗi gần nhất",
     actions: "Thao tác khác",
-    edit: "Sửa tên, model, ưu tiên",
+    edit: "Sửa tên, model, thứ tự ưu tiên",
     delete: "Xoá khỏi gateway",
     checkedAt: (time: string) => `Kiểm tra lúc ${time}`,
   },
@@ -410,8 +425,8 @@ export const aiAccounts = {
     methodOauth: "Đăng nhập OpenAI",
     methodToken: "Dán access token",
     oauthRecommended: "Khuyên dùng: tài khoản tự gia hạn, không phải dán lại.",
-    oauthStart: "Tạo link đăng nhập",
-    oauthStarting: "Đang tạo link…",
+    oauthStart: "Tạo lại link đăng nhập",
+    oauthStarting: "Đang tạo link đăng nhập…",
     oauthOpen: "Mở trang đăng nhập OpenAI",
     oauthExpires: (time: string) => `Link dùng được tới ${time} (10 phút).`,
     oauthSteps: [
@@ -438,7 +453,7 @@ export const aiAccounts = {
         ? `Đã thêm tài khoản. Token hết hạn ${d}.`
         : "Đã thêm tài khoản ChatGPT",
     gatewayDown:
-      "Gateway ChatGPT chưa kết nối được nên chưa thêm tài khoản được.",
+      "ChatGPT chưa kết nối được nên chưa thêm tài khoản được. Thử lại sau ít phút.",
   },
 
   loadingLabel: "Đang tải tài khoản AI",

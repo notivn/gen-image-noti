@@ -186,7 +186,16 @@ export function BottomNav({
   )
 }
 
-function MenuLink({ item, active }: { item: NavItem; active: boolean }) {
+function MenuLink({
+  item,
+  active,
+  label,
+}: {
+  item: NavItem
+  active: boolean
+  /** text instead of item.title */
+  label?: string
+}) {
   return (
     <Link
       href={item.href}
@@ -204,7 +213,7 @@ function MenuLink({ item, active }: { item: NavItem; active: boolean }) {
         className="size-5"
         aria-hidden
       />
-      {item.title}
+      {label ?? item.title}
     </Link>
   )
 }
@@ -252,28 +261,48 @@ function BottomMenuSheet({
             </span>
           </SheetHeader>
           <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-3 pb-4">
-            <div className="flex flex-col gap-0.5">
-              {menu.main.map((item) => (
-                <MenuLink
-                  key={item.href}
-                  item={item}
-                  active={isNavActive(pathname, item.href)}
-                />
-              ))}
-              {menu.admin.length > 0 && (
-                <p className="px-3 pt-1 pb-1 text-xs font-medium text-muted-foreground">
+            {menu.main.length > 0 && (
+              <div className="flex flex-col gap-0.5">
+                {menu.main.map((item) => (
+                  <MenuLink
+                    key={item.href}
+                    item={item}
+                    active={isNavActive(pathname, item.href)}
+                  />
+                ))}
+              </div>
+            )}
+            {/* GEN-IMAGE: the admin pages form their own group; the user's own account sits apart below it */}
+            {menu.admin.length > 0 && (
+              <div
+                role="group"
+                aria-labelledby="bottom-menu-admin"
+                className="flex flex-col gap-0.5"
+              >
+                <p
+                  id="bottom-menu-admin"
+                  className="px-3 pb-1 text-xs font-medium text-muted-foreground"
+                >
                   {common.bottomNav.adminGroup}
                 </p>
+                {menu.admin.map((item) => (
+                  <MenuLink
+                    key={item.href}
+                    item={item}
+                    active={isNavActive(pathname, item.href)}
+                  />
+                ))}
+              </div>
+            )}
+            <div
+              className={cn(
+                "flex flex-col gap-0.5",
+                menu.admin.length > 0 && "border-t pt-3"
               )}
-              {menu.admin.map((item) => (
-                <MenuLink
-                  key={item.href}
-                  item={item}
-                  active={isNavActive(pathname, item.href)}
-                />
-              ))}
+            >
               <MenuLink
                 item={menu.account}
+                label={common.bottomNav.ownAccount}
                 active={isNavActive(pathname, menu.account.href)}
               />
               {hasUpdate && (
@@ -297,7 +326,7 @@ function BottomMenuSheet({
                 aria-label={common.theme.label}
                 className="grid grid-cols-3 gap-1.5"
               >
-                {THEME_OPTIONS.map((o) => {
+                {THEME_OPTIONS.map((o, i) => {
                   const on = (theme ?? "system") === o.value
                   return (
                     <button
@@ -305,6 +334,25 @@ function BottomMenuSheet({
                       type="button"
                       role="radio"
                       aria-checked={on}
+                      // roving tabindex: one tab stop, arrow keys move + select (radio group pattern)
+                      tabIndex={on ? 0 : -1}
+                      onKeyDown={(e) => {
+                        const step =
+                          e.key === "ArrowRight" || e.key === "ArrowDown"
+                            ? 1
+                            : e.key === "ArrowLeft" || e.key === "ArrowUp"
+                              ? -1
+                              : 0
+                        if (!step) return
+                        e.preventDefault()
+                        const n = THEME_OPTIONS.length
+                        const next = THEME_OPTIONS[(i + step + n) % n]!
+                        setTheme(next.value)
+                        const group = e.currentTarget.parentElement
+                        group
+                          ?.querySelectorAll<HTMLButtonElement>("[role=radio]")
+                          [(i + step + n) % n]?.focus()
+                      }}
                       onClick={() => setTheme(o.value)}
                       className={cn(
                         "flex h-11 items-center justify-center gap-1.5 rounded-xl text-[13px] font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",

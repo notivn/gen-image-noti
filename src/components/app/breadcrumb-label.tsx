@@ -71,3 +71,24 @@ export function BreadcrumbLabel({
   }, [setLabel, path, text])
   return null
 }
+
+/** Key under which <BreadcrumbReplace> stores the label of a whole trail (never a real path: no leading slash). */
+export function replacedTrailKey(path: string): string {
+  return `replace:${normalizePath(path)}`
+}
+
+/**
+ * GEN-IMAGE: replaces the WHOLE trail of the current path with one label - for the 404 screen, whose URL still names
+ * the page that was not found (a staff member on /settings/users must not read "Quản trị / Người dùng").
+ */
+export function BreadcrumbReplace({ label }: { label: string }) {
+  const setLabel = React.useContext(SetLabelContext)
+  const pathname = usePathname()
+  const key = replacedTrailKey(pathname ?? "")
+  React.useLayoutEffect(() => {
+    if (!setLabel || !label) return
+    setLabel(key, label)
+    return () => setLabel(key, null)
+  }, [setLabel, key, label])
+  return null
+}
