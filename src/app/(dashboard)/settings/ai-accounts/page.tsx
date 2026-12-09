@@ -1,83 +1,132 @@
-// Tài khoản AI (/settings/ai-accounts, admin): one card per ChatGPT / Gemini account (product.md §4.8).
-// Skeleton: lists the accounts stored in the app; add / reconnect / check come with the gateway feature.
+// Tài khoản AI (/settings/ai-accounts, admin only; product.md §4.8): ChatGPT pool accounts and Gemini gateway
+// instances. Every visit syncs the rows with both gateways (short timeout, never fails on a gateway problem), then
+// renders the cards. Tokens and cookies never reach this page: only gateway refs, hints and statuses.
 import type { Metadata } from "next"
-import { AiBrain01Icon, PlusSignIcon } from "@hugeicons/core-free-icons"
+import { PlusSignIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import { EmptyState, PageHeader, StatusBadge, ToneBadge } from "@/components/app"
+import { PageHeader } from "@/components/app"
+import { AddChatgptDialog } from "@/components/ai-accounts/add-chatgpt-dialog"
+import {
+  AiAccountsView,
+  CheckConnectionButton,
+} from "@/components/ai-accounts/ai-accounts-view"
+import type { AiAccountActions } from "@/components/ai-accounts/types"
 import { Button } from "@/components/ui/button"
-import { Card } from "@/components/ui/card"
-import { settings } from "@/lib/i18n/vi/settings"
+import { aiAccounts as t } from "@/lib/i18n/vi/ai-accounts"
+import {
+  addChatgptTokenAction,
+  checkGatewaysAction,
+  deleteChatgptAccountAction,
+  finishChatgptOAuthAction,
+  geminiExtensionAction,
+  reconnectGeminiAction,
+  refreshChatgptAccountAction,
+  setAiAccountEnabledAction,
+  setGeminiCookieAction,
+  setHideImageChatsAction,
+  startChatgptOAuthAction,
+  updateAiAccountAction,
+} from "@/server/actions/ai-accounts"
 import { requireAdmin } from "@/server/auth/session"
-import { listAiAccounts } from "@/server/services/ai-accounts"
+import { isGeminiExtensionAvailable } from "@/server/gateways/admin/gemini-admin"
+import { PROBE_TIMEOUT_MS } from "@/server/gateways/config"
+import { redactSecrets } from "@/server/gateways/gateway-zh"
+import {
+  listAiAccounts,
+  syncAiAccounts,
+  type AiGatewaySnapshot,
+} from "@/server/services/ai-accounts"
+import { getSetting } from "@/server/settings/app-settings"
 
-const t = settings.aiAccounts
+import { buildAiAccountsViewData, canAddChatgpt } from "./view-data"
 
 export const metadata: Metadata = { title: t.metaTitle }
+export const dynamic = "force-dynamic"
 
-/** The add flow is not built yet: the button is shown (layout final) but disabled. */
-function AddButton() {
-  return (
-    <Button variant="brand" className="h-10 md:h-9" disabled>
-      <HugeiconsIcon icon={PlusSignIcon} strokeWidth={2} data-icon="inline-start" aria-hidden />
-      {t.add}
-    </Button>
-  )
+const actions: AiAccountActions = {
+  check: checkGatewaysAction,
+  update: updateAiAccountAction,
+  setEnabled: setAiAccountEnabledAction,
+  setHideImageChats: setHideImageChatsAction,
+  startOAuth: startChatgptOAuthAction,
+  finishOAuth: finishChatgptOAuthAction,
+  addToken: addChatgptTokenAction,
+  refresh: refreshChatgptAccountAction,
+  remove: deleteChatgptAccountAction,
+  setGeminiCookie: setGeminiCookieAction,
+  reconnectGemini: reconnectGeminiAction,
+  geminiExtension: geminiExtensionAction,
+}
+
+/** Sync with both gateways (never throws: a DB error during sync only leaves the rows as they were). */
+async function syncForPage(): Promise<{
+  snap: AiGatewaySnapshot | null
+  at: Date
+}> {
+  try {
+    return {
+      snap: await syncAiAccounts({ timeoutMs: PROBE_TIMEOUT_MS }),
+      at: new Date(),
+    }
+  } catch (e) {
+    console.error(
+      "[ai-accounts] sync failed:",
+      redactSecrets(e instanceof Error ? e.message : String(e))
+    )
+    return { snap: null, at: new Date() }
+  }
 }
 
 export default async function AiAccountsPage() {
-  await requireAdmin()
-  const accounts = await listAiAccounts()
-  const empty = accounts.length === 0
+  const s = await requireAdmin()
+  const { snap, at } = await syncForPage()
+  const [rows, hideImageChats] = await Promise.all([
+    listAiAccounts(),
+    getSetting("chatgpt_hide_image_chats"),
+  ])
+
+  const data = buildAiAccountsViewData({
+    rows,
+    snapshot: snap,
+    hideImageChats,
+    geminiExtension: isGeminiExtensionAvailable(),
+    actorTwoFactor: s.user.twoFactorEnabled,
+    now: at,
+  })
+  const canAdd = canAddChatgpt(data)
+
+  const addButton = (
+    <Button variant="brand" className="h-10 md:h-9" disabled={!canAdd}>
+      <HugeiconsIcon
+        icon={PlusSignIcon}
+        strokeWidth={2}
+        data-icon="inline-start"
+        aria-hidden
+      />
+      {t.chatgpt.add}
+    </Button>
+  )
+
   return (
     <div className="flex w-full flex-col">
       <PageHeader
         title={t.title}
         description={t.description}
-        primaryAction={empty ? undefined : <AddButton />}
+        actionsExtra={<CheckConnectionButton action={actions.check} />}
+        primaryAction={
+          canAdd ? (
+            <AddChatgptDialog
+              actions={actions}
+              actorTwoFactor={data.actorTwoFactor}
+              trigger={addButton}
+            />
+          ) : (
+            addButton
+          )
+        }
       />
-      {empty ? (
-        <Card className="py-0">
-          <EmptyState
-            icon={AiBrain01Icon}
-            title={t.emptyTitle}
-            description={t.emptyDescription}
-            action={<AddButton />}
-          />
-        </Card>
-      ) : (
-        <ul aria-label={t.listLabel} className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">
-          {accounts.map((a) => (
-            <li key={a.id}>
-              <Card className="h-full gap-2 px-4 py-4">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm leading-5 font-medium">{a.label}</p>
-                    <p className="truncate text-[13px] leading-5 text-muted-foreground">
-                      {t.providers[a.provider]}
-                      {a.emailHint && ` · ${a.emailHint}`}
-                      {a.planHint && ` · ${a.planHint}`}
-                    </p>
-                  </div>
-                  {a.enabled ? (
-                    <StatusBadge kind="aiAccount" status={a.status} className="shrink-0" />
-                  ) : (
-                    <ToneBadge tone="neutral" className="shrink-0">
-                      {t.disabled}
-                    </ToneBadge>
-                  )}
-                </div>
-                <p className="text-[13px] leading-5 text-muted-foreground tabular-nums">
-                  {t.imagesToday(a.imagesToday)}
-                </p>
-                {a.lastError && (
-                  <p className="line-clamp-2 text-[13px] leading-5 text-destructive">{a.lastError}</p>
-                )}
-              </Card>
-            </li>
-          ))}
-        </ul>
-      )}
+      <AiAccountsView data={data} actions={actions} />
     </div>
   )
 }
