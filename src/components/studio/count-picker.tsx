@@ -58,6 +58,7 @@ export function CountPicker({
         </Button>
         <input
           id={id}
+          aria-label={t.input}
           type="number"
           inputMode="numeric"
           min={BATCH_COUNT_MIN}

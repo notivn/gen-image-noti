@@ -178,6 +178,7 @@ export const studio = {
     increase: "Thêm 1 ảnh",
     value: (n: number) => `${n} ảnh`,
     quick: "Chọn nhanh",
+    input: "Số lượng ảnh (1-20)",
   },
 
   aspects: {

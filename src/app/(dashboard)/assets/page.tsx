@@ -142,47 +142,48 @@ export default async function AssetsPage({
         description={t.description}
         primaryAction={canAdd && !isEmpty ? addButton : undefined}
       />
-      <AssetsTabs value={tab} counts={counts} />
-      {isEmpty ? (
-        <Card className="py-0">
-          <EmptyState
-            icon={empty.icon}
-            title={empty.title}
-            description={
-              canAdd
-                ? empty.description
-                : `${empty.description} ${t.adminOnlyHint}`
-            }
-            action={
-              canAdd ? (
-                addButton
-              ) : (
-                <Button variant="brand" className="h-10 md:h-9" asChild>
-                  <Link href="/studio">{t.goStudio}</Link>
-                </Button>
-              )
-            }
+      <AssetsTabs value={tab} counts={counts}>
+        {isEmpty ? (
+          <Card className="py-0">
+            <EmptyState
+              icon={empty.icon}
+              title={empty.title}
+              description={
+                canAdd
+                  ? empty.description
+                  : `${empty.description} ${t.adminOnlyHint}`
+              }
+              action={
+                canAdd ? (
+                  addButton
+                ) : (
+                  <Button variant="brand" className="h-10 md:h-9" asChild>
+                    <Link href="/studio">{t.goStudio}</Link>
+                  </Button>
+                )
+              }
+            />
+          </Card>
+        ) : tab === "characters" ? (
+          <CharacterGrid
+            characters={chars}
+            viewer={{ id: user.id, role: user.role }}
+            actions={characterActions}
           />
-        </Card>
-      ) : tab === "characters" ? (
-        <CharacterGrid
-          characters={chars}
-          viewer={{ id: user.id, role: user.role }}
-          actions={characterActions}
-        />
-      ) : tab === "logos" ? (
-        <LogoPresetList
-          presets={logos}
-          isAdmin={isAdmin}
-          actions={isAdmin ? logoPresetActions : undefined}
-        />
-      ) : (
-        <PromptTemplateList
-          templates={prompts}
-          isAdmin={isAdmin}
-          actions={isAdmin ? promptTemplateActions : undefined}
-        />
-      )}
+        ) : tab === "logos" ? (
+          <LogoPresetList
+            presets={logos}
+            isAdmin={isAdmin}
+            actions={isAdmin ? logoPresetActions : undefined}
+          />
+        ) : (
+          <PromptTemplateList
+            templates={prompts}
+            isAdmin={isAdmin}
+            actions={isAdmin ? promptTemplateActions : undefined}
+          />
+        )}
+      </AssetsTabs>
     </div>
   )
 }
