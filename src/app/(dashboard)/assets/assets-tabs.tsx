@@ -8,7 +8,6 @@ import { assets as t } from "@/lib/i18n/vi/assets"
 
 import { ASSET_TABS, type AssetTab } from "./tabs"
 
-
 export function AssetsTabs({
   value,
   counts,

@@ -5,11 +5,15 @@ import { revalidatePath } from "next/cache"
 import { fail, ok, type ActionResult } from "@/lib/action-result"
 import { settings as tSettings } from "@/lib/i18n/vi/settings"
 import { zodFieldErrors } from "@/lib/schemas/auth"
-import { imageProcessingFormSchema } from "@/lib/schemas/settings"
+import {
+  imageProcessingFormSchema,
+  normalizePhoneDevices,
+} from "@/lib/schemas/settings"
 import { actorOf } from "@/server/audit/activity"
 import { toUserMessage } from "@/server/auth/errors"
 import { requireUserForAction } from "@/server/auth/session"
 import { withTx } from "@/server/db"
+import { PHONE_DEVICE_OPTIONS } from "@/server/image/exif/camera-profiles"
 import { getSetting, setSetting } from "@/server/settings/app-settings"
 
 export async function saveImageProcessingAction(
@@ -23,13 +27,21 @@ export async function saveImageProcessingAction(
         tSettings.imageProcessing.invalid,
         zodFieldErrors(parsed.error)
       )
+    const phoneDevices = normalizePhoneDevices(
+      parsed.data.phoneDevices,
+      PHONE_DEVICE_OPTIONS.map((o) => o.id)
+    )
+    if (phoneDevices !== null && phoneDevices.length === 0)
+      return fail(tSettings.imageProcessing.invalid, {
+        phoneDevices: tSettings.imageProcessing.devices.noneSelected,
+      })
     await withTx(async (tx) => {
       const current = await getSetting("image_processing", tx)
-      // spread over the stored value: keeps phoneDevices and the schema's key order (setSetting compares JSON)
+      // spread over the stored value: keeps the schema's key order (setSetting compares JSON)
       await setSetting(
         tx,
         "image_processing",
-        { ...current, ...parsed.data },
+        { ...current, ...parsed.data, phoneDevices },
         actorOf(s.user)
       )
     })

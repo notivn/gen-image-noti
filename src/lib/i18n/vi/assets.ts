@@ -1,4 +1,5 @@
-// Chuỗi giao diện tiếng Việt - Kho (/assets?tab=characters|logos|prompts).
+// Chuỗi giao diện tiếng Việt - Kho (/assets?tab=characters|logos|prompts) và các trang con
+// (/assets/prompts/*, /assets/logos/*).
 export const assets = {
   metaTitle: "Kho",
   title: "Kho",
@@ -9,27 +10,307 @@ export const assets = {
     logos: "Logo",
     prompts: "Prompt mẫu",
   },
-  characters: {
-    emptyTitle: "Chưa có nhân vật nào",
-    emptyDescription:
-      "Thêm ảnh người mẫu (giới tính, độ tuổi, phong cách) để ghép với đồ vật trong chế độ Ghép UGC.",
-    add: "Thêm nhân vật",
-  },
-  logos: {
-    emptyTitle: "Chưa có logo nào",
-    emptyDescription:
-      "Tải logo nền trong suốt, chọn ô trên lưới 6x6 và độ mờ, rồi lưu thành mẫu để chèn vào ảnh.",
-    add: "Thêm logo",
-  },
-  prompts: {
-    emptyTitle: "Chưa có prompt mẫu nào",
-    emptyDescription:
-      "Prompt mẫu quyết định kiểu ảnh: góc chụp, bối cảnh, ánh sáng, người dùng.",
-    add: "Thêm prompt mẫu",
-  },
   count: (n: number) => `${n} mục`,
   inactive: "Đang tắt",
   isDefault: "Mặc định",
   goStudio: "Mở Tạo ảnh",
   adminOnlyHint: "Chỉ quản trị viên thêm và sửa được mục này.",
+  actionsFor: (name: string) => `Thao tác cho ${name}`,
+  unknownUser: "Hệ thống",
+  uploadErrors: {
+    unsupported_format:
+      "File không phải ảnh hợp lệ. Chọn ảnh JPG, PNG hoặc WebP.",
+    unsupported_logo: "Logo cần là file PNG, WebP hoặc SVG.",
+    too_large: "Ảnh quá lớn. Chọn ảnh dưới 15 MB.",
+    logo_too_large: "Logo quá lớn. Chọn file dưới 5 MB.",
+    heic_unsupported:
+      "Máy chủ chưa đọc được ảnh HEIC. Trên iPhone, chọn Cài đặt > Camera > Định dạng > Tương thích nhất, hoặc gửi ảnh dạng JPG.",
+    invalid_image: "Không đọc được ảnh này. Thử ảnh khác.",
+    unsafe_svg:
+      "File SVG có nội dung không an toàn (liên kết ngoài hoặc script). Xuất lại logo dạng PNG.",
+    empty_logo: "Logo trong suốt hoàn toàn, không có gì để chèn.",
+    forbidden: "Bạn không có quyền tải loại ảnh này lên.",
+    network: "Mất kết nối khi tải ảnh lên. Kiểm tra mạng rồi thử lại.",
+    generic: "Không tải được ảnh lên. Thử lại sau.",
+  },
+  uploading: "Đang tải lên...",
+
+  validation: {
+    invalidId: "Mã không hợp lệ.",
+    nameRequired: "Nhập tên.",
+    tooLong: (max: number) => `Tối đa ${max} ký tự.`,
+    modeInvalid: "Chọn chế độ Feedback hoặc Ghép UGC.",
+    bodyShort: "Nội dung prompt cần ít nhất 10 ký tự.",
+    variationEmpty: "Biến thể không được để trống.",
+    variationsMax: (max: number) => `Tối đa ${max} biến thể.`,
+    countRange: (min: number, max: number) =>
+      `Nhập số ảnh từ ${min} đến ${max}.`,
+    aspectInvalid: "Chọn tỉ lệ khung hợp lệ.",
+    providerInvalid: "Chọn nhà cung cấp hợp lệ.",
+    tagsMax: (max: number) => `Tối đa ${max} nhãn.`,
+    cellInvalid: "Chọn 1 ô trên lưới 6x6.",
+    opacityRange: "Độ đậm từ 5% đến 100%.",
+    scaleRange: "Kích thước từ 10% đến 100% ô.",
+    paddingRange: "Lề từ 0% đến 40% ô.",
+  },
+
+  // ---------------------------------------------------------------- Prompt mẫu
+  prompts: {
+    emptyTitle: "Chưa có prompt mẫu nào",
+    emptyDescription:
+      "Prompt mẫu quyết định kiểu ảnh: góc chụp, bối cảnh, ánh sáng, người dùng.",
+    add: "Thêm prompt mẫu",
+    listLabel: "Danh sách prompt mẫu",
+    filterLabel: "Lọc theo chế độ",
+    filterAll: "Tất cả",
+    variationCount: (n: number) =>
+      n === 0 ? "Chưa có biến thể" : `${n} biến thể`,
+    defaultCount: (n: number) => `Mặc định ${n} ảnh`,
+    updatedBy: (name: string) => `Sửa bởi ${name}`,
+    usedIn: (n: number) => `Dùng trong ${n} lô`,
+    activeLabel: (name: string) => `Bật mẫu ${name}`,
+    activeOn: "Đã bật mẫu. Nhân viên thấy mẫu này trong Tạo ảnh.",
+    activeOff: "Đã tắt mẫu. Nhân viên không thấy mẫu này nữa.",
+    open: "Mở",
+    view: "Xem prompt",
+    edit: "Sửa",
+    duplicate: "Nhân bản",
+    duplicated: "Đã tạo bản sao (đang tắt). Sửa xong thì bật lên.",
+    copySuffix: " (bản sao)",
+    tryOne: "Chạy thử 1 ảnh",
+    useTemplate: "Dùng mẫu này",
+    delete: "Xoá",
+    deleteTitle: (name: string) => `Xoá mẫu "${name}"?`,
+    deleteDescription:
+      "Mẫu chưa dùng sẽ bị xoá hẳn cùng lịch sử sửa. Mẫu đã dùng trong lô ảnh sẽ chỉ bị tắt để Thư viện vẫn giữ tên mẫu.",
+    deleted: "Đã xoá prompt mẫu.",
+    archived: (n: number) =>
+      `Mẫu đã dùng trong ${n} lô nên được tắt thay vì xoá. Thư viện vẫn giữ tên mẫu.`,
+    notFound: "Không tìm thấy prompt mẫu này. Có thể mẫu đã bị xoá.",
+    seededNote:
+      "Đã có sẵn một số mẫu gợi ý. Bạn sửa lại cho hợp sản phẩm của mình.",
+    staffHint: "Bạn có thể xem và dùng prompt mẫu. Chỉ quản trị viên sửa được.",
+    // form
+    newMetaTitle: "Thêm prompt mẫu",
+    newTitle: "Thêm prompt mẫu",
+    newDescription:
+      "Tạo kiểu ảnh dùng lại: nội dung prompt chính và danh sách biến thể.",
+    editMetaTitle: "Sửa prompt mẫu",
+    viewDescription: "Nội dung prompt mẫu. Bấm Dùng mẫu này để tạo ảnh.",
+    sections: {
+      basics: "Thông tin chung",
+      basicsHint: "Tên và mô tả hiện cho nhân viên khi chọn mẫu.",
+      prompt: "Nội dung prompt",
+      promptHint:
+        "Viết bằng tiếng Anh cho AI hiểu tốt nhất. Có thể dùng biến {{note}} (ghi chú thêm), {{scene}} (mô tả cảnh, Ghép UGC) và {{aspect}} (tỉ lệ khung).",
+      variations: "Biến thể",
+      variationsHint:
+        "Mỗi ảnh trong lô lấy 1 biến thể (góc chụp, bối cảnh, ánh sáng, người). Lô nhiều ảnh hơn số biến thể thì quay vòng.",
+      defaults: "Mặc định khi tạo ảnh",
+      defaultsHint: "Người tạo ảnh vẫn đổi được trong Tạo ảnh.",
+    },
+    fields: {
+      name: "Tên mẫu",
+      namePlaceholder: "Ví dụ: Feedback mỹ phẩm - cầm tay",
+      description: "Mô tả ngắn",
+      descriptionPlaceholder: "1 dòng giúp nhân viên chọn đúng mẫu",
+      mode: "Chế độ",
+      body: "Prompt chính",
+      bodyPlaceholder:
+        "A realistic smartphone photo of a Vietnamese customer holding the product from the reference image...",
+      bodyCount: (n: number, max: number) => `${n}/${max} ký tự`,
+      variation: (n: number) => `Biến thể ${n}`,
+      variationPlaceholder:
+        "Ví dụ: close-up, natural window light, office desk",
+      addVariation: "Thêm biến thể",
+      bulkPaste: "Dán nhiều dòng",
+      bulkTitle: "Dán danh sách biến thể",
+      bulkDescription:
+        "Mỗi dòng là 1 biến thể. Dòng trống và dòng trùng sẽ được bỏ qua.",
+      bulkLabel: "Danh sách biến thể",
+      bulkReplace: "Thay toàn bộ",
+      bulkAppend: "Thêm vào cuối",
+      bulkCount: (n: number) => `${n} biến thể hợp lệ`,
+      moveUp: (n: number) => `Đưa biến thể ${n} lên`,
+      moveDown: (n: number) => `Đưa biến thể ${n} xuống`,
+      remove: (n: number) => `Xoá biến thể ${n}`,
+      noVariations:
+        "Chưa có biến thể. Mọi ảnh trong lô sẽ dùng chung prompt chính.",
+      defaultCount: "Số ảnh mặc định",
+      defaultAspect: "Tỉ lệ khung",
+      providerPref: "Nhà cung cấp ưu tiên",
+      active: "Bật mẫu",
+      activeHint: "Tắt thì nhân viên không thấy mẫu trong Tạo ảnh.",
+    },
+    modes: {
+      feedback: "Feedback",
+      compose: "Ghép UGC",
+    },
+    modeHints: {
+      feedback: "Từ 1 ảnh gốc ra nhiều ảnh feedback.",
+      compose: "Ghép đồ vật với nhân vật.",
+    },
+    providers: {
+      auto: "Tự động",
+      chatgpt: "ChatGPT",
+      gemini: "Gemini",
+    },
+    save: "Lưu prompt mẫu",
+    saving: "Đang lưu...",
+    created: "Đã tạo prompt mẫu.",
+    saved: "Đã lưu prompt mẫu.",
+    savedNoChange: "Không có gì thay đổi.",
+    invalid: "Còn ô chưa hợp lệ. Bạn kiểm tra các ô được đánh dấu.",
+    leaveWarning: "Bạn có thay đổi chưa lưu. Rời trang?",
+    history: {
+      title: "Lịch sử sửa",
+      description:
+        "Mỗi lần lưu nội dung tạo 1 bản. Khôi phục sẽ chép bản cũ vào mẫu và tạo bản mới.",
+      empty: "Chưa có lịch sử sửa.",
+      current: "Bản hiện tại",
+      by: (name: string) => `bởi ${name}`,
+      variations: (n: number) => `${n} biến thể`,
+      show: "Xem nội dung",
+      hide: "Ẩn nội dung",
+      restore: "Khôi phục",
+      restoreTitle: "Khôi phục bản này?",
+      restoreDescription:
+        "Prompt chính và danh sách biến thể sẽ quay về bản này. Bản hiện tại vẫn nằm trong lịch sử.",
+      restored: "Đã khôi phục bản cũ.",
+      unsavedFirst: "Lưu hoặc huỷ thay đổi đang sửa trước khi khôi phục.",
+    },
+  },
+
+  // ---------------------------------------------------------------- Nhân vật
+  characters: {
+    emptyTitle: "Chưa có nhân vật nào",
+    emptyDescription:
+      "Thêm ảnh người mẫu (giới tính, độ tuổi, phong cách) để ghép với đồ vật trong chế độ Ghép UGC.",
+    add: "Thêm nhân vật",
+    listLabel: "Danh sách nhân vật",
+    useForCompose: "Dùng để ghép",
+    edit: "Sửa tên, nhãn",
+    delete: "Xoá",
+    zoom: (name: string) => `Phóng to ảnh ${name}`,
+    alt: (name: string) => `Ảnh nhân vật ${name}`,
+    addedBy: (name: string) => `Thêm bởi ${name}`,
+    dialog: {
+      createTitle: "Thêm nhân vật",
+      createDescription:
+        "Ảnh rõ mặt, đủ sáng, 1 người. Ảnh được xoá metadata (GPS, máy chụp) trước khi lưu.",
+      editTitle: "Sửa nhân vật",
+      editDescription:
+        "Đổi tên và nhãn mô tả. Muốn đổi ảnh thì thêm nhân vật mới.",
+      image: "Ảnh nhân vật",
+      pick: "Chọn ảnh",
+      pickHint: "JPG, PNG, WebP. Tối đa 15 MB.",
+      dropHint: "Kéo ảnh vào đây hoặc",
+      change: "Đổi ảnh",
+      takePhoto: "Chụp ảnh",
+      name: "Tên gọi",
+      namePlaceholder: "Ví dụ: Chị Lan văn phòng",
+      tags: "Nhãn",
+      tagsPlaceholder: "nữ, 25-30 tuổi, công sở",
+      tagsHint: "Cách nhau bằng dấu phẩy. Giúp chọn nhanh và mô tả cho AI.",
+      imageRequired: "Chọn 1 ảnh nhân vật.",
+      submitCreate: "Lưu nhân vật",
+      submitEdit: "Lưu thay đổi",
+      submitting: "Đang lưu...",
+    },
+    created: "Đã thêm nhân vật.",
+    updated: "Đã lưu nhân vật.",
+    deleteTitle: (name: string) => `Xoá nhân vật "${name}"?`,
+    deleteDescription:
+      "Nhân vật chưa dùng sẽ bị xoá hẳn. Nhân vật đã dùng trong lô ảnh sẽ được ẩn khỏi Kho để Thư viện vẫn xem lại được.",
+    deleted: "Đã xoá nhân vật.",
+    hidden: "Nhân vật đã dùng trong lô ảnh nên được ẩn khỏi Kho.",
+    notFound: "Không tìm thấy nhân vật này.",
+    notOwner: "Bạn chỉ sửa hoặc xoá được nhân vật do mình thêm.",
+    assetInvalid: "Ảnh tải lên không còn hợp lệ. Chọn lại ảnh.",
+  },
+
+  // ---------------------------------------------------------------- Logo
+  logos: {
+    emptyTitle: "Chưa có logo nào",
+    emptyDescription:
+      "Tải logo nền trong suốt, chọn ô trên lưới 6x6 và độ mờ, rồi lưu thành mẫu để chèn vào ảnh.",
+    add: "Thêm logo",
+    listLabel: "Danh sách mẫu logo",
+    edit: "Sửa",
+    setDefault: "Đặt làm mặc định",
+    unsetDefault: "Bỏ mặc định",
+    defaultSet: (name: string) => `Đã đặt "${name}" làm logo mặc định.`,
+    defaultUnset: "Đã bỏ logo mặc định.",
+    delete: "Xoá",
+    deleteTitle: (name: string) => `Xoá mẫu logo "${name}"?`,
+    deleteDescription:
+      "Ảnh đã chèn logo trước đây vẫn giữ nguyên. Lô ảnh đang chạy dùng mẫu này sẽ xuất ảnh không có logo.",
+    deleted: "Đã xoá mẫu logo.",
+    notFound: "Không tìm thấy mẫu logo này.",
+    alt: (name: string) => `Logo ${name}`,
+    placementSummary: (cell: string, opacity: number) =>
+      `Ô ${cell} · đậm ${opacity}%`,
+    cellName: (row: number, col: number) => `hàng ${row}, cột ${col}`,
+    staffHint:
+      "Bạn có thể chọn mẫu logo khi tạo ảnh hoặc trong Thư viện. Chỉ quản trị viên sửa được.",
+    // editor
+    newMetaTitle: "Thêm mẫu logo",
+    newTitle: "Thêm mẫu logo",
+    newDescription:
+      "Tải logo, chọn vị trí trên lưới 6x6 và độ đậm. Xem trước giống hệt ảnh xuất ra.",
+    editMetaTitle: "Sửa mẫu logo",
+    sections: {
+      logo: "File logo",
+      logoHint:
+        "PNG hoặc SVG nền trong suốt (WebP cũng được). Viền trong suốt thừa được tự cắt bớt.",
+      placement: "Vị trí trên ảnh",
+      placementHint:
+        "Ảnh được chia lưới 6x6. Bấm 1 ô để đặt logo vào giữa ô đó.",
+      look: "Độ đậm và kích thước",
+      preview: "Xem trước",
+      previewHint: "Vị trí tính giống hệt khi xuất file.",
+    },
+    fields: {
+      name: "Tên mẫu",
+      namePlaceholder: "Ví dụ: Logo góc phải dưới",
+      file: "Logo",
+      pick: "Chọn file logo",
+      replace: "Đổi file logo",
+      pickHint: "PNG, SVG, WebP. Tối đa 5 MB.",
+      grid: "Lưới 6x6",
+      cell: (row: number, col: number) => `Ô hàng ${row}, cột ${col}`,
+      selectedCell: (row: number, col: number) =>
+        `Đang chọn: hàng ${row}, cột ${col}`,
+      opacity: "Độ đậm",
+      scale: "Kích thước (so với ô)",
+      padding: "Lề trong ô",
+      percent: (n: number) => `${n}%`,
+      isDefault: "Mẫu mặc định",
+      isDefaultHint: "Tự chọn sẵn khi tạo ảnh và chèn logo trong Thư viện.",
+    },
+    preview: {
+      sample: "Ảnh mẫu",
+      aspectLabel: "Tỉ lệ ảnh mẫu",
+      testImage: "Ảnh của bạn",
+      pickTest: "Thử trên ảnh của bạn",
+      changeTest: "Đổi ảnh thử",
+      removeTest: "Bỏ ảnh thử",
+      testHint: "Ảnh thử chỉ dùng để xem trước, không lưu lại.",
+      showGrid: "Hiện lưới",
+      real: "Xem ảnh thật",
+      realHint: "Máy chủ ghép logo đúng như khi xuất file.",
+      rendering: "Đang ghép...",
+      realAlt: "Ảnh xem trước đã ghép logo",
+      noLogo: "Chọn file logo để xem trước.",
+      sampleAlt: "Ảnh mẫu để xem trước logo",
+      failed: "Không ghép được ảnh xem trước. Thử lại.",
+    },
+    save: "Lưu mẫu logo",
+    saving: "Đang lưu...",
+    created: "Đã lưu mẫu logo.",
+    saved: "Đã lưu mẫu logo.",
+    invalid: "Còn ô chưa hợp lệ. Bạn kiểm tra các ô được đánh dấu.",
+    logoRequired: "Chọn file logo.",
+    assetInvalid: "File logo không còn hợp lệ. Tải lại logo.",
+  },
 } as const

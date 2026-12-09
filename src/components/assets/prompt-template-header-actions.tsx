@@ -1,0 +1,124 @@
+"use client"
+
+// Header actions of the prompt template editor: "Chạy thử 1 ảnh" (studio pre-filled with count=1) and a "Thêm" menu
+// with duplicate / delete (delete archives a template that batches used).
+import * as React from "react"
+import Link from "next/link"
+import { useRouter } from "next/navigation"
+import {
+  Copy01Icon,
+  Delete02Icon,
+  MoreVerticalIcon,
+  PlayIcon,
+} from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
+import { toast } from "sonner"
+
+import { ConfirmDialog } from "@/components/app"
+import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { assets as tAssets } from "@/lib/i18n/vi/assets"
+
+import { studioHref } from "./prompt-template-list"
+import type { PromptTemplateActions } from "./types"
+
+const t = tAssets.prompts
+
+export function PromptTemplateHeaderActions({
+  template,
+  actions,
+}: {
+  template: { id: string; name: string; mode: "feedback" | "compose" }
+  actions: PromptTemplateActions
+}) {
+  const router = useRouter()
+  const [confirm, setConfirm] = React.useState(false)
+
+  async function duplicate() {
+    const res = await actions.duplicate({ id: template.id }).catch(() => null)
+    if (!res) return toast.error(tAssets.uploadErrors.network)
+    if (!res.ok) return toast.error(res.error)
+    toast.success(res.message)
+    router.push(`/assets/prompts/${res.data.id}`)
+  }
+
+  async function remove() {
+    const res = await actions.remove({ id: template.id }).catch(() => null)
+    if (!res) {
+      toast.error(tAssets.uploadErrors.network)
+      return false
+    }
+    if (!res.ok) {
+      toast.error(res.error)
+      return false
+    }
+    toast.success(res.message)
+    if (res.data.result === "deleted") router.replace("/assets?tab=prompts")
+    else router.refresh()
+  }
+
+  return (
+    <div className="flex items-center gap-2">
+      <Button
+        variant="outline"
+        className="h-10 flex-1 sm:h-9 sm:flex-none"
+        asChild
+      >
+        <Link href={studioHref(template, 1)}>
+          <HugeiconsIcon
+            icon={PlayIcon}
+            strokeWidth={2}
+            data-icon="inline-start"
+            aria-hidden
+          />
+          {t.tryOne}
+        </Link>
+      </Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="outline"
+            size="icon"
+            className="size-10 sm:size-9"
+            aria-label={tAssets.actionsFor(template.name)}
+          >
+            <HugeiconsIcon
+              icon={MoreVerticalIcon}
+              strokeWidth={2}
+              aria-hidden
+            />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="min-w-44">
+          <DropdownMenuItem onSelect={() => void duplicate()}>
+            <HugeiconsIcon icon={Copy01Icon} strokeWidth={2} aria-hidden />
+            {t.duplicate}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            variant="destructive"
+            onSelect={() => setConfirm(true)}
+          >
+            <HugeiconsIcon icon={Delete02Icon} strokeWidth={2} aria-hidden />
+            {t.delete}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <ConfirmDialog
+        open={confirm}
+        onOpenChange={setConfirm}
+        title={t.deleteTitle(template.name)}
+        description={t.deleteDescription}
+        confirmLabel={t.delete}
+        destructive
+        onConfirm={remove}
+      />
+    </div>
+  )
+}

@@ -39,11 +39,31 @@ export const settings = {
       exifDaysBackHint: "Số ngày lùi về trước (1-365).",
       days: "ngày",
     },
+    devices: {
+      title: "Điện thoại ghi vào EXIF",
+      description:
+        "Mỗi lô ảnh lấy ngẫu nhiên 1 điện thoại trong danh sách bật, ghi hãng, đời máy, ống kính và thông số chụp khớp với máy đó.",
+      all: "Tất cả điện thoại",
+      allHint:
+        "Bật để dùng mọi máy có sẵn, kể cả máy được thêm ở bản cập nhật sau.",
+      groupLabel: (brand: string) => `Điện thoại ${brand}`,
+      selected: (n: number, total: number) => `Đã chọn ${n}/${total} máy`,
+      selectBrand: (brand: string) => `Chọn tất cả ${brand}`,
+      clearBrand: (brand: string) => `Bỏ chọn ${brand}`,
+      noneSelected: "Chọn ít nhất 1 điện thoại hoặc bật Tất cả điện thoại.",
+      noGps: "Không ghi vị trí GPS vào ảnh.",
+      brands: {
+        Apple: "iPhone",
+        samsung: "Samsung",
+        Google: "Google Pixel",
+      } as Record<string, string>,
+    },
     limits: {
       title: "Giới hạn",
       description: "Kích thước ảnh gửi lên AI và thời gian giữ ảnh.",
       maxUploadEdge: "Cạnh dài tối đa gửi lên AI",
-      maxUploadEdgeHint: "1024-8192 px. Ảnh lớn hơn được thu nhỏ trước khi gửi.",
+      maxUploadEdgeHint:
+        "1024-8192 px. Ảnh lớn hơn được thu nhỏ trước khi gửi.",
       px: "px",
       retention: "Tự xoá ảnh đã tạo",
       retentionHint: "Để trống để giữ mãi. Ảnh quá số ngày này sẽ bị xoá.",

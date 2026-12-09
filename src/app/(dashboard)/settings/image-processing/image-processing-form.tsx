@@ -1,6 +1,6 @@
 "use client"
 
-// /settings/image-processing form: JPG quality, master PNG, watermark removal, EXIF date range, upload size,
+// /settings/image-processing form: JPG quality, master PNG, watermark removal, EXIF phones + date range, upload size,
 // retention. Validated with the shared zod schema on both sides; the server action writes app_settings + activity log.
 import * as React from "react"
 import { Alert02Icon, InformationCircleIcon } from "@hugeicons/core-free-icons"
@@ -18,7 +18,12 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+} from "@/components/ui/field"
 import { Spinner } from "@/components/ui/spinner"
 import type { ActionResult } from "@/lib/action-result"
 import { auth as tAuth } from "@/lib/i18n/vi/auth"
@@ -28,9 +33,15 @@ import {
   type ImageProcessingFormInput,
 } from "@/lib/schemas/settings"
 
+import {
+  PhoneDevicePicker,
+  type PhoneDeviceOption,
+} from "./phone-device-picker"
+
 const t = settings.imageProcessing
 
-type NumberKey = "jpgQuality" | "exifDaysBack" | "maxUploadEdge" | "retentionDays"
+type NumberKey =
+  "jpgQuality" | "exifDaysBack" | "maxUploadEdge" | "retentionDays"
 
 function toText(v: number | null) {
   return v === null ? "" : String(v)
@@ -44,13 +55,20 @@ function toNumber(text: string): number {
 export function ImageProcessingForm({
   initial,
   action,
+  deviceOptions,
 }: {
   initial: ImageProcessingFormInput
   action: (input: unknown) => Promise<ActionResult>
+  deviceOptions: readonly PhoneDeviceOption[]
 }) {
   const router = useRouter()
   const [keepMaster, setKeepMaster] = React.useState(initial.keepMaster)
-  const [watermarkRemoval, setWatermarkRemoval] = React.useState(initial.watermarkRemoval)
+  const [watermarkRemoval, setWatermarkRemoval] = React.useState(
+    initial.watermarkRemoval
+  )
+  const [phoneDevices, setPhoneDevices] = React.useState<string[] | null>(
+    initial.phoneDevices
+  )
   const [text, setText] = React.useState<Record<NumberKey, string>>({
     jpgQuality: toText(initial.jpgQuality),
     exifDaysBack: toText(initial.exifDaysBack),
@@ -81,12 +99,16 @@ export function ImageProcessingForm({
       watermarkRemoval,
       exifDaysBack: toNumber(text.exifDaysBack),
       maxUploadEdge: toNumber(text.maxUploadEdge),
-      retentionDays: text.retentionDays.trim() === "" ? null : toNumber(text.retentionDays),
+      retentionDays:
+        text.retentionDays.trim() === "" ? null : toNumber(text.retentionDays),
+      phoneDevices,
     }
     const parsed = imageProcessingFormSchema.safeParse(candidate)
     if (!parsed.success) {
       setErrors(
-        Object.fromEntries(parsed.error.issues.map((i) => [String(i.path[0]), i.message]))
+        Object.fromEntries(
+          parsed.error.issues.map((i) => [String(i.path[0]), i.message])
+        )
       )
       setError(t.invalid)
       return
@@ -104,7 +126,13 @@ export function ImageProcessingForm({
     })
   }
 
-  const fieldFor = (key: NumberKey, label: string, hint: string, unit?: string, placeholder?: string) => (
+  const fieldFor = (
+    key: NumberKey,
+    label: string,
+    hint: string,
+    unit?: string,
+    placeholder?: string
+  ) => (
     <Field data-invalid={errors[key] ? true : undefined}>
       <FieldLabel htmlFor={`ip-${key}`}>{label}</FieldLabel>
       <UnitInput {...numberField(key)} unit={unit} placeholder={placeholder} />
@@ -116,7 +144,11 @@ export function ImageProcessingForm({
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-5">
       <Alert>
-        <HugeiconsIcon icon={InformationCircleIcon} strokeWidth={2} aria-hidden />
+        <HugeiconsIcon
+          icon={InformationCircleIcon}
+          strokeWidth={2}
+          aria-hidden
+        />
         <AlertDescription>{t.honesty}</AlertDescription>
       </Alert>
       <Card>
@@ -126,7 +158,11 @@ export function ImageProcessingForm({
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           <FieldGrid cols={2}>
-            {fieldFor("jpgQuality", t.output.jpgQuality, t.output.jpgQualityHint)}
+            {fieldFor(
+              "jpgQuality",
+              t.output.jpgQuality,
+              t.output.jpgQualityHint
+            )}
           </FieldGrid>
           <SwitchTile
             id="ip-keepMaster"
@@ -151,8 +187,31 @@ export function ImageProcessingForm({
             onCheckedChange={setWatermarkRemoval}
           />
           <FieldGrid cols={2}>
-            {fieldFor("exifDaysBack", t.cleanup.exifDaysBack, t.cleanup.exifDaysBackHint, t.cleanup.days)}
+            {fieldFor(
+              "exifDaysBack",
+              t.cleanup.exifDaysBack,
+              t.cleanup.exifDaysBackHint,
+              t.cleanup.days
+            )}
           </FieldGrid>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>{t.devices.title}</CardTitle>
+          <CardDescription>{t.devices.description}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <PhoneDevicePicker
+            options={deviceOptions}
+            value={phoneDevices}
+            onChange={(next) => {
+              setPhoneDevices(next)
+              if (errors.phoneDevices)
+                setErrors(({ phoneDevices: _, ...rest }) => rest)
+            }}
+            error={errors.phoneDevices}
+          />
         </CardContent>
       </Card>
       <Card>
@@ -162,7 +221,12 @@ export function ImageProcessingForm({
         </CardHeader>
         <CardContent>
           <FieldGrid cols={2}>
-            {fieldFor("maxUploadEdge", t.limits.maxUploadEdge, t.limits.maxUploadEdgeHint, t.limits.px)}
+            {fieldFor(
+              "maxUploadEdge",
+              t.limits.maxUploadEdge,
+              t.limits.maxUploadEdgeHint,
+              t.limits.px
+            )}
             {fieldFor(
               "retentionDays",
               t.limits.retention,
@@ -180,7 +244,12 @@ export function ImageProcessingForm({
         </Alert>
       )}
       <div className="flex justify-end">
-        <Button type="submit" variant="brand" className="h-10 w-full sm:w-auto" disabled={pending}>
+        <Button
+          type="submit"
+          variant="brand"
+          className="h-10 w-full sm:w-auto"
+          disabled={pending}
+        >
           {pending && <Spinner aria-hidden />}
           {pending ? t.saving : t.save}
         </Button>

@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/app"
 import { settings } from "@/lib/i18n/vi/settings"
 import { saveImageProcessingAction } from "@/server/actions/settings"
 import { requireAdmin } from "@/server/auth/session"
+import { PHONE_DEVICE_OPTIONS } from "@/server/image/exif/camera-profiles"
 import { getSetting } from "@/server/settings/app-settings"
 
 import { ImageProcessingForm } from "./image-processing-form"
@@ -28,7 +29,9 @@ export default async function ImageProcessingPage() {
           exifDaysBack: s.exifDaysBack,
           maxUploadEdge: s.maxUploadEdge,
           retentionDays: s.retentionDays,
+          phoneDevices: s.phoneDevices,
         }}
+        deviceOptions={PHONE_DEVICE_OPTIONS.map((o) => ({ ...o }))}
       />
     </div>
   )
