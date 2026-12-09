@@ -40,7 +40,7 @@ let vendorPromise: Promise<VendorModules> | null = null
 function loadVendor(): Promise<VendorModules> {
   if (!vendorPromise) {
     const core = path.join(
-      process.cwd(),
+      /*turbopackIgnore: true*/ process.cwd(),
       "vendor",
       "gemini-watermark-remover",
       "src",

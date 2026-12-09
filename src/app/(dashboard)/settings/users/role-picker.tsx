@@ -47,8 +47,12 @@ export function RolePicker({
           >
             <RadioGroupItem value={r} id={`${id}-${r}`} className="mt-0.5" />
             <span className="grid gap-0.5">
-              <span className="text-sm leading-5 font-medium">{tUsers.roles[r]}</span>
-              <span className="text-[13px] leading-[18px] text-pretty text-muted-foreground">{tUsers.roleShort[r]}</span>
+              <span className="text-sm leading-5 font-medium">
+                {tUsers.roles[r]}
+              </span>
+              <span className="text-[13px] leading-[18px] text-pretty text-muted-foreground">
+                {tUsers.roleShort[r]}
+              </span>
             </span>
           </label>
         ))}

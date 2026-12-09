@@ -578,7 +578,8 @@
   animation: notice-marquee var(--notice-duration, 30s) linear infinite;
   will-change: transform;
 }
-[data-slot="notice-ticker"]:is(:hover, :focus-within) [data-slot="notice-ticker-track"] {
+[data-slot="notice-ticker"]:is(:hover, :focus-within)
+  [data-slot="notice-ticker-track"] {
   animation-play-state: paused;
 }
 @media (prefers-reduced-motion: reduce) {

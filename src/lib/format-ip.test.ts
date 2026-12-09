@@ -8,8 +8,12 @@ describe("formatIp", () => {
   })
 
   it("rút gọn IPv6 đầy đủ", () => {
-    expect(formatIp("2001:0db8:0000:0000:0000:0000:0000:0001")).toBe("2001:db8::1")
-    expect(formatIp("fe80:0000:0000:0000:0202:b3ff:fe1e:8329")).toBe("fe80::202:b3ff:fe1e:8329")
+    expect(formatIp("2001:0db8:0000:0000:0000:0000:0000:0001")).toBe(
+      "2001:db8::1"
+    )
+    expect(formatIp("fe80:0000:0000:0000:0202:b3ff:fe1e:8329")).toBe(
+      "fe80::202:b3ff:fe1e:8329"
+    )
   })
 
   it("không nén một nhóm 0 đơn lẻ", () => {

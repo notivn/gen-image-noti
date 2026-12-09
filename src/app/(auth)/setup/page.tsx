@@ -35,7 +35,9 @@ export default async function SetupPage() {
         <Alert variant="destructive">
           <HugeiconsIcon icon={Alert02Icon} strokeWidth={2} aria-hidden />
           <AlertTitle>{tAuth.setup.notConfiguredTitle}</AlertTitle>
-          <AlertDescription>{tAuth.setup.notConfiguredDescription}</AlertDescription>
+          <AlertDescription>
+            {tAuth.setup.notConfiguredDescription}
+          </AlertDescription>
         </Alert>
       )}
     </AuthCard>

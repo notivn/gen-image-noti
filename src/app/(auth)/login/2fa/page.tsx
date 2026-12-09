@@ -20,9 +20,12 @@ export default async function TwoFactorPage({
   const next = safeNextPath(typeof sp.next === "string" ? sp.next : null)
   if (await getSession()) redirect(next ?? "/")
   const jar = await cookies()
-  const challenge = jar.get("__Secure-better-auth.two_factor")?.value ?? jar.get("better-auth.two_factor")?.value
+  const challenge =
+    jar.get("__Secure-better-auth.two_factor")?.value ??
+    jar.get("better-auth.two_factor")?.value
   const role = await pendingTwoFactorRole(challenge)
   // No (or expired) 2FA challenge → start over.
-  if (!role) redirect(next ? `/login?next=${encodeURIComponent(next)}` : "/login")
+  if (!role)
+    redirect(next ? `/login?next=${encodeURIComponent(next)}` : "/login")
   return <TwoFactorForm next={next} allowTrustDevice={role !== "admin"} />
 }

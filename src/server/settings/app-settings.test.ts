@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import {
-  parseSetting,
-  SETTING_KEYS,
-  settingDefault,
-} from "./app-settings"
+import { parseSetting, SETTING_KEYS, settingDefault } from "./app-settings"
 
 describe("app settings defaults", () => {
   it("giá trị mặc định khi chưa có dòng nào", () => {

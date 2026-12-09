@@ -7,7 +7,10 @@ import { auth as tAuth } from "@/lib/i18n/vi/auth"
 import { common } from "@/lib/i18n/vi/common"
 import { beginTwoFactorSetupAction } from "@/server/actions/account"
 import { signOutAction } from "@/server/actions/auth"
-import { readTwoFactorPolicy, twoFactorRequiredFor } from "@/server/auth/two-factor-policy"
+import {
+  readTwoFactorPolicy,
+  twoFactorRequiredFor,
+} from "@/server/auth/two-factor-policy"
 import { requireUser, ROUTES } from "@/server/auth/session"
 
 import { AuthCard } from "../../auth-card"
@@ -47,7 +50,11 @@ export default async function EnableTwoFactorPage() {
       <div className="mt-6 flex justify-center">
         {forced ? (
           <form action={signOutAction}>
-            <Button type="submit" variant="link" className="h-10 text-muted-foreground">
+            <Button
+              type="submit"
+              variant="link"
+              className="h-10 text-muted-foreground"
+            >
               {common.user.signOut}
             </Button>
           </form>

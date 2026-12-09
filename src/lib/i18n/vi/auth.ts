@@ -19,15 +19,18 @@ export const auth = {
   twoFactor: {
     metaTitle: "Xác thực 2 bước",
     title: "Xác thực 2 bước",
-    descriptionTotp: "Mở ứng dụng xác thực (Google Authenticator, Authy…) và nhập mã 6 số.",
-    descriptionBackup: "Nhập một mã dự phòng bạn đã lưu khi bật xác thực 2 bước. Mỗi mã chỉ dùng được 1 lần.",
+    descriptionTotp:
+      "Mở ứng dụng xác thực (Google Authenticator, Authy…) và nhập mã 6 số.",
+    descriptionBackup:
+      "Nhập một mã dự phòng bạn đã lưu khi bật xác thực 2 bước. Mỗi mã chỉ dùng được 1 lần.",
     codeLabel: "Mã xác thực 6 số",
     backupLabel: "Mã dự phòng",
     backupPlaceholder: "xxxxx-xxxxx",
     useBackup: "Dùng mã dự phòng",
     useTotp: "Dùng mã từ ứng dụng xác thực",
     trustDevice: "Tin thiết bị này trong 14 ngày",
-    trustDeviceHint: "Không hỏi mã 2 bước trên trình duyệt này trong 14 ngày. Chỉ bật trên máy cá nhân.",
+    trustDeviceHint:
+      "Không hỏi mã 2 bước trên trình duyệt này trong 14 ngày. Chỉ bật trên máy cá nhân.",
     submit: "Xác nhận",
     submitting: "Đang kiểm tra…",
     backToLogin: "Quay lại đăng nhập",
@@ -36,7 +39,8 @@ export const auth = {
   setup: {
     metaTitle: "Thiết lập lần đầu",
     title: "Thiết lập Gen Image",
-    description: "Tạo tài khoản Quản trị viên đầu tiên. Trang này tự khoá sau khi có người dùng.",
+    description:
+      "Tạo tài khoản Quản trị viên đầu tiên. Trang này tự khoá sau khi có người dùng.",
     name: "Họ tên",
     namePlaceholder: "Nguyễn Văn A",
     email: "Email",
@@ -59,9 +63,12 @@ export const auth = {
   enable2fa: {
     metaTitle: "Bật xác thực 2 bước",
     title: "Bật xác thực 2 bước",
-    descriptionForced: "Hệ thống đang bắt buộc quản trị viên dùng xác thực 2 bước để bảo vệ tài khoản AI và dữ liệu ảnh. Hoàn tất các bước dưới đây để tiếp tục.",
-    descriptionForcedAll: "Hệ thống yêu cầu mọi người dùng bật xác thực 2 bước. Hoàn tất các bước dưới đây để tiếp tục.",
-    description: "Thêm một lớp bảo vệ: mỗi lần đăng nhập cần thêm mã 6 số từ ứng dụng trên điện thoại.",
+    descriptionForced:
+      "Hệ thống đang bắt buộc quản trị viên dùng xác thực 2 bước để bảo vệ tài khoản AI và dữ liệu ảnh. Hoàn tất các bước dưới đây để tiếp tục.",
+    descriptionForcedAll:
+      "Hệ thống yêu cầu mọi người dùng bật xác thực 2 bước. Hoàn tất các bước dưới đây để tiếp tục.",
+    description:
+      "Thêm một lớp bảo vệ: mỗi lần đăng nhập cần thêm mã 6 số từ ứng dụng trên điện thoại.",
     descriptionUnverified:
       "Chưa kiểm tra được cài đặt bảo mật. Hãy bật xác thực 2 bước để tiếp tục, hoặc thử lại sau ít phút.",
     descriptionRecommendedAdmin:
@@ -76,7 +83,8 @@ export const auth = {
     start: "Tiếp tục",
     starting: "Đang chuẩn bị…",
     scanTitle: "Quét mã bằng ứng dụng xác thực",
-    scanDescription: "Mở Google Authenticator, Authy hoặc 1Password → Thêm tài khoản → Quét mã QR.",
+    scanDescription:
+      "Mở Google Authenticator, Authy hoặc 1Password → Thêm tài khoản → Quét mã QR.",
     qrAlt: "Mã QR để thêm tài khoản vào ứng dụng xác thực",
     manualLabel: "Không quét được? Nhập khoá này thủ công",
     codeLabel: "Nhập mã 6 số đang hiện trong ứng dụng",
@@ -132,39 +140,54 @@ export const auth = {
   errors: {
     INVALID_EMAIL_OR_PASSWORD: "Email hoặc mật khẩu không đúng.",
     INVALID_PASSWORD: "Mật khẩu không đúng.",
-    BANNED_USER: "Tài khoản của bạn đã bị khoá. Liên hệ quản trị viên để được mở lại.",
-    ACCOUNT_LOCKED: "Bạn đã nhập sai quá nhiều lần. Tài khoản tạm khoá 15 phút, hãy thử lại sau.",
+    BANNED_USER:
+      "Tài khoản của bạn đã bị khoá. Liên hệ quản trị viên để được mở lại.",
+    ACCOUNT_LOCKED:
+      "Bạn đã nhập sai quá nhiều lần. Tài khoản tạm khoá 15 phút, hãy thử lại sau.",
     TOO_MANY_REQUESTS: "Bạn thao tác quá nhanh. Đợi khoảng 1 phút rồi thử lại.",
-    INVALID_CODE: "Mã không đúng hoặc đã hết hạn. Kiểm tra giờ trên điện thoại rồi nhập mã mới.",
+    INVALID_CODE:
+      "Mã không đúng hoặc đã hết hạn. Kiểm tra giờ trên điện thoại rồi nhập mã mới.",
     INVALID_BACKUP_CODE: "Mã dự phòng không đúng hoặc đã được dùng.",
-    TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE: "Sai mã quá nhiều lần. Hãy đăng nhập lại để nhận phiên xác thực mới.",
-    ACCOUNT_TEMPORARILY_LOCKED: "Nhập sai mã quá nhiều lần. Xác thực 2 bước tạm khoá 15 phút.",
-    INVALID_TWO_FACTOR_COOKIE: "Phiên xác thực đã hết hạn. Vui lòng đăng nhập lại.",
+    TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE:
+      "Sai mã quá nhiều lần. Hãy đăng nhập lại để nhận phiên xác thực mới.",
+    ACCOUNT_TEMPORARILY_LOCKED:
+      "Nhập sai mã quá nhiều lần. Xác thực 2 bước tạm khoá 15 phút.",
+    INVALID_TWO_FACTOR_COOKIE:
+      "Phiên xác thực đã hết hạn. Vui lòng đăng nhập lại.",
     TOTP_ALREADY_ENABLED: "Xác thực 2 bước đã được bật.",
     TWO_FACTOR_NOT_ENABLED: "Bạn chưa bật xác thực 2 bước.",
     TOTP_NOT_ENABLED: "Bạn chưa bật xác thực 2 bước.",
-    ADMIN_2FA_REQUIRED: "Hệ thống đang bắt buộc quản trị viên dùng xác thực 2 bước nên bạn chưa thể tắt.",
-    TWO_FACTOR_REQUIRED: "Hệ thống đang yêu cầu mọi người dùng bật xác thực 2 bước.",
-    TWO_FACTOR_POLICY_UNAVAILABLE: "Chưa kiểm tra được cài đặt bảo mật nên chưa thể tắt xác thực 2 bước. Thử lại sau ít phút.",
+    ADMIN_2FA_REQUIRED:
+      "Hệ thống đang bắt buộc quản trị viên dùng xác thực 2 bước nên bạn chưa thể tắt.",
+    TWO_FACTOR_REQUIRED:
+      "Hệ thống đang yêu cầu mọi người dùng bật xác thực 2 bước.",
+    TWO_FACTOR_POLICY_UNAVAILABLE:
+      "Chưa kiểm tra được cài đặt bảo mật nên chưa thể tắt xác thực 2 bước. Thử lại sau ít phút.",
     PASSWORD_TOO_SHORT: "Mật khẩu cần ít nhất 8 ký tự.",
     PASSWORD_TOO_LONG: "Mật khẩu tối đa 128 ký tự.",
-    USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: "Email này đã có tài khoản. Dùng email khác.",
+    USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL:
+      "Email này đã có tài khoản. Dùng email khác.",
     USER_ALREADY_EXISTS: "Email này đã có tài khoản. Dùng email khác.",
     USER_NOT_FOUND: "Không tìm thấy người dùng.",
     YOU_CANNOT_BAN_YOURSELF: "Bạn không thể tự khoá tài khoản của mình.",
     YOU_CANNOT_REMOVE_YOURSELF: "Bạn không thể tự xoá tài khoản của mình.",
-    SESSION_EXPIRED: "Phiên đăng nhập đã quá lâu. Đăng xuất rồi đăng nhập lại để tiếp tục.",
-    SESSION_NOT_FRESH: "Phiên đăng nhập đã quá lâu. Đăng xuất rồi đăng nhập lại để tiếp tục.",
+    SESSION_EXPIRED:
+      "Phiên đăng nhập đã quá lâu. Đăng xuất rồi đăng nhập lại để tiếp tục.",
+    SESSION_NOT_FRESH:
+      "Phiên đăng nhập đã quá lâu. Đăng xuất rồi đăng nhập lại để tiếp tục.",
     UNAUTHORIZED: "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
     FORBIDDEN: "Bạn không có quyền thực hiện thao tác này.",
-    SELF_ACTION: "Bạn không thể thực hiện thao tác này với chính tài khoản của mình.",
-    LAST_ADMIN: "Cần luôn còn ít nhất 1 quản trị viên đang hoạt động (và đã bật 2FA nếu hệ thống bắt buộc).",
+    SELF_ACTION:
+      "Bạn không thể thực hiện thao tác này với chính tài khoản của mình.",
+    LAST_ADMIN:
+      "Cần luôn còn ít nhất 1 quản trị viên đang hoạt động (và đã bật 2FA nếu hệ thống bắt buộc).",
     ADMIN_ENDPOINT_DISABLED: "Chức năng này không được hỗ trợ.",
     INVALID_ROLE: "Vai trò không hợp lệ.",
     FIELD_NOT_ALLOWED: "Dữ liệu gửi lên không hợp lệ.",
     SETUP_TOKEN_INVALID: "Mã thiết lập không đúng.",
     SETUP_ALREADY_DONE: "Hệ thống đã có người dùng. Hãy đăng nhập.",
-    SETUP_TOO_MANY: "Thử mã thiết lập quá nhiều lần. Vui lòng thử lại sau 15 phút.",
+    SETUP_TOO_MANY:
+      "Thử mã thiết lập quá nhiều lần. Vui lòng thử lại sau 15 phút.",
     NETWORK: "Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.",
     GENERIC: "Đã có lỗi xảy ra. Vui lòng thử lại.",
   },

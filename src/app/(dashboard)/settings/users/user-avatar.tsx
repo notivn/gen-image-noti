@@ -16,11 +16,16 @@ export function UserAvatar({
   className?: string
 }) {
   return (
-    <Avatar aria-hidden className={cn("size-9 rounded-xl after:rounded-xl", className)}>
+    <Avatar
+      aria-hidden
+      className={cn("size-9 rounded-xl after:rounded-xl", className)}
+    >
       <AvatarFallback
         className={cn(
           "rounded-xl text-xs font-semibold",
-          admin ? "bg-linear-135 from-primary-from to-primary-to text-white" : "bg-muted text-foreground/70"
+          admin
+            ? "bg-linear-135 from-primary-from to-primary-to text-white"
+            : "bg-muted text-foreground/70"
         )}
       >
         {initials(name || email)}

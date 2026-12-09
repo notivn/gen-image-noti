@@ -1,7 +1,12 @@
 "use client"
 
 import * as React from "react"
-import { ArrowDown01Icon, ArrowUp01Icon, ComputerIcon, SmartPhone01Icon } from "@hugeicons/core-free-icons"
+import {
+  ArrowDown01Icon,
+  ArrowUp01Icon,
+  ComputerIcon,
+  SmartPhone01Icon,
+} from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
@@ -9,7 +14,13 @@ import { toast } from "sonner"
 import { ConfirmDialog, RelativeTime } from "@/components/app"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
 import { Spinner } from "@/components/ui/spinner"
 import type { ActionResult } from "@/lib/action-result"
 import { formatIp } from "@/lib/format-ip"
@@ -76,13 +87,23 @@ export function SessionsCard({
           {shown.map((s) => {
             const mobile = /iOS|Android/.test(s.device)
             return (
-              <li key={s.id} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
+              <li
+                key={s.id}
+                className="flex items-center gap-3 py-3 first:pt-0 last:pb-0"
+              >
                 <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
-                  <HugeiconsIcon icon={mobile ? SmartPhone01Icon : ComputerIcon} strokeWidth={1.75} className="size-5" aria-hidden />
+                  <HugeiconsIcon
+                    icon={mobile ? SmartPhone01Icon : ComputerIcon}
+                    strokeWidth={1.75}
+                    className="size-5"
+                    aria-hidden
+                  />
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="text-sm leading-5 font-medium">{s.device}</span>
+                    <span className="text-sm leading-5 font-medium">
+                      {s.device}
+                    </span>
                     {s.current && (
                       <Badge variant="secondary" className="rounded-full">
                         {t.current}
@@ -113,15 +134,25 @@ export function SessionsCard({
         </ul>
 
         {ordered.length > VISIBLE && (
-          <Button variant="ghost" className="h-10 self-center" onClick={() => setExpanded((v) => !v)}>
-            <HugeiconsIcon icon={expanded ? ArrowUp01Icon : ArrowDown01Icon} strokeWidth={2} aria-hidden />
+          <Button
+            variant="ghost"
+            className="h-10 self-center"
+            onClick={() => setExpanded((v) => !v)}
+          >
+            <HugeiconsIcon
+              icon={expanded ? ArrowUp01Icon : ArrowDown01Icon}
+              strokeWidth={2}
+              aria-hidden
+            />
             {expanded ? t.showLess : t.showMore(hidden)}
           </Button>
         )}
 
         {others.length > 0 ? (
           <div className="flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-[13px] text-muted-foreground">{t.othersCount(others.length)}</p>
+            <p className="text-[13px] text-muted-foreground">
+              {t.othersCount(others.length)}
+            </p>
             <ConfirmDialog
               trigger={
                 <Button variant="outline" className="h-10">
@@ -135,7 +166,9 @@ export function SessionsCard({
             />
           </div>
         ) : (
-          <p className="border-t pt-4 text-[13px] text-muted-foreground">{t.empty}</p>
+          <p className="border-t pt-4 text-[13px] text-muted-foreground">
+            {t.empty}
+          </p>
         )}
       </CardContent>
     </Card>

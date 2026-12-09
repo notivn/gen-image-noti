@@ -48,7 +48,13 @@ export const PER_IMAGE_TIMEOUT_MS = 30_000
 export function watermarkWorkerPath(): string {
   const override = process.env.WATERMARK_WORKER_PATH
   if (override && override.trim() !== "") return override
-  return path.join(process.cwd(), "vendor", "watermark-worker.mjs")
+  // turbopackIgnore: without it Turbopack traces process.cwd() and tries to bundle the whole repo (500 on pages
+  // whose server actions import the pipeline)
+  return path.join(
+    /*turbopackIgnore: true*/ process.cwd(),
+    "vendor",
+    "watermark-worker.mjs"
+  )
 }
 
 type WorkerOk = {

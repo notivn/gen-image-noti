@@ -4,7 +4,12 @@ import * as React from "react"
 import { Alert02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import { EMPTY_REAUTH, ReauthFields, reauthPayload, type ReauthValues } from "@/components/app"
+import {
+  EMPTY_REAUTH,
+  ReauthFields,
+  reauthPayload,
+  type ReauthValues,
+} from "@/components/app"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import {
@@ -32,7 +37,10 @@ export interface PasswordDialogProps {
   /** also ask for the 6-digit TOTP code (user has 2FA enabled) */
   withCode?: boolean
   /** return an error message to keep the dialog open, or null on success */
-  onSubmit: (fields: { password: string; code?: string }) => Promise<string | null>
+  onSubmit: (fields: {
+    password: string
+    code?: string
+  }) => Promise<string | null>
   /** content shown after success instead of the form (e.g. new backup codes); dialog stays open */
   successContent?: React.ReactNode
 }
@@ -52,7 +60,10 @@ export function PasswordDialog({
   const [open, setOpen] = React.useState(false)
   const [values, setValues] = React.useState<ReauthValues>(EMPTY_REAUTH)
   const [error, setError] = React.useState<string | null>(null)
-  const [fieldErrors, setFieldErrors] = React.useState<{ password?: string; code?: string }>({})
+  const [fieldErrors, setFieldErrors] = React.useState<{
+    password?: string
+    code?: string
+  }>({})
   const [pending, setPending] = React.useState(false)
   const [done, setDone] = React.useState(false)
   const id = React.useId()
@@ -72,7 +83,9 @@ export function PasswordDialog({
     if (!parsed.success || (withCode && !parsed.data.code)) {
       const issue = parsed.success ? null : parsed.error.issues[0]
       const key = issue ? String(issue.path[0]) : "code"
-      return setFieldErrors({ [key]: issue?.message ?? tAuth.validation.codeInvalid })
+      return setFieldErrors({
+        [key]: issue?.message ?? tAuth.validation.codeInvalid,
+      })
     }
     setFieldErrors({})
     setPending(true)
@@ -111,7 +124,11 @@ export function PasswordDialog({
           <>
             {successContent}
             <DialogFooter className="[&>button]:h-10 sm:[&>button]:h-9">
-              <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setOpen(false)}
+              >
                 {common.close}
               </Button>
             </DialogFooter>
@@ -137,7 +154,12 @@ export function PasswordDialog({
               </Alert>
             )}
             <DialogFooter className="[&>button]:h-10 sm:[&>button]:h-9">
-              <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={pending}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setOpen(false)}
+                disabled={pending}
+              >
                 {common.cancel}
               </Button>
               <Button

@@ -37,19 +37,26 @@ setup("tạo quản trị viên đầu tiên ở /setup", async ({ page }) => {
   expect(res.status()).toBe(404)
 })
 
-setup("đăng nhập lại bằng email + mật khẩu và lưu phiên", async ({ browser }) => {
-  const context = await browser.newContext()
-  const page = await context.newPage()
-  await page.goto("/login")
-  await page.getByLabel("Email").fill(ADMIN.email)
-  await page.getByLabel("Mật khẩu", { exact: true }).fill(`${ADMIN.password}x`)
-  await page.getByRole("button", { name: "Đăng nhập", exact: true }).click()
-  await expect(page.getByText("Email hoặc mật khẩu không đúng.")).toBeVisible()
+setup(
+  "đăng nhập lại bằng email + mật khẩu và lưu phiên",
+  async ({ browser }) => {
+    const context = await browser.newContext()
+    const page = await context.newPage()
+    await page.goto("/login")
+    await page.getByLabel("Email").fill(ADMIN.email)
+    await page
+      .getByLabel("Mật khẩu", { exact: true })
+      .fill(`${ADMIN.password}x`)
+    await page.getByRole("button", { name: "Đăng nhập", exact: true }).click()
+    await expect(
+      page.getByText("Email hoặc mật khẩu không đúng.")
+    ).toBeVisible()
 
-  await page.getByLabel("Mật khẩu", { exact: true }).fill(ADMIN.password)
-  await page.getByRole("button", { name: "Đăng nhập", exact: true }).click()
-  await page.waitForURL((u) => u.pathname === "/")
-  mkdirSync(path.dirname(ADMIN_STATE), { recursive: true })
-  await context.storageState({ path: ADMIN_STATE })
-  await context.close()
-})
+    await page.getByLabel("Mật khẩu", { exact: true }).fill(ADMIN.password)
+    await page.getByRole("button", { name: "Đăng nhập", exact: true }).click()
+    await page.waitForURL((u) => u.pathname === "/")
+    mkdirSync(path.dirname(ADMIN_STATE), { recursive: true })
+    await context.storageState({ path: ADMIN_STATE })
+    await context.close()
+  }
+)

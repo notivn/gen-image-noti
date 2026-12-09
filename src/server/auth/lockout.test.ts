@@ -71,7 +71,11 @@ describe("lockout theo email", () => {
     expect(parseState(null)).toBeNull()
     expect(parseState("not json")).toBeNull()
     expect(parseState(JSON.stringify({ failures: "x" }))).toBeNull()
-    expect(parseState(JSON.stringify({ failures: 2, windowStart: T0, lockedUntil: null }))).toEqual({
+    expect(
+      parseState(
+        JSON.stringify({ failures: 2, windowStart: T0, lockedUntil: null })
+      )
+    ).toEqual({
       failures: 2,
       windowStart: T0,
       lockedUntil: null,
@@ -86,32 +90,77 @@ describe("lockout theo email", () => {
     expect(isLocked(oneIp, now)).toBe(true)
     const emailWide = (n: number) => {
       let s: LockoutState | null = null
-      for (let i = 0; i < n; i++) s = nextStateAfterFailure(s, T0 + i * 1000, LOCKOUT_EMAIL_MAX_FAILURES)
+      for (let i = 0; i < n; i++)
+        s = nextStateAfterFailure(s, T0 + i * 1000, LOCKOUT_EMAIL_MAX_FAILURES)
       return s
     }
     expect(isLocked(emailWide(LOCKOUT_MAX_FAILURES), now)).toBe(false)
     expect(isLocked(emailWide(LOCKOUT_EMAIL_MAX_FAILURES - 1), now)).toBe(false)
     const locked = emailWide(LOCKOUT_EMAIL_MAX_FAILURES)!
     expect(isLocked(locked, now)).toBe(true)
-    expect(isSignInLocked({ emailState: locked, ipState: null, twoFactorEnabled: false, now })).toBe(true)
-    expect(isSignInLocked({ emailState: null, ipState: null, twoFactorEnabled: false, now })).toBe(false)
+    expect(
+      isSignInLocked({
+        emailState: locked,
+        ipState: null,
+        twoFactorEnabled: false,
+        now,
+      })
+    ).toBe(true)
+    expect(
+      isSignInLocked({
+        emailState: null,
+        ipState: null,
+        twoFactorEnabled: false,
+        now,
+      })
+    ).toBe(false)
   })
 
   it("khoá toàn tài khoản không áp dụng cho IP đã đăng nhập thành công gần đây (chủ hệ thống không bị khoá ngoài)", () => {
     const locked = failN(LOCKOUT_MAX_FAILURES)!
     const now = T0 + 20_000
-    expect(isSignInLocked({ emailState: locked, ipState: null, twoFactorEnabled: false, knownIp: true, now })).toBe(false)
+    expect(
+      isSignInLocked({
+        emailState: locked,
+        ipState: null,
+        twoFactorEnabled: false,
+        knownIp: true,
+        now,
+      })
+    ).toBe(false)
     // …but the IP's own lock still applies (e.g. the attacker shares the NAT address and guessed 10 times)
-    expect(isSignInLocked({ emailState: locked, ipState: locked, twoFactorEnabled: false, knownIp: true, now })).toBe(true)
+    expect(
+      isSignInLocked({
+        emailState: locked,
+        ipState: locked,
+        twoFactorEnabled: false,
+        knownIp: true,
+        now,
+      })
+    ).toBe(true)
   })
 
   it("tài khoản có 2FA: kẻ tấn công không khoá được chủ tài khoản ở IP khác", () => {
     const locked = failN(LOCKOUT_MAX_FAILURES)!
     const now = T0 + 20_000
     // real admin from another IP: email counter locked, but their IP counter is clean → password step allowed
-    expect(isSignInLocked({ emailState: locked, ipState: null, twoFactorEnabled: true, now })).toBe(false)
+    expect(
+      isSignInLocked({
+        emailState: locked,
+        ipState: null,
+        twoFactorEnabled: true,
+        now,
+      })
+    ).toBe(false)
     // the attacker's own IP is locked
-    expect(isSignInLocked({ emailState: locked, ipState: locked, twoFactorEnabled: true, now })).toBe(true)
+    expect(
+      isSignInLocked({
+        emailState: locked,
+        ipState: locked,
+        twoFactorEnabled: true,
+        now,
+      })
+    ).toBe(true)
   })
 
   it("khoá theo email+IP tách biệt theo IP, không chứa IP/email thô", () => {
@@ -120,7 +169,9 @@ describe("lockout theo email", () => {
     expect(a).not.toBe(b)
     expect(a.startsWith(`${lockoutKey("admin@example.com")}:ip:`)).toBe(true)
     expect(a).not.toContain("203.0.113.5")
-    expect(lockoutIpKey("admin@example.com", null)).toBe(lockoutIpKey("admin@example.com", "  "))
+    expect(lockoutIpKey("admin@example.com", null)).toBe(
+      lockoutIpKey("admin@example.com", "  ")
+    )
   })
 
   it("chuẩn hoá email và khoá lưu trữ không chứa email thô", () => {
@@ -139,7 +190,13 @@ describe("địa chỉ IP giả qua X-Forwarded-For (L37)", () => {
   it("IP đã đăng nhập gần đây chỉ được miễn khoá toàn tài khoản trong ngân sách riêng của tài khoản", () => {
     const locked = failN(LOCKOUT_MAX_FAILURES)!
     const now = T0 + 20_000
-    const base = { emailState: locked, ipState: null, twoFactorEnabled: false, knownIp: true, now }
+    const base = {
+      emailState: locked,
+      ipState: null,
+      twoFactorEnabled: false,
+      knownIp: true,
+      now,
+    }
     expect(isSignInLocked({ ...base, knownIpState: null })).toBe(false)
     // failures through the exemption: below the budget still allowed, at the budget the exemption is suspended
     const nine = failN(LOCKOUT_KNOWN_IP_MAX_FAILURES - 1, T0 + 1_000)
@@ -148,8 +205,12 @@ describe("địa chỉ IP giả qua X-Forwarded-For (L37)", () => {
     expect(isLocked(spent, now)).toBe(true)
     expect(isSignInLocked({ ...base, knownIpState: spent })).toBe(true)
     // an unknown IP stays refused; the account without the account-wide lock is not affected
-    expect(isSignInLocked({ ...base, knownIp: false, knownIpState: null })).toBe(true)
-    expect(isSignInLocked({ ...base, emailState: null, knownIpState: spent })).toBe(false)
+    expect(
+      isSignInLocked({ ...base, knownIp: false, knownIpState: null })
+    ).toBe(true)
+    expect(
+      isSignInLocked({ ...base, emailState: null, knownIpState: spent })
+    ).toBe(false)
   })
 
   it("ngân sách miễn khoá là một khoá riêng của tài khoản (không chứa email thô)", () => {
@@ -178,7 +239,9 @@ describe("địa chỉ IP giả qua X-Forwarded-For (L37)", () => {
   })
 
   it("canonicalClientIp: IPv6 dạng chuẩn RFC 5952, IPv4 giữ nguyên, rác = null", () => {
-    expect(canonicalClientIp("2001:0DB8:0000:0000:0000:0000:0000:0001")).toBe("2001:db8::1")
+    expect(canonicalClientIp("2001:0DB8:0000:0000:0000:0000:0000:0001")).toBe(
+      "2001:db8::1"
+    )
     expect(canonicalClientIp("::ffff:cb00:7105")).toBe("203.0.113.5")
     expect(canonicalClientIp("203.0.113.5")).toBe("203.0.113.5")
     expect(canonicalClientIp("1.2.3.4, 5.6.7.8")).toBeNull()

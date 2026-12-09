@@ -1,6 +1,11 @@
 "use client"
 
-import { InputOTP, InputOTPGroup, InputOTPSeparator, InputOTPSlot } from "@/components/ui/input-otp"
+import {
+  InputOTP,
+  InputOTPGroup,
+  InputOTPSeparator,
+  InputOTPSlot,
+} from "@/components/ui/input-otp"
 
 // 6 cells that fit a 320px phone inside the auth card (6×36 + gaps) and grow to 48px on ≥ sm screens.
 const SLOT = "size-10 text-lg max-[359px]:size-9 sm:size-12 sm:text-xl"
@@ -30,13 +35,23 @@ export function OtpInput({ invalid, ...props }: OtpInputProps) {
     >
       <InputOTPGroup>
         {[0, 1, 2].map((i) => (
-          <InputOTPSlot key={i} index={i} className={SLOT} aria-invalid={invalid || undefined} />
+          <InputOTPSlot
+            key={i}
+            index={i}
+            className={SLOT}
+            aria-invalid={invalid || undefined}
+          />
         ))}
       </InputOTPGroup>
       <InputOTPSeparator />
       <InputOTPGroup>
         {[3, 4, 5].map((i) => (
-          <InputOTPSlot key={i} index={i} className={SLOT} aria-invalid={invalid || undefined} />
+          <InputOTPSlot
+            key={i}
+            index={i}
+            className={SLOT}
+            aria-invalid={invalid || undefined}
+          />
         ))}
       </InputOTPGroup>
     </InputOTP>

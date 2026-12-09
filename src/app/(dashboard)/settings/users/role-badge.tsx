@@ -6,7 +6,13 @@ import { users as tUsers } from "@/lib/i18n/vi/users"
 import type { Role } from "./types"
 
 /** Soft pill: brand tint for admins, neutral for staff (same look family as StatusBadge, without the dot). */
-export function RoleBadge({ role, className }: { role: Role; className?: string }) {
+export function RoleBadge({
+  role,
+  className,
+}: {
+  role: Role
+  className?: string
+}) {
   return (
     <Badge
       className={cn(

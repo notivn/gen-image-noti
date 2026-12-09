@@ -7,7 +7,12 @@ import { toast } from "sonner"
 
 import { FieldGrid } from "@/components/app"
 import { Button } from "@/components/ui/button"
-import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
+import {
+  Field,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import type { ActionResult } from "@/lib/action-result"
@@ -33,7 +38,10 @@ export function ProfileForm({
   action: (input: unknown) => Promise<ActionResult>
 }) {
   const router = useRouter()
-  const form = useForm<ProfileInput>({ resolver: zodResolver(profileSchema), defaultValues: { name } })
+  const form = useForm<ProfileInput>({
+    resolver: zodResolver(profileSchema),
+    defaultValues: { name },
+  })
 
   const onSubmit = form.handleSubmit(async (values) => {
     const res = await action(values).catch(() => null)
@@ -53,17 +61,27 @@ export function ProfileForm({
     <div className="flex flex-col gap-5">
       {/* identity: who you are signed in as (email + role are not editable) */}
       <div className="flex items-center gap-3 rounded-2xl bg-muted/50 p-3.5 sm:gap-4 sm:p-4">
-        <UserAvatar name={name} email={email} admin={role === "admin"} className="size-12 text-sm" />
+        <UserAvatar
+          name={name}
+          email={email}
+          admin={role === "admin"}
+          className="size-12 text-sm"
+        />
         <div className="min-w-0 flex-1">
           <p className="truncate leading-5 font-medium">{name || email}</p>
-          <p className="truncate text-[13px] leading-5 text-muted-foreground" data-testid="profile-email">
+          <p
+            className="truncate text-[13px] leading-5 text-muted-foreground"
+            data-testid="profile-email"
+          >
             {email}
           </p>
           <RoleBadge role={role} className="mt-1.5 sm:hidden" />
         </div>
         <RoleBadge role={role} className="hidden shrink-0 sm:inline-flex" />
       </div>
-      <p className="-mt-2 text-[13px] text-pretty text-muted-foreground">{t.emailHint}</p>
+      <p className="-mt-2 text-[13px] text-pretty text-muted-foreground">
+        {t.emailHint}
+      </p>
 
       <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
         <FieldGroup className="gap-4">

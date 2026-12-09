@@ -59,9 +59,9 @@ describe("redact", () => {
 
   it("redacts GitHub tokens, bearer values and URL passwords", () => {
     expect(redactString("ghp_" + "a".repeat(36))).toBe("gh...[redacted]")
-    expect(redactString("Authorization: Bearer abcdefghijklmnopqrstuvwxyz")).toBe(
-      "Authorization: Bearer [redacted]"
-    )
+    expect(
+      redactString("Authorization: Bearer abcdefghijklmnopqrstuvwxyz")
+    ).toBe("Authorization: Bearer [redacted]")
     expect(
       redactString("postgres://genimage:supersecret@127.0.0.1:5434/genimage")
     ).toBe("postgres://genimage:[redacted]@127.0.0.1:5434/genimage")

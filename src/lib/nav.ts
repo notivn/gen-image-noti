@@ -112,7 +112,14 @@ export const NAV_ACCOUNT: NavItem = {
   title: common.nav.account,
   href: "/account",
   icon: "account",
-  keywords: ["account", "tai khoan", "tài khoản", "mat khau", "mật khẩu", "2fa"],
+  keywords: [
+    "account",
+    "tai khoan",
+    "tài khoản",
+    "mat khau",
+    "mật khẩu",
+    "2fa",
+  ],
 }
 
 const NO_ITEMS: NavItem[] = []

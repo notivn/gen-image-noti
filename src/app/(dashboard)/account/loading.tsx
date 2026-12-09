@@ -1,7 +1,13 @@
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 
-function CardSkeleton({ rows = 2, avatar }: { rows?: number; avatar?: boolean }) {
+function CardSkeleton({
+  rows = 2,
+  avatar,
+}: {
+  rows?: number
+  avatar?: boolean
+}) {
   return (
     <Card>
       <CardHeader>

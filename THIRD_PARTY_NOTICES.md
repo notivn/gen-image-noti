@@ -47,11 +47,11 @@ SOFTWARE.
 Ported at commit `b958cc7` and adapted for this project (changes marked
 `GEN-IMAGE` where the file is otherwise kept close to the source):
 
-| File here | Source in topskill |
-|---|---|
-| `vendor/watermark-worker.mjs` | `vendor/watermark-worker.mjs` |
-| `src/server/image/watermark.ts` (+ `.test.ts`) | `src/lib/watermark.ts`, `test/lib/watermark-remover.test.ts` |
-| `src/server/image/exif/exif-writer.ts` (+ `.test.ts`) | `src/lib/tools/exif-writer.ts`, `test/library/exif-writer.test.ts` |
-| `src/server/image/exif/camera-profiles.ts` (+ `.test.ts`) | `src/lib/tools/camera-profiles.ts`, `test/library/camera-profiles.test.ts` |
-| `src/server/image/exif/strip-metadata.ts` (+ `.test.ts`) | `src/lib/tools/strip-metadata.ts`, `test/library/image-tool.test.ts` |
-| `vendor/gemini-watermark-remover/UPSTREAM.md`, `package.json` | same paths |
+| File here                                                     | Source in topskill                                                         |
+| ------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `vendor/watermark-worker.mjs`                                 | `vendor/watermark-worker.mjs`                                              |
+| `src/server/image/watermark.ts` (+ `.test.ts`)                | `src/lib/watermark.ts`, `test/lib/watermark-remover.test.ts`               |
+| `src/server/image/exif/exif-writer.ts` (+ `.test.ts`)         | `src/lib/tools/exif-writer.ts`, `test/library/exif-writer.test.ts`         |
+| `src/server/image/exif/camera-profiles.ts` (+ `.test.ts`)     | `src/lib/tools/camera-profiles.ts`, `test/library/camera-profiles.test.ts` |
+| `src/server/image/exif/strip-metadata.ts` (+ `.test.ts`)      | `src/lib/tools/strip-metadata.ts`, `test/library/image-tool.test.ts`       |
+| `vendor/gemini-watermark-remover/UPSTREAM.md`, `package.json` | same paths                                                                 |

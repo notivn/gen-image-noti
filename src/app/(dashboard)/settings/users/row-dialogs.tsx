@@ -24,13 +24,23 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field"
 import { Spinner } from "@/components/ui/spinner"
 import { auth as tAuth } from "@/lib/i18n/vi/auth"
 import { common } from "@/lib/i18n/vi/common"
 import { users as tUsers } from "@/lib/i18n/vi/users"
 import { REAUTH_REQUIRED_FIELD } from "@/lib/schemas/reauth"
-import { changeRoleSchema, generateTempPassword, resetPasswordSchema } from "@/lib/schemas/users"
+import {
+  changeRoleSchema,
+  generateTempPassword,
+  resetPasswordSchema,
+} from "@/lib/schemas/users"
 
 import { RolePicker } from "./role-picker"
 import { TempPasswordField } from "./temp-password-field"
@@ -73,9 +83,14 @@ export function ChangeRoleDialog({
   onDone,
   action,
   actorTwoFactor,
-}: RowDialogProps & { action: UserActions["changeRole"]; actorTwoFactor: boolean }) {
+}: RowDialogProps & {
+  action: UserActions["changeRole"]
+  actorTwoFactor: boolean
+}) {
   const t = tUsers.changeRole
-  const [role, setRole] = React.useState<Role>(user.role === "admin" ? "staff" : "admin")
+  const [role, setRole] = React.useState<Role>(
+    user.role === "admin" ? "staff" : "admin"
+  )
   const [reauth, setReauth] = React.useState<ReauthValues>(EMPTY_REAUTH)
   const [errors, setErrors] = React.useState<Record<string, string>>({})
   const [error, setError] = React.useState<string | null>(null)
@@ -84,12 +99,18 @@ export function ChangeRoleDialog({
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     setError(null)
-    const parsed = changeRoleSchema.safeParse({ userId: user.id, role, ...reauthPayload(reauth, actorTwoFactor) })
+    const parsed = changeRoleSchema.safeParse({
+      userId: user.id,
+      role,
+      ...reauthPayload(reauth, actorTwoFactor),
+    })
     if (!parsed.success || !reauthComplete(reauth, actorTwoFactor)) {
       setErrors(
         parsed.success
           ? { code: tUsers.changeRole.codeRequired }
-          : Object.fromEntries(parsed.error.issues.map((i) => [String(i.path[0]), i.message]))
+          : Object.fromEntries(
+              parsed.error.issues.map((i) => [String(i.path[0]), i.message])
+            )
       )
       return
     }
@@ -123,7 +144,12 @@ export function ChangeRoleDialog({
           <FieldGroup className="gap-4">
             <Field>
               <FieldLabel id="role-label">{t.role}</FieldLabel>
-              <RolePicker id="role-select" value={role} onChange={setRole} ariaLabel={t.role} />
+              <RolePicker
+                id="role-select"
+                value={role}
+                onChange={setRole}
+                ariaLabel={t.role}
+              />
             </Field>
             <ReauthFields
               idPrefix="role"
@@ -137,7 +163,12 @@ export function ChangeRoleDialog({
           </FieldGroup>
           {error && <ErrorAlert message={error} />}
           <DialogFooter className="[&>button]:h-10 sm:[&>button]:h-9">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={pending}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+              disabled={pending}
+            >
               {common.cancel}
             </Button>
             <Button type="submit" disabled={pending || role === user.role}>
@@ -172,7 +203,10 @@ export function ResetPasswordDialog({
   // the server decides (admin target, or staff target without a fresh session) - its marker switches this on
   const [needsReauth, setNeedsReauth] = React.useState(initialNeedsReauth)
   const [reauth, setReauth] = React.useState<ReauthValues>(EMPTY_REAUTH)
-  const [reauthErrors, setReauthErrors] = React.useState<{ password?: string; code?: string }>({})
+  const [reauthErrors, setReauthErrors] = React.useState<{
+    password?: string
+    code?: string
+  }>({})
   const [password, setPassword] = React.useState(() => generateTempPassword())
   const [fieldError, setFieldError] = React.useState<string | null>(null)
   const [error, setError] = React.useState<string | null>(null)
@@ -189,10 +223,12 @@ export function ResetPasswordDialog({
     })
     if (!parsed.success) {
       const issue = parsed.error.issues[0]
-      if (issue?.path[0] === "reauth") return setReauthErrors({ [String(issue.path[1])]: issue.message })
+      if (issue?.path[0] === "reauth")
+        return setReauthErrors({ [String(issue.path[1])]: issue.message })
       return setFieldError(issue?.message ?? null)
     }
-    if (needsReauth && !reauthComplete(reauth, actorTwoFactor)) return setReauthErrors({ code: tUsers.changeRole.codeRequired })
+    if (needsReauth && !reauthComplete(reauth, actorTwoFactor))
+      return setReauthErrors({ code: tUsers.changeRole.codeRequired })
     setFieldError(null)
     setReauthErrors({})
     setPending(true)
@@ -225,22 +261,44 @@ export function ResetPasswordDialog({
             </DialogHeader>
             <FieldGroup className="gap-4">
               <Field>
-                <FieldLabel htmlFor="reset-done-email">{tUsers.create.doneEmail}</FieldLabel>
-                <CopyField id="reset-done-email" value={user.email} label={tUsers.create.doneEmail} />
+                <FieldLabel htmlFor="reset-done-email">
+                  {tUsers.create.doneEmail}
+                </FieldLabel>
+                <CopyField
+                  id="reset-done-email"
+                  value={user.email}
+                  label={tUsers.create.doneEmail}
+                />
               </Field>
               <Field>
-                <FieldLabel htmlFor="reset-done-password">{tUsers.create.donePassword}</FieldLabel>
-                <CopyField id="reset-done-password" value={password} label={tUsers.create.donePassword} />
+                <FieldLabel htmlFor="reset-done-password">
+                  {tUsers.create.donePassword}
+                </FieldLabel>
+                <CopyField
+                  id="reset-done-password"
+                  value={password}
+                  label={tUsers.create.donePassword}
+                />
               </Field>
             </FieldGroup>
             <DialogFooter className="[&>button]:h-10 sm:[&>button]:h-9">
-              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => onOpenChange(false)}
+              >
                 {tUsers.create.close}
               </Button>
               <Button
                 type="button"
                 onClick={() =>
-                  void copy(tUsers.create.copyText(user.email, password, `${window.location.origin}/login`))
+                  void copy(
+                    tUsers.create.copyText(
+                      user.email,
+                      password,
+                      `${window.location.origin}/login`
+                    )
+                  )
                 }
               >
                 <HugeiconsIcon icon={Copy01Icon} strokeWidth={2} aria-hidden />
@@ -256,13 +314,20 @@ export function ResetPasswordDialog({
             </DialogHeader>
             <Field data-invalid={fieldError ? true : undefined}>
               <FieldLabel htmlFor="reset-password">{t.password}</FieldLabel>
-              <TempPasswordField id="reset-password" value={password} onChange={setPassword} invalid={!!fieldError} />
+              <TempPasswordField
+                id="reset-password"
+                value={password}
+                onChange={setPassword}
+                invalid={!!fieldError}
+              />
               <FieldDescription>{tUsers.create.passwordHint}</FieldDescription>
               <FieldError>{fieldError}</FieldError>
             </Field>
             {needsReauth && (
               <div className="flex flex-col gap-4 rounded-2xl border bg-muted/40 p-4">
-                <p className="text-sm font-medium">{tUsers.create.adminReauthTitle}</p>
+                <p className="text-sm font-medium">
+                  {tUsers.create.adminReauthTitle}
+                </p>
                 <FieldGroup className="gap-4">
                   <ReauthFields
                     idPrefix="reset-reauth"
@@ -270,14 +335,23 @@ export function ResetPasswordDialog({
                     value={reauth}
                     onChange={setReauth}
                     errors={reauthErrors}
-                    hint={user.role === "admin" ? tUsers.resetPassword.adminReauthHint : tUsers.reauthFreshHint}
+                    hint={
+                      user.role === "admin"
+                        ? tUsers.resetPassword.adminReauthHint
+                        : tUsers.reauthFreshHint
+                    }
                   />
                 </FieldGroup>
               </div>
             )}
             {error && <ErrorAlert message={error} />}
             <DialogFooter className="[&>button]:h-10 sm:[&>button]:h-9">
-              <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={pending}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => onOpenChange(false)}
+                disabled={pending}
+              >
                 {common.cancel}
               </Button>
               <Button type="submit" disabled={pending}>

@@ -941,10 +941,7 @@ export async function listMyActivity(
     })
     .from(activityLog)
     .where(
-      and(
-        eq(activityLog.actorId, viewer.id),
-        gt(activityLog.createdAt, since)
-      )
+      and(eq(activityLog.actorId, viewer.id), gt(activityLog.createdAt, since))
     )
     .orderBy(desc(activityLog.createdAt), desc(activityLog.id))
     .limit(limit)

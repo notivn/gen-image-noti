@@ -13,7 +13,10 @@ export default function UsersLoading() {
       </div>
       <Card className="gap-0 py-0">
         {Array.from({ length: 6 }).map((_, i) => (
-          <div key={i} className="flex items-center gap-3 border-b px-4 py-3 last:border-b-0">
+          <div
+            key={i}
+            className="flex items-center gap-3 border-b px-4 py-3 last:border-b-0"
+          >
             <Skeleton className="size-9 shrink-0 rounded-xl" />
             <div className="min-w-0 flex-1 space-y-1.5">
               <Skeleton className="h-4 w-40 max-w-full" />

@@ -65,8 +65,7 @@ export const account = {
     revokeLabel: (device: string) => `Đăng xuất phiên trên ${device}`,
     revokeOthers: "Đăng xuất các thiết bị khác",
     revokeOthersTitle: "Đăng xuất mọi thiết bị khác?",
-    revokeOthersDescription:
-      "Chỉ giữ lại phiên trên thiết bị bạn đang dùng.",
+    revokeOthersDescription: "Chỉ giữ lại phiên trên thiết bị bạn đang dùng.",
     revokedToast: "Đã đăng xuất phiên đó",
     revokedOthersToast: "Đã đăng xuất các thiết bị khác",
     empty: "Không có thiết bị nào khác đang đăng nhập.",

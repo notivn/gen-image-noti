@@ -37,7 +37,10 @@ export function newStoragePath(mime: StoredMime, now = new Date()): string {
  * Absolute path of a stored file. Throws when the stored value is not one of our generated paths or would resolve
  * outside MEDIA_DIR.
  */
-export function resolveStoragePath(storagePath: string, root = mediaDir()): string {
+export function resolveStoragePath(
+  storagePath: string,
+  root = mediaDir()
+): string {
   if (!isValidStoragePath(storagePath))
     throw new Error("storage: invalid storage path")
   const base = path.resolve(root)

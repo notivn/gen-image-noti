@@ -11,6 +11,7 @@ export function normalizeIp(raw: string | null | undefined): string | null {
   const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(ip)
   if (mapped) ip = mapped[1]!
   // "1.2.3.4:5678" (some proxies append the port)
-  if (isIP(ip) === 0 && /^\d{1,3}(?:\.\d{1,3}){3}:\d+$/.test(ip)) ip = ip.slice(0, ip.lastIndexOf(":"))
+  if (isIP(ip) === 0 && /^\d{1,3}(?:\.\d{1,3}){3}:\d+$/.test(ip))
+    ip = ip.slice(0, ip.lastIndexOf(":"))
   return isIP(ip) === 0 ? null : ip.toLowerCase()
 }

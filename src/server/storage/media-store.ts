@@ -36,7 +36,9 @@ export interface SaveAssetInput {
 }
 
 /** Keep a download name safe for Content-Disposition: no path parts, no control / quote characters, <= 120 chars. */
-export function sanitizeDownloadName(name: string | null | undefined): string | null {
+export function sanitizeDownloadName(
+  name: string | null | undefined
+): string | null {
   if (!name) return null
   const base = name.split(/[\\/]/).pop() ?? ""
   const clean = base
@@ -130,7 +132,9 @@ export async function openAssetStream(
 }
 
 /** Read a live asset's bytes (worker: inputs of the pipeline / gateway). */
-export async function readAssetBuffer(assetOrId: string | Asset): Promise<Buffer | null> {
+export async function readAssetBuffer(
+  assetOrId: string | Asset
+): Promise<Buffer | null> {
   const opened = await openAssetStream(assetOrId)
   if (!opened) return null
   const chunks: Buffer[] = []
@@ -152,6 +156,8 @@ export async function deleteAsset(
 }
 
 /** Remove the file of a (soft-deleted) asset from disk - used by the media-cleanup job only. */
-export async function removeAssetFile(asset: Pick<Asset, "storagePath">): Promise<void> {
+export async function removeAssetFile(
+  asset: Pick<Asset, "storagePath">
+): Promise<void> {
   await rm(resolveStoragePath(asset.storagePath), { force: true })
 }

@@ -9,7 +9,13 @@ import { toast } from "sonner"
 
 import { ToneBadge } from "@/components/app"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
 import type { ActionResult } from "@/lib/action-result"
 import { account as tAccount } from "@/lib/i18n/vi/account"
 
@@ -27,7 +33,9 @@ export interface TwoFactorCardProps {
   requiredForAll: boolean
   /** admin without 2FA while it is optional: show the "nên bật" recommendation (12 §1) */
   recommended?: boolean
-  regenerate: (input: unknown) => Promise<ActionResult<{ backupCodes: string[] }>>
+  regenerate: (
+    input: unknown
+  ) => Promise<ActionResult<{ backupCodes: string[] }>>
   disable: (input: unknown) => Promise<ActionResult>
 }
 
@@ -58,11 +66,18 @@ export function TwoFactorCard({
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <span className="flex size-8 items-center justify-center rounded-xl bg-brand-red/10 text-brand-ink">
-            <HugeiconsIcon icon={SecurityCheckIcon} strokeWidth={2} className="size-[18px]" aria-hidden />
+            <HugeiconsIcon
+              icon={SecurityCheckIcon}
+              strokeWidth={2}
+              className="size-[18px]"
+              aria-hidden
+            />
           </span>
           {t.title}
         </CardTitle>
-        <CardDescription>{enabled ? t.descriptionOn : t.descriptionOff}</CardDescription>
+        <CardDescription>
+          {enabled ? t.descriptionOn : t.descriptionOff}
+        </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <div className="flex flex-col gap-1.5">
@@ -71,7 +86,11 @@ export function TwoFactorCard({
               {enabled ? t.enabled : t.disabled}
             </ToneBadge>
           </div>
-          {note && <p className="text-[13px] text-pretty text-muted-foreground">{note}</p>}
+          {note && (
+            <p className="text-[13px] text-pretty text-muted-foreground">
+              {note}
+            </p>
+          )}
         </div>
         {!enabled ? (
           <Button asChild className="h-10 w-full">
@@ -100,7 +119,9 @@ export function TwoFactorCard({
               successContent={
                 codes ? (
                   <div className="flex flex-col gap-3">
-                    <p className="text-sm text-pretty text-muted-foreground">{t.regenerateSaved}</p>
+                    <p className="text-sm text-pretty text-muted-foreground">
+                      {t.regenerateSaved}
+                    </p>
                     <BackupCodes codes={codes} email={email} />
                   </div>
                 ) : null
@@ -109,7 +130,10 @@ export function TwoFactorCard({
             {canDisable && (
               <PasswordDialog
                 trigger={
-                  <Button variant="ghost" className="h-10 w-full text-destructive hover:text-destructive">
+                  <Button
+                    variant="ghost"
+                    className="h-10 w-full text-destructive hover:text-destructive"
+                  >
                     {t.disable}
                   </Button>
                 }

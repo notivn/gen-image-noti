@@ -19,7 +19,11 @@ export function capJson(value: unknown, maxBytes: number): CappedJson {
   const bytes = Buffer.byteLength(s, "utf8")
   if (bytes <= maxBytes) return { json: JSON.parse(s), bytes, truncated: false }
   return {
-    json: { _truncated: true, _bytes: bytes, preview: Buffer.from(s, "utf8").subarray(0, maxBytes).toString("utf8") },
+    json: {
+      _truncated: true,
+      _bytes: bytes,
+      preview: Buffer.from(s, "utf8").subarray(0, maxBytes).toString("utf8"),
+    },
     bytes,
     truncated: true,
   }

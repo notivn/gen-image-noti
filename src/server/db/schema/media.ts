@@ -15,13 +15,7 @@ import {
 } from "drizzle-orm/pg-core"
 
 import { ASSET_KINDS } from "../enums"
-import {
-  createdAt,
-  deletedAt,
-  inList,
-  pkId,
-  updatedAt,
-} from "./_shared"
+import { createdAt, deletedAt, inList, pkId, updatedAt } from "./_shared"
 import { user } from "./auth"
 
 /**

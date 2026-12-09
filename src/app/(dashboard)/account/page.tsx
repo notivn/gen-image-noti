@@ -101,9 +101,7 @@ export default async function AccountPage() {
           <Card className="order-3 lg:order-none">
             <CardHeader>
               <CardTitle>{tAccount.password.title}</CardTitle>
-              <CardDescription>
-                {tAccount.password.description}
-              </CardDescription>
+              <CardDescription>{tAccount.password.description}</CardDescription>
             </CardHeader>
             <CardContent>
               <ChangePasswordForm

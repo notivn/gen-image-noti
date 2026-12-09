@@ -8,11 +8,21 @@ import Link from "next/link"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Field, FieldContent, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+} from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { auth as tAuth } from "@/lib/i18n/vi/auth"
-import { authErrorMessage, backupCodeSchema, totpCodeSchema } from "@/lib/schemas/auth"
+import {
+  authErrorMessage,
+  backupCodeSchema,
+  totpCodeSchema,
+} from "@/lib/schemas/auth"
 
 import { AuthCard } from "../../auth-card"
 import { authClient } from "../../auth-client"
@@ -25,7 +35,13 @@ const RESTART_CODES = new Set([
 ])
 
 /** The whole 2FA login screen (card + form): the description under the title depends on the code mode. */
-export function TwoFactorForm({ next, allowTrustDevice }: { next: string | null; allowTrustDevice: boolean }) {
+export function TwoFactorForm({
+  next,
+  allowTrustDevice,
+}: {
+  next: string | null
+  allowTrustDevice: boolean
+}) {
   const [mode, setMode] = React.useState<"totp" | "backup">("totp")
   const [code, setCode] = React.useState("")
   const [backup, setBackup] = React.useState("")
@@ -40,14 +56,19 @@ export function TwoFactorForm({ next, allowTrustDevice }: { next: string | null;
     if (pending || mustRestart) return
     setError(null)
     setFieldError(null)
-    const parsed = (mode === "totp" ? totpCodeSchema : backupCodeSchema).safeParse(value)
+    const parsed = (
+      mode === "totp" ? totpCodeSchema : backupCodeSchema
+    ).safeParse(value)
     if (!parsed.success) {
       setFieldError(parsed.error.issues[0]?.message ?? tAuth.errors.GENERIC)
       return
     }
     setPending(true)
     try {
-      const body = { code: parsed.data, trustDevice: allowTrustDevice && trustDevice }
+      const body = {
+        code: parsed.data,
+        trustDevice: allowTrustDevice && trustDevice,
+      }
       const { error: err } =
         mode === "totp"
           ? await authClient.twoFactor.verifyTotp(body)
@@ -69,7 +90,11 @@ export function TwoFactorForm({ next, allowTrustDevice }: { next: string | null;
   return (
     <AuthCard
       title={tAuth.twoFactor.title}
-      description={mode === "totp" ? tAuth.twoFactor.descriptionTotp : tAuth.twoFactor.descriptionBackup}
+      description={
+        mode === "totp"
+          ? tAuth.twoFactor.descriptionTotp
+          : tAuth.twoFactor.descriptionBackup
+      }
     >
       <form
         noValidate
@@ -80,7 +105,10 @@ export function TwoFactorForm({ next, allowTrustDevice }: { next: string | null;
         }}
       >
         {mode === "totp" ? (
-          <Field data-invalid={fieldError ? true : undefined} className="items-center">
+          <Field
+            data-invalid={fieldError ? true : undefined}
+            className="items-center"
+          >
             <FieldLabel htmlFor="otp-code" className="sr-only">
               {tAuth.twoFactor.codeLabel}
             </FieldLabel>
@@ -98,7 +126,9 @@ export function TwoFactorForm({ next, allowTrustDevice }: { next: string | null;
           </Field>
         ) : (
           <Field data-invalid={fieldError ? true : undefined}>
-            <FieldLabel htmlFor="backup-code">{tAuth.twoFactor.backupLabel}</FieldLabel>
+            <FieldLabel htmlFor="backup-code">
+              {tAuth.twoFactor.backupLabel}
+            </FieldLabel>
             <Input
               id="backup-code"
               value={backup}
@@ -129,7 +159,9 @@ export function TwoFactorForm({ next, allowTrustDevice }: { next: string | null;
               <FieldLabel htmlFor="trust-device" className="font-normal">
                 {tAuth.twoFactor.trustDevice}
               </FieldLabel>
-              <FieldDescription className="text-[13px]">{tAuth.twoFactor.trustDeviceHint}</FieldDescription>
+              <FieldDescription className="text-[13px]">
+                {tAuth.twoFactor.trustDeviceHint}
+              </FieldDescription>
             </FieldContent>
           </Field>
         )}
@@ -146,7 +178,13 @@ export function TwoFactorForm({ next, allowTrustDevice }: { next: string | null;
             <Link href={loginHref}>{tAuth.twoFactor.backToLogin}</Link>
           </Button>
         ) : (
-          <Button type="submit" variant="brand" size="lg" disabled={pending} className="w-full">
+          <Button
+            type="submit"
+            variant="brand"
+            size="lg"
+            disabled={pending}
+            className="w-full"
+          >
             {pending && <Spinner aria-hidden />}
             {pending ? tAuth.twoFactor.submitting : tAuth.twoFactor.submit}
           </Button>
@@ -165,10 +203,16 @@ export function TwoFactorForm({ next, allowTrustDevice }: { next: string | null;
             }}
             disabled={pending}
           >
-            {mode === "totp" ? tAuth.twoFactor.useBackup : tAuth.twoFactor.useTotp}
+            {mode === "totp"
+              ? tAuth.twoFactor.useBackup
+              : tAuth.twoFactor.useTotp}
           </Button>
           {!mustRestart && (
-            <Button asChild variant="link" className="h-10 text-muted-foreground">
+            <Button
+              asChild
+              variant="link"
+              className="h-10 text-muted-foreground"
+            >
               <Link href={loginHref}>{tAuth.twoFactor.backToLogin}</Link>
             </Button>
           )}

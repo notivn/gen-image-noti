@@ -14,12 +14,13 @@ export function formatIp(ip: string | null | undefined): string | null {
   if (raw.includes(".")) return raw
   if (raw.includes("::")) return raw.toLowerCase()
   const groups = raw.split(":")
-  if (groups.length !== 8 || !groups.every((g) => /^[0-9a-f]{1,4}$/i.test(g))) return raw
+  if (groups.length !== 8 || !groups.every((g) => /^[0-9a-f]{1,4}$/i.test(g)))
+    return raw
   const parts = groups.map((g) => g.replace(/^0+(?=.)/, "").toLowerCase())
   // longest run (≥ 2) of "0" groups → "::"
   let bestStart = -1
   let bestLen = 0
-  for (let i = 0; i < parts.length; ) {
+  for (let i = 0; i < parts.length;) {
     if (parts[i] !== "0") {
       i++
       continue

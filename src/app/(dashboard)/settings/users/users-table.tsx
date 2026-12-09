@@ -60,9 +60,12 @@ const FRESH_MARGIN_MS = 30_000
 const col = createDataTableColumnHelper<UserRow>()
 
 function UserStatus({ u }: { u: UserRow }) {
-  if (u.banned) return <ToneBadge tone="danger">{tUsers.status.banned}</ToneBadge>
+  if (u.banned)
+    return <ToneBadge tone="danger">{tUsers.status.banned}</ToneBadge>
   if (u.mustChangePassword)
-    return <ToneBadge tone="warning">{tUsers.status.mustChangePassword}</ToneBadge>
+    return (
+      <ToneBadge tone="warning">{tUsers.status.mustChangePassword}</ToneBadge>
+    )
   return <ToneBadge tone="success">{tUsers.status.active}</ToneBadge>
 }
 
@@ -121,7 +124,11 @@ function RowMenu({
           className="size-10 md:size-8"
           aria-label={tUsers.rowActions.menu(u.name || u.email)}
         >
-          <HugeiconsIcon icon={MoreHorizontalIcon} strokeWidth={2} aria-hidden />
+          <HugeiconsIcon
+            icon={MoreHorizontalIcon}
+            strokeWidth={2}
+            aria-hidden
+          />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-56">
@@ -132,7 +139,11 @@ function RowMenu({
             </DropdownMenuLabel>
             <DropdownMenuItem asChild>
               <Link href="/account">
-                <HugeiconsIcon icon={UserCircleIcon} strokeWidth={2} aria-hidden />
+                <HugeiconsIcon
+                  icon={UserCircleIcon}
+                  strokeWidth={2}
+                  aria-hidden
+                />
                 {tUsers.rowActions.openAccount}
               </Link>
             </DropdownMenuItem>
@@ -140,7 +151,11 @@ function RowMenu({
         ) : (
           <>
             <DropdownMenuItem onSelect={() => open("role")}>
-              <HugeiconsIcon icon={UserSwitchIcon} strokeWidth={2} aria-hidden />
+              <HugeiconsIcon
+                icon={UserSwitchIcon}
+                strokeWidth={2}
+                aria-hidden
+              />
               {tUsers.rowActions.changeRole}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
@@ -158,12 +173,23 @@ function RowMenu({
             <DropdownMenuSeparator />
             {u.banned ? (
               <DropdownMenuItem onSelect={() => open("unban")}>
-                <HugeiconsIcon icon={SquareUnlock01Icon} strokeWidth={2} aria-hidden />
+                <HugeiconsIcon
+                  icon={SquareUnlock01Icon}
+                  strokeWidth={2}
+                  aria-hidden
+                />
                 {tUsers.rowActions.unban}
               </DropdownMenuItem>
             ) : (
-              <DropdownMenuItem variant="destructive" onSelect={() => open("ban")}>
-                <HugeiconsIcon icon={SquareLock01Icon} strokeWidth={2} aria-hidden />
+              <DropdownMenuItem
+                variant="destructive"
+                onSelect={() => open("ban")}
+              >
+                <HugeiconsIcon
+                  icon={SquareLock01Icon}
+                  strokeWidth={2}
+                  aria-hidden
+                />
                 {tUsers.rowActions.ban}
               </DropdownMenuItem>
             )}
@@ -211,7 +237,10 @@ export function UsersTable({
         col.accessor((u) => u.name || u.email, {
           id: "name",
           header: tUsers.columns.user,
-          meta: { className: "w-full max-w-0 min-w-52", headerClassName: "w-full" },
+          meta: {
+            className: "w-full max-w-0 min-w-52",
+            headerClassName: "w-full",
+          },
           cell: ({ row }) => (
             <UserIdentity
               u={row.original}
@@ -406,7 +435,9 @@ export function UsersTable({
             idPrefix="ban"
             hint={tUsers.adminTargetReauthHint}
             texts={{
-              title: banning ? tUsers.ban.title(label) : tUsers.unban.title(label),
+              title: banning
+                ? tUsers.ban.title(label)
+                : tUsers.unban.title(label),
               description: banning
                 ? tUsers.ban.description
                 : tUsers.unban.description,
@@ -431,7 +462,9 @@ export function UsersTable({
             open
             onOpenChange={(o) => !o && close()}
             destructive={banning}
-            title={banning ? tUsers.ban.title(label) : tUsers.unban.title(label)}
+            title={
+              banning ? tUsers.ban.title(label) : tUsers.unban.title(label)
+            }
             description={
               banning ? tUsers.ban.description : tUsers.unban.description
             }

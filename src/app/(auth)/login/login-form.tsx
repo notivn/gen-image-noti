@@ -9,11 +9,20 @@ import { Controller, useForm } from "react-hook-form"
 
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
+import {
+  Field,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { auth as tAuth } from "@/lib/i18n/vi/auth"
-import { authErrorMessage, loginSchema, type LoginInput } from "@/lib/schemas/auth"
+import {
+  authErrorMessage,
+  loginSchema,
+  type LoginInput,
+} from "@/lib/schemas/auth"
 
 import { authClient } from "../auth-client"
 import { PasswordInput } from "../password-input"
@@ -40,7 +49,9 @@ export function LoginForm({ next }: { next: string | null }) {
         return
       }
       if (data && "twoFactorRedirect" in data && data.twoFactorRedirect) {
-        router.push(next ? `/login/2fa?next=${encodeURIComponent(next)}` : "/login/2fa")
+        router.push(
+          next ? `/login/2fa?next=${encodeURIComponent(next)}` : "/login/2fa"
+        )
         return
       }
       window.location.assign(next ?? "/")
@@ -52,7 +63,12 @@ export function LoginForm({ next }: { next: string | null }) {
   const pending = form.formState.isSubmitting
 
   return (
-    <form method="post" onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
+    <form
+      method="post"
+      onSubmit={onSubmit}
+      noValidate
+      className="flex flex-col gap-5"
+    >
       <FieldGroup className="gap-4">
         <Controller
           control={form.control}
@@ -82,7 +98,9 @@ export function LoginForm({ next }: { next: string | null }) {
           name="password"
           render={({ field, fieldState }) => (
             <Field data-invalid={fieldState.invalid || undefined}>
-              <FieldLabel htmlFor="login-password">{tAuth.login.password}</FieldLabel>
+              <FieldLabel htmlFor="login-password">
+                {tAuth.login.password}
+              </FieldLabel>
               <PasswordInput
                 {...field}
                 id="login-password"
@@ -102,11 +120,19 @@ export function LoginForm({ next }: { next: string | null }) {
         </Alert>
       )}
 
-      <Button type="submit" variant="brand" size="lg" disabled={pending} className="w-full">
+      <Button
+        type="submit"
+        variant="brand"
+        size="lg"
+        disabled={pending}
+        className="w-full"
+      >
         {pending && <Spinner aria-hidden />}
         {pending ? tAuth.login.submitting : tAuth.login.submit}
       </Button>
-      <p className="text-center text-[13px] text-pretty text-muted-foreground">{tAuth.login.noAccountHint}</p>
+      <p className="text-center text-[13px] text-pretty text-muted-foreground">
+        {tAuth.login.noAccountHint}
+      </p>
     </form>
   )
 }

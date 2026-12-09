@@ -129,8 +129,7 @@ export function parseGeminiGateways(
       throw new Error(
         `GEMINI_GATEWAYS: địa chỉ của "${name}" phải là http(s):// nội bộ, không kèm user/mật khẩu hay query`
       )
-    if (seen.has(name))
-      throw new Error(`GEMINI_GATEWAYS: tên "${name}" bị lặp`)
+    if (seen.has(name)) throw new Error(`GEMINI_GATEWAYS: tên "${name}" bị lặp`)
     seen.add(name)
     return { name, url }
   })
@@ -310,7 +309,8 @@ export function mediaDir(): string {
   const configured = env().MEDIA_DIR
   // turbopackIgnore: runtime path (MEDIA_DIR volume), not a build input - keeps the output trace small
   return path.resolve(
-    /*turbopackIgnore: true*/ configured ?? path.join(process.cwd(), "data", "media")
+    /*turbopackIgnore: true*/ configured ??
+      path.join(process.cwd(), "data", "media")
   )
 }
 

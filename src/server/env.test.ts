@@ -46,9 +46,9 @@ describe("env runtime (web + worker)", () => {
   })
 
   it("khoá gateway ngắn bị từ chối", () => {
-    expect(parseEnv({ ...BASE, CHATGPT_GATEWAY_AUTH_KEY: "short" }).success).toBe(
-      false
-    )
+    expect(
+      parseEnv({ ...BASE, CHATGPT_GATEWAY_AUTH_KEY: "short" }).success
+    ).toBe(false)
   })
 
   it("MEDIA_DIR mặc định là ./data/media", () => {
@@ -75,9 +75,9 @@ describe("GEMINI_GATEWAYS", () => {
 
   it("báo lỗi tiếng Việt khi sai dạng, tên lặp hoặc URL có mật khẩu", () => {
     expect(() => parseGeminiGateways("gemini-1")).toThrow(/tên=http/)
-    expect(() =>
-      parseGeminiGateways("a=http://x:1,a=http://y:1")
-    ).toThrow(/bị lặp/)
+    expect(() => parseGeminiGateways("a=http://x:1,a=http://y:1")).toThrow(
+      /bị lặp/
+    )
     expect(() => parseGeminiGateways("Bad Name=http://x:1")).toThrow()
     expect(() => parseGeminiGateways("a=http://u:p@x:1")).toThrow()
     expect(parseEnv({ ...BASE, GEMINI_GATEWAYS: "a" }).success).toBe(false)

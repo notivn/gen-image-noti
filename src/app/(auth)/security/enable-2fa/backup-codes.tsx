@@ -11,7 +11,13 @@ import { formatDateTime } from "@/lib/format"
 const t = tAuth.enable2fa
 
 /** 10 one-time backup codes, shown once, with copy-all and .txt download (generated client-side). */
-export function BackupCodes({ codes, email }: { codes: string[]; email: string }) {
+export function BackupCodes({
+  codes,
+  email,
+}: {
+  codes: string[]
+  email: string
+}) {
   const { copy } = useCopy({ toastMessage: t.copied })
 
   function download() {
@@ -25,7 +31,9 @@ export function BackupCodes({ codes, email }: { codes: string[]; email: string }
       t.fileNote,
       "",
     ].join("\r\n")
-    const url = URL.createObjectURL(new Blob([content], { type: "text/plain;charset=utf-8" }))
+    const url = URL.createObjectURL(
+      new Blob([content], { type: "text/plain;charset=utf-8" })
+    )
     const a = document.createElement("a")
     a.href = url
     a.download = "gen-image-ma-du-phong.txt" // GEN-IMAGE: app name
@@ -43,17 +51,30 @@ export function BackupCodes({ codes, email }: { codes: string[]; email: string }
         data-testid="backup-codes"
       >
         {codes.map((c) => (
-          <li key={c} className="rounded-lg px-1 py-1.5 text-center tracking-wide select-all">
+          <li
+            key={c}
+            className="rounded-lg px-1 py-1.5 text-center tracking-wide select-all"
+          >
             {c}
           </li>
         ))}
       </ol>
       <div className="grid grid-cols-2 gap-2">
-        <Button type="button" variant="outline" className="h-10" onClick={() => void copy(codes.join("\n"))}>
+        <Button
+          type="button"
+          variant="outline"
+          className="h-10"
+          onClick={() => void copy(codes.join("\n"))}
+        >
           <HugeiconsIcon icon={Copy01Icon} strokeWidth={2} aria-hidden />
           {t.copyAll}
         </Button>
-        <Button type="button" variant="outline" className="h-10" onClick={download}>
+        <Button
+          type="button"
+          variant="outline"
+          className="h-10"
+          onClick={download}
+        >
           <HugeiconsIcon icon={Download01Icon} strokeWidth={2} aria-hidden />
           {t.download}
         </Button>

@@ -10,7 +10,10 @@ import * as schema from "@/server/db/schema"
 import { ADMIN_ENDPOINT_PATHS } from "./guards"
 import { auditPlugin, authHooks } from "./hooks"
 import { ac, adminRole, staffRole } from "./permissions"
-import { currentUserCreateContext, userCreateOverrides } from "./user-create-context"
+import {
+  currentUserCreateContext,
+  userCreateOverrides,
+} from "./user-create-context"
 
 const baseURL = process.env.BETTER_AUTH_URL ?? "http://localhost:3100"
 /** BETTER_AUTH_TRUSTED_ORIGINS: optional comma-separated extra origins */
@@ -39,7 +42,12 @@ function createAuth() {
     disabledPaths: ["/sign-up/email", ...ADMIN_ENDPOINT_PATHS],
     user: {
       additionalFields: {
-        mustChangePassword: { type: "boolean", defaultValue: false, input: false, required: false },
+        mustChangePassword: {
+          type: "boolean",
+          defaultValue: false,
+          input: false,
+          required: false,
+        },
         createdById: { type: "string", input: false, required: false },
       },
     },
@@ -69,7 +77,12 @@ function createAuth() {
         create: {
           // L7: mustChangePassword/createdById are part of the INSERT (no window with an unflagged temp
           // password). Context set by the users service (/setup, admin create); none → fail safe (must change).
-          before: async (data) => ({ data: { ...data, ...userCreateOverrides(currentUserCreateContext()) } }),
+          before: async (data) => ({
+            data: {
+              ...data,
+              ...userCreateOverrides(currentUserCreateContext()),
+            },
+          }),
         },
       },
     },
@@ -78,7 +91,11 @@ function createAuth() {
       twoFactor({
         issuer: "Gen Image (noti.vn)",
         totpOptions: { digits: 6, period: 30 },
-        backupCodeOptions: { amount: 10, length: 10, storeBackupCodes: "encrypted" },
+        backupCodeOptions: {
+          amount: 10,
+          length: 10,
+          storeBackupCodes: "encrypted",
+        },
         trustDeviceMaxAge: 60 * 60 * 24 * 14,
       }),
       admin({

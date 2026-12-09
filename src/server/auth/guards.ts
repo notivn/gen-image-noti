@@ -21,7 +21,11 @@ export function isQualifyingAdmin(
   u: Pick<GuardUser, "role" | "banned" | "twoFactorEnabled">,
   requireTwoFactor = true
 ): boolean {
-  return u.role === "admin" && !u.banned && (!requireTwoFactor || !!u.twoFactorEnabled)
+  return (
+    u.role === "admin" &&
+    !u.banned &&
+    (!requireTwoFactor || !!u.twoFactorEnabled)
+  )
 }
 
 /**
@@ -39,7 +43,12 @@ export type UserOp =
   | "resetPassword"
   | "revokeSessions"
 
-const LOSES_ADMIN: ReadonlySet<UserOp> = new Set(["demote", "ban", "delete", "reset2fa"])
+const LOSES_ADMIN: ReadonlySet<UserOp> = new Set([
+  "demote",
+  "ban",
+  "delete",
+  "reset2fa",
+])
 
 export type GuardResult = { ok: true } | { ok: false; error: string }
 
@@ -59,14 +68,21 @@ export function checkUserOp(input: {
   const { actorId, target, op, otherQualifyingAdmins } = input
   const req2fa = input.requireAdminTwoFactor ?? true
   if (target.id === actorId) return { ok: false, error: tUsers.errors.self }
-  if (LOSES_ADMIN.has(op) && isQualifyingAdmin(target, req2fa) && otherQualifyingAdmins < 1) {
+  if (
+    LOSES_ADMIN.has(op) &&
+    isQualifyingAdmin(target, req2fa) &&
+    otherQualifyingAdmins < 1
+  ) {
     return { ok: false, error: tUsers.errors.lastAdmin }
   }
   return { ok: true }
 }
 
 /** Which op a role change is. */
-export function roleChangeOp(from: string | null, to: "admin" | "staff"): UserOp | null {
+export function roleChangeOp(
+  from: string | null,
+  to: "admin" | "staff"
+): UserOp | null {
   if (from === to) return null
   return to === "staff" ? "demote" : "promote"
 }
@@ -106,7 +122,11 @@ export const ADMIN_DISABLED_PATHS: ReadonlySet<string> = new Set([
 ])
 
 /** Admin endpoints that act on `body.userId` and may not target the caller. */
-const NO_SELF_PATHS: ReadonlySet<string> = new Set(["/admin/set-role", "/admin/ban-user", "/admin/remove-user"])
+const NO_SELF_PATHS: ReadonlySet<string> = new Set([
+  "/admin/set-role",
+  "/admin/ban-user",
+  "/admin/remove-user",
+])
 
 /** Admin endpoints that change data (audited when called over HTTP). */
 export const ADMIN_MUTATION_ACTIONS: Readonly<Record<string, string>> = {
@@ -130,7 +150,11 @@ export function isValidRole(role: unknown): role is "admin" | "staff" {
 
 export type AdminEndpointVerdict =
   | { ok: true }
-  | { ok: false; status: "UNAUTHORIZED" | "FORBIDDEN" | "BAD_REQUEST" | "NOT_FOUND"; code: string }
+  | {
+      ok: false
+      status: "UNAUTHORIZED" | "FORBIDDEN" | "BAD_REQUEST" | "NOT_FOUND"
+      code: string
+    }
 
 export interface AdminEndpointInput {
   path: string
@@ -154,15 +178,24 @@ export interface AdminEndpointInput {
 }
 
 /** Decide whether a Better Auth admin endpoint call may proceed. Pure - the hook loads the inputs. */
-export function checkAdminEndpoint(input: AdminEndpointInput): AdminEndpointVerdict {
+export function checkAdminEndpoint(
+  input: AdminEndpointInput
+): AdminEndpointVerdict {
   const { path, caller, hasRequestContext, body, target } = input
-  if (input.viaHttp) return { ok: false, status: "NOT_FOUND", code: "NOT_FOUND" }
-  if (ADMIN_DISABLED_PATHS.has(path)) return { ok: false, status: "FORBIDDEN", code: "ADMIN_ENDPOINT_DISABLED" }
+  if (input.viaHttp)
+    return { ok: false, status: "NOT_FOUND", code: "NOT_FOUND" }
+  if (ADMIN_DISABLED_PATHS.has(path))
+    return { ok: false, status: "FORBIDDEN", code: "ADMIN_ENDPOINT_DISABLED" }
 
   if (path === "/admin/create-user") {
-    if (body?.role !== undefined && !isValidRole(body.role)) return { ok: false, status: "BAD_REQUEST", code: "INVALID_ROLE" }
+    if (body?.role !== undefined && !isValidRole(body.role))
+      return { ok: false, status: "BAD_REQUEST", code: "INVALID_ROLE" }
     // `data` can set banned/role/arbitrary fields - the app never passes it.
-    if (body?.data !== undefined && body.data !== null && Object.keys(body.data as object).length > 0)
+    if (
+      body?.data !== undefined &&
+      body.data !== null &&
+      Object.keys(body.data as object).length > 0
+    )
       return { ok: false, status: "BAD_REQUEST", code: "FIELD_NOT_ALLOWED" }
     // Server-side call without any request context (no session to check): only when server code marked it
     // trusted (/setup under its advisory lock, dev seed) or while the user table is still empty.
@@ -173,19 +206,28 @@ export function checkAdminEndpoint(input: AdminEndpointInput): AdminEndpointVerd
   }
 
   const req2fa = input.requireAdminTwoFactor ?? true
-  if (!caller) return { ok: false, status: "UNAUTHORIZED", code: "UNAUTHORIZED" }
-  if (!isQualifyingAdmin(caller, req2fa)) return { ok: false, status: "FORBIDDEN", code: "FORBIDDEN" }
+  if (!caller)
+    return { ok: false, status: "UNAUTHORIZED", code: "UNAUTHORIZED" }
+  if (!isQualifyingAdmin(caller, req2fa))
+    return { ok: false, status: "FORBIDDEN", code: "FORBIDDEN" }
 
-  if (path === "/admin/set-role" && !isValidRole(body?.role)) return { ok: false, status: "BAD_REQUEST", code: "INVALID_ROLE" }
+  if (path === "/admin/set-role" && !isValidRole(body?.role))
+    return { ok: false, status: "BAD_REQUEST", code: "INVALID_ROLE" }
 
   const targetId = typeof body?.userId === "string" ? body.userId : null
-  if (NO_SELF_PATHS.has(path) && targetId === caller.id) return { ok: false, status: "FORBIDDEN", code: "SELF_ACTION" }
+  if (NO_SELF_PATHS.has(path) && targetId === caller.id)
+    return { ok: false, status: "FORBIDDEN", code: "SELF_ACTION" }
 
   const losesAdmin =
     path === "/admin/ban-user" ||
     path === "/admin/remove-user" ||
     (path === "/admin/set-role" && body?.role !== "admin")
-  if (losesAdmin && target && isQualifyingAdmin(target, req2fa) && (input.otherQualifyingAdmins ?? 0) < 1) {
+  if (
+    losesAdmin &&
+    target &&
+    isQualifyingAdmin(target, req2fa) &&
+    (input.otherQualifyingAdmins ?? 0) < 1
+  ) {
     return { ok: false, status: "FORBIDDEN", code: "LAST_ADMIN" }
   }
   return { ok: true }
@@ -195,7 +237,10 @@ export function checkAdminEndpoint(input: AdminEndpointInput): AdminEndpointVerd
  * Constant-time comparison of the /setup token. Hashing both sides first gives equal-length buffers
  * (timingSafeEqual requires it) and hides the expected length. Empty/missing expected → always false.
  */
-export function verifySetupToken(provided: string | null | undefined, expected: string | null | undefined): boolean {
+export function verifySetupToken(
+  provided: string | null | undefined,
+  expected: string | null | undefined
+): boolean {
   // too short to be safe (env.ts refuses it too) → /setup stays closed
   if (!expected || expected.trim().length < SETUP_TOKEN_MIN_LENGTH) return false
   if (typeof provided !== "string" || provided.length === 0) return false

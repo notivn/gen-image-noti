@@ -4,7 +4,12 @@ import { Copy01Icon, RefreshIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { useCopy } from "@/components/app"
-import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group"
 import { common } from "@/lib/i18n/vi/common"
 import { users as tUsers } from "@/lib/i18n/vi/users"
 import { generateTempPassword } from "@/lib/schemas/users"

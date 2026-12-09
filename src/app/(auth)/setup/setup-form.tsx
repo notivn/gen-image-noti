@@ -8,7 +8,13 @@ import { Controller, useForm, type Path } from "react-hook-form"
 
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { auth as tAuth } from "@/lib/i18n/vi/auth"
@@ -20,11 +26,21 @@ import { PasswordInput } from "../password-input"
 
 const s = tAuth.setup
 
-export function SetupForm({ action }: { action: (input: unknown) => Promise<ActionResult<{ next: string }>> }) {
+export function SetupForm({
+  action,
+}: {
+  action: (input: unknown) => Promise<ActionResult<{ next: string }>>
+}) {
   const [error, setError] = React.useState<string | null>(null)
   const form = useForm<SetupInput>({
     resolver: zodResolver(setupSchema),
-    defaultValues: { name: "", email: "", password: "", confirmPassword: "", setupToken: "" },
+    defaultValues: {
+      name: "",
+      email: "",
+      password: "",
+      confirmPassword: "",
+      setupToken: "",
+    },
   })
 
   const onSubmit = form.handleSubmit(async (values) => {
@@ -48,7 +64,12 @@ export function SetupForm({ action }: { action: (input: unknown) => Promise<Acti
   const pending = form.formState.isSubmitting
 
   return (
-    <form method="post" onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
+    <form
+      method="post"
+      onSubmit={onSubmit}
+      noValidate
+      className="flex flex-col gap-5"
+    >
       <FieldGroup className="gap-4">
         <Controller
           control={form.control}
@@ -56,7 +77,15 @@ export function SetupForm({ action }: { action: (input: unknown) => Promise<Acti
           render={({ field, fieldState }) => (
             <Field data-invalid={fieldState.invalid || undefined}>
               <FieldLabel htmlFor="setup-name">{s.name}</FieldLabel>
-              <Input {...field} id="setup-name" className="h-10" autoComplete="name" placeholder={s.namePlaceholder} autoFocus aria-invalid={fieldState.invalid || undefined} />
+              <Input
+                {...field}
+                id="setup-name"
+                className="h-10"
+                autoComplete="name"
+                placeholder={s.namePlaceholder}
+                autoFocus
+                aria-invalid={fieldState.invalid || undefined}
+              />
               <FieldError errors={[fieldState.error]} />
             </Field>
           )}
@@ -67,7 +96,18 @@ export function SetupForm({ action }: { action: (input: unknown) => Promise<Acti
           render={({ field, fieldState }) => (
             <Field data-invalid={fieldState.invalid || undefined}>
               <FieldLabel htmlFor="setup-email">{s.email}</FieldLabel>
-              <Input {...field} id="setup-email" className="h-10" type="email" inputMode="email" autoComplete="username" autoCapitalize="off" spellCheck={false} placeholder={s.emailPlaceholder} aria-invalid={fieldState.invalid || undefined} />
+              <Input
+                {...field}
+                id="setup-email"
+                className="h-10"
+                type="email"
+                inputMode="email"
+                autoComplete="username"
+                autoCapitalize="off"
+                spellCheck={false}
+                placeholder={s.emailPlaceholder}
+                aria-invalid={fieldState.invalid || undefined}
+              />
               <FieldError errors={[fieldState.error]} />
             </Field>
           )}
@@ -78,8 +118,15 @@ export function SetupForm({ action }: { action: (input: unknown) => Promise<Acti
           render={({ field, fieldState }) => (
             <Field data-invalid={fieldState.invalid || undefined}>
               <FieldLabel htmlFor="setup-password">{s.password}</FieldLabel>
-              <PasswordInput {...field} id="setup-password" autoComplete="new-password" aria-invalid={fieldState.invalid || undefined} />
-              {!fieldState.error && <FieldDescription>{s.passwordHint}</FieldDescription>}
+              <PasswordInput
+                {...field}
+                id="setup-password"
+                autoComplete="new-password"
+                aria-invalid={fieldState.invalid || undefined}
+              />
+              {!fieldState.error && (
+                <FieldDescription>{s.passwordHint}</FieldDescription>
+              )}
               <FieldError errors={[fieldState.error]} />
             </Field>
           )}
@@ -89,8 +136,15 @@ export function SetupForm({ action }: { action: (input: unknown) => Promise<Acti
           name="confirmPassword"
           render={({ field, fieldState }) => (
             <Field data-invalid={fieldState.invalid || undefined}>
-              <FieldLabel htmlFor="setup-confirm">{s.confirmPassword}</FieldLabel>
-              <PasswordInput {...field} id="setup-confirm" autoComplete="new-password" aria-invalid={fieldState.invalid || undefined} />
+              <FieldLabel htmlFor="setup-confirm">
+                {s.confirmPassword}
+              </FieldLabel>
+              <PasswordInput
+                {...field}
+                id="setup-confirm"
+                autoComplete="new-password"
+                aria-invalid={fieldState.invalid || undefined}
+              />
               <FieldError errors={[fieldState.error]} />
             </Field>
           )}
@@ -107,8 +161,11 @@ export function SetupForm({ action }: { action: (input: unknown) => Promise<Acti
                 autoComplete="off"
                 data-1p-ignore
                 data-lpignore="true"
-               
-                toggleLabels={{ show: common.secret.showLabel, hide: common.secret.hideLabel }}
+
+                toggleLabels={{
+                  show: common.secret.showLabel,
+                  hide: common.secret.hideLabel,
+                }}
                 aria-invalid={fieldState.invalid || undefined}
               />
               <FieldDescription>{s.tokenHint}</FieldDescription>
@@ -125,11 +182,19 @@ export function SetupForm({ action }: { action: (input: unknown) => Promise<Acti
         </Alert>
       )}
 
-      <Button type="submit" variant="brand" size="lg" disabled={pending} className="w-full">
+      <Button
+        type="submit"
+        variant="brand"
+        size="lg"
+        disabled={pending}
+        className="w-full"
+      >
         {pending && <Spinner aria-hidden />}
         {pending ? s.submitting : s.submit}
       </Button>
-      <p className="text-center text-[13px] text-pretty text-muted-foreground">{s.nextStepHint}</p>
+      <p className="text-center text-[13px] text-pretty text-muted-foreground">
+        {s.nextStepHint}
+      </p>
     </form>
   )
 }

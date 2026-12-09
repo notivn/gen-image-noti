@@ -15,3 +15,6 @@ src/components/app/
 gateway/
 vendor/
 .next-*/
+# rewritten by `next dev` / `next build` in its own style
+tsconfig.json
+next-env.d.ts

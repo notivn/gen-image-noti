@@ -19,10 +19,16 @@ export interface UserCreateContext {
 }
 
 // One instance per process even if the module is bundled more than once (Next route/action bundles).
-const g = globalThis as unknown as { __genImageUserCreateAls?: AsyncLocalStorage<UserCreateContext> }
-const als = (g.__genImageUserCreateAls ??= new AsyncLocalStorage<UserCreateContext>())
+const g = globalThis as unknown as {
+  __genImageUserCreateAls?: AsyncLocalStorage<UserCreateContext>
+}
+const als = (g.__genImageUserCreateAls ??=
+  new AsyncLocalStorage<UserCreateContext>())
 
-export function runWithUserCreateContext<T>(ctx: UserCreateContext, fn: () => Promise<T>): Promise<T> {
+export function runWithUserCreateContext<T>(
+  ctx: UserCreateContext,
+  fn: () => Promise<T>
+): Promise<T> {
   return als.run(ctx, fn)
 }
 
@@ -31,12 +37,20 @@ export function currentUserCreateContext(): UserCreateContext | null {
 }
 
 /** Kinds allowed to call `createUser` without any request context (no session to authorize). */
-export function isTrustedHeaderlessCreate(ctx: UserCreateContext | null): boolean {
+export function isTrustedHeaderlessCreate(
+  ctx: UserCreateContext | null
+): boolean {
   return ctx?.kind === "setup" || ctx?.kind === "dev-seed"
 }
 
 /** Fields forced onto every new user row (databaseHooks.user.create.before). */
-export function userCreateOverrides(ctx: UserCreateContext | null): { mustChangePassword: boolean; createdById: string | null } {
+export function userCreateOverrides(ctx: UserCreateContext | null): {
+  mustChangePassword: boolean
+  createdById: string | null
+} {
   if (!ctx) return { mustChangePassword: true, createdById: null }
-  return { mustChangePassword: ctx.mustChangePassword, createdById: ctx.createdById ?? null }
+  return {
+    mustChangePassword: ctx.mustChangePassword,
+    createdById: ctx.createdById ?? null,
+  }
 }

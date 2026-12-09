@@ -23,7 +23,11 @@ export const imageProcessingSchema = z
     /** keep the lossless master PNG next to the JPG (re-apply logo without re-encoding twice) */
     keepMaster: bool(true),
     /** ids of camera-profiles PHONE_DEVICES that may be written into EXIF; null = every device */
-    phoneDevices: z.array(z.string().min(1).max(80)).max(200).nullable().catch(null),
+    phoneDevices: z
+      .array(z.string().min(1).max(80))
+      .max(200)
+      .nullable()
+      .catch(null),
     /** random EXIF capture date within the last N days */
     exifDaysBack: int(1, 365, 30),
     /** uploads are downscaled to this longest edge (px) */

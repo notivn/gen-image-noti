@@ -16,7 +16,9 @@ describe("canViewAsset", () => {
     expect(canViewAsset(staff, { kind: "output", ownerId: "s" }, false)).toBe(
       true
     )
-    expect(canViewAsset(staff, { kind: "logo", ownerId: "x" }, false)).toBe(true)
+    expect(canViewAsset(staff, { kind: "logo", ownerId: "x" }, false)).toBe(
+      true
+    )
     expect(
       canViewAsset(staff, { kind: "character", ownerId: null }, false)
     ).toBe(true)

@@ -1,11 +1,7 @@
 import path from "node:path"
 import { describe, expect, it } from "vitest"
 
-import {
-  isValidStoragePath,
-  newStoragePath,
-  resolveStoragePath,
-} from "./paths"
+import { isValidStoragePath, newStoragePath, resolveStoragePath } from "./paths"
 import { sanitizeDownloadName } from "./media-store"
 
 const ROOT = path.resolve("tmp-media-root")
