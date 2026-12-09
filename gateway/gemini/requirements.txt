@@ -1,0 +1,29 @@
+# GHIM CHẶT PHIÊN BẢN - CỐ Ý.
+# Bản đầu để `gemini-webapi>=2.1.1` nên mỗi lần build lại là một lần giải phụ
+# thuộc khác nhau: ảnh chạy tốt hôm qua có thể hỏng hôm nay chỉ vì upstream phát
+# hành bản mới. Ghim rồi thì nâng là một commit nhìn thấy được, không phải một
+# tai nạn lúc deploy.
+#
+# `curl-cffi` khai TƯỜNG MINH dù gemini-webapi đã kéo nó về: đây chính là gói làm
+# gãy build trên VPS ngày 06/09/2026 (`Could not find a version that satisfies
+# the requirement curl-cffi~=0.16.2 ... from versions: none` - chỉ mục PyPI trả
+# danh sách rỗng, không phải lệch nền tảng: 0.16.2 có sẵn wheel
+# cp310-abi3-manylinux2014_x86_64 và ảnh này là python:3.12-slim trên x86_64).
+# Ghim ở đây để phiên bản nằm trong tay ta, đọc log là biết ngay đang cài bản nào.
+gemini-webapi==2.1.1
+curl-cffi==0.16.2
+#
+# GEN-IMAGE PATCH (2026-12-09): ghim CHINH XAC moi goi (quy tac pin cua
+# gen-image-noti) - topskill de `>=` cho cac goi duoi. Ban chon = ban moi nhat
+# da phat hanh >= 3 ngay (uv --exclude-newer). Cay phu thuoc day du + hash nam
+# trong requirements.lock (Dockerfile cai tu lock bang --require-hashes); file
+# nay la DAU VAO de sinh lai lock, xem UPSTREAM.md muc "Nang phien ban goi".
+fastapi==0.165.2
+uvicorn[standard]==0.55.0
+pydantic==2.12.5
+python-dotenv==1.2.4
+asyncpg==0.32.0
+# GEN-IMAGE PATCH (2026-12-09): FastAPI/Starlette can python-multipart de doc
+# form multipart cua POST /v1/images/edits (anh tham chieu). Thieu goi nay thi
+# request.form() nem loi luc chay.
+python-multipart==0.0.34

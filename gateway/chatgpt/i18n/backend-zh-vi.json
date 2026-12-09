@@ -1,0 +1,10 @@
+{
+  "_note": "Từ điển dịch chuỗi TIẾNG TRUNG hiển thị ra SẢN PHẨM (backend chatgpt2api) sang tiếng Việt. CHỈ các chuỗi DISPLAY-ONLY (raise message / hint prompt) đã xác minh KHÔNG bị so sánh ở đâu (dịch an toàn). KHÔNG đưa vào đây các giá trị enum/status bị code so sánh (vd 正常/限流/成功率) - dịch chúng sẽ vỡ logic. Áp lúc BUILD bởi vietnamize.py, nguồn upstream/ giữ pristine.",
+  "密钥无效或已失效，请重新登录": "Khóa API không hợp lệ hoặc đã hết hạn, vui lòng đăng nhập lại",
+  "需要管理员权限才能执行这个操作": "Cần quyền quản trị mới thực hiện được thao tác này",
+  "检测到敏感词，拒绝本次任务": "Phát hiện từ nhạy cảm, từ chối tác vụ này",
+  "AI 审核未通过，拒绝本次任务": "Kiểm duyệt AI không đạt, từ chối tác vụ này",
+  "AI 审核服务暂时不可用，请稍后重试": "Dịch vụ kiểm duyệt AI tạm thời không khả dụng, thử lại sau",
+  "输出图片尺寸为": "Kích thước ảnh xuất ra là",
+  "输出图片质量为": "Chất lượng ảnh xuất ra là"
+}

@@ -1,0 +1,850 @@
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap");
+
+:root {
+  --red: #e02424;
+  --red-dark: #b91c1c;
+  --orange: #ff7a18;
+  --orange-soft: #fff4ec;
+  --grad: linear-gradient(135deg, #e02424 0%, #ff7a18 100%);
+  --ink: #1a1a1a;
+  --text: #202223;
+  --subdued: #6d7175;
+  --border: #e1e3e5;
+  --border-strong: #c9cccf;
+  --bg: #f6f6f7;
+  --card: #ffffff;
+  --green: #007f5f;
+  --green-bg: #e6f6f1;
+  --red-bg: #fdecec;
+  --amber-bg: #fff5e5;
+  --amber: #b45309;
+  --radius: 12px;
+  --shadow: 0 1px 2px rgba(26, 26, 26, 0.07), 0 1px 6px rgba(26, 26, 26, 0.05);
+  --shadow-lg: 0 8px 24px rgba(26, 26, 26, 0.12);
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: Inter, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+button, input, select, textarea { font-family: inherit; font-size: 14px; }
+a { color: var(--red); }
+
+/* ---------------- login ---------------- */
+
+
+
+
+/* ---------------- man dang nhap ---------------- */
+
+#login {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  overflow-y: auto;
+  background:
+    radial-gradient(680px 420px at 12% -8%, #ffe9d9 0%, transparent 62%),
+    radial-gradient(560px 380px at 92% 108%, #ffe1e1 0%, transparent 60%),
+    var(--bg);
+  z-index: 50;
+}
+
+.login-shell {
+  display: grid;
+  grid-template-columns: 1.02fr 1fr;
+  width: min(880px, 100%);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  box-shadow: 0 18px 48px rgba(26, 26, 26, 0.14);
+  overflow: hidden;
+}
+
+/* --- cot thuong hieu --- */
+
+.login-brand {
+  position: relative;
+  padding: 40px 34px;
+  color: #fff;
+  background: var(--grad);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.login-brand::after {
+  content: "";
+  position: absolute;
+  right: -70px;
+  bottom: -90px;
+  width: 240px;
+  height: 240px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.13);
+}
+
+.login-brand > * { position: relative; z-index: 1; }
+
+.login-logo {
+  height: 30px;
+  margin-bottom: 30px;
+  filter: brightness(0) invert(1);
+  align-self: flex-start;
+}
+
+.login-brand h2 {
+  font-size: 26px;
+  line-height: 1.28;
+  font-weight: 750;
+  margin: 0 0 12px;
+  letter-spacing: -0.02em;
+}
+
+.login-brand > p {
+  margin: 0 0 26px;
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.9);
+  max-width: 30ch;
+}
+
+.login-feats { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+
+.login-feats li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.95);
+}
+
+.login-feats svg {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  padding: 4px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.2);
+  stroke: #fff;
+  fill: none;
+  stroke-width: 2.6;
+}
+
+.login-brandfoot {
+  margin-top: auto;
+  padding-top: 28px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.75);
+  font-weight: 600;
+}
+
+/* --- cot form --- */
+
+.login-form { padding: 44px 40px; display: flex; flex-direction: column; }
+.login-form .field { margin-bottom: 15px; }
+.login-logo-sm { display: none; height: 26px; margin-bottom: 18px; }
+
+.login-form h1 {
+  font-size: 21px;
+  font-weight: 750;
+  margin: 0 0 6px;
+  letter-spacing: -0.01em;
+}
+
+.login-sub { color: var(--subdued); margin: 0 0 26px; font-size: 13.5px; }
+
+
+
+
+
+
+
+
+
+
+.login-error {
+  background: var(--red-bg);
+  color: var(--red-dark);
+  border-radius: 8px;
+  padding: 9px 12px;
+  font-size: 13px;
+  font-weight: 500;
+  margin-bottom: 14px;
+}
+
+.login-submit {
+  width: 100%;
+  justify-content: center;
+  padding: 12px;
+  font-size: 14.5px;
+  margin-top: 4px;
+}
+
+.login-submit[disabled] { opacity: 0.7; cursor: progress; }
+
+.login-hint {
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+  font-size: 12.5px;
+  color: var(--subdued);
+  line-height: 1.6;
+}
+
+.login-hint code {
+  background: var(--orange-soft);
+  color: var(--red-dark);
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 12px;
+}
+
+@media (max-width: 760px) {
+  #login { padding: 16px; align-items: start; }
+  .login-shell { grid-template-columns: 1fr; width: min(440px, 100%); }
+  .login-brand { display: none; }
+  .login-logo-sm { display: block; }
+  .login-form { padding: 30px 22px; }
+  .login-form h1 { font-size: 19px; }
+}
+
+/* ---------------- shell ---------------- */
+
+.topbar {
+  height: 56px;
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 20px;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+
+.topbar::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; bottom: -3px;
+  height: 3px;
+  background: var(--grad);
+}
+
+.topbar img { height: 30px; }
+.topbar .spacer { flex: 1; }
+
+.layout { display: flex; align-items: flex-start; }
+
+.sidebar {
+  width: 232px;
+  flex: 0 0 232px;
+  padding: 16px 12px;
+  position: sticky;
+  top: 59px;
+  height: calc(100vh - 59px);
+  overflow-y: auto;
+  background: var(--card);
+  border-right: 1px solid var(--border);
+}
+
+.nav-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--subdued);
+  font-weight: 600;
+  padding: 12px 12px 6px;
+}
+
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  background: none;
+  border-radius: 8px;
+  cursor: pointer;
+  color: var(--text);
+  font-weight: 500;
+  text-align: left;
+}
+
+.nav-item:hover { background: #f1f1f2; }
+.nav-item.active { background: var(--orange-soft); color: var(--red); font-weight: 600; }
+.nav-item.active svg { stroke: var(--red); }
+.nav-item svg { width: 18px; height: 18px; stroke: var(--subdued); fill: none; stroke-width: 1.8; }
+
+main { flex: 1; padding: 22px 26px 48px; max-width: 1560px; margin-inline: auto; min-width: 0; }
+
+.page { display: none; }
+.page.active { display: block; }
+
+.page-head { margin-bottom: 16px; }
+.page-head h2 { margin: 0 0 2px; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+.page-head p { margin: 0; color: var(--subdued); }
+
+/* ---------------- card ---------------- */
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  margin-bottom: 16px;
+  overflow: hidden;
+}
+
+.card-head {
+  padding: 13px 18px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.card-head h3 { margin: 0; font-size: 15px; font-weight: 650; }
+.card-head .sub { color: var(--subdued); font-size: 13px; margin-top: 2px; }
+.card-body { padding: 18px; }
+.card-body > *:last-child { margin-bottom: 0; }
+
+/* ---------------- stats ---------------- */
+
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(158px, 1fr)); gap: 12px; margin-bottom: 16px; }
+
+.stat {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  box-shadow: var(--shadow);
+}
+
+.stat .label { color: var(--subdued); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.stat .value { font-size: 21px; font-weight: 750; margin-top: 4px; letter-spacing: -0.02em; }
+.stat .value.sm { font-size: 15px; font-weight: 700; line-height: 1.35; letter-spacing: 0; }
+.stat .hint { color: var(--subdued); font-size: 12px; margin-top: 2px; }
+
+/* ---------------- luoi 2 cot ---------------- */
+
+.grid-2 { display: grid; grid-template-columns: 1fr; gap: 16px; }
+.grid-2 > .card { margin-bottom: 0; }
+
+@media (min-width: 1040px) {
+  .grid-2 { grid-template-columns: 1fr 1fr; align-items: start; }
+  .grid-2.wide-left { grid-template-columns: 1.35fr 1fr; }
+}
+
+/* ---------------- forms (he thong dung chung) ---------------- */
+
+.field { margin-bottom: 16px; }
+.field:last-child { margin-bottom: 0; }
+
+.field > label,
+.field-label {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--text);
+  margin-bottom: 7px;
+  letter-spacing: -0.005em;
+}
+
+.field.required > label::after {
+  content: "*";
+  color: var(--red);
+  margin-left: 3px;
+  font-weight: 700;
+}
+
+.help {
+  color: var(--subdued);
+  font-size: 12px;
+  line-height: 1.5;
+  margin-top: 7px;
+}
+
+/* --- dieu khien tran (khong boc .control) van dong bo --- */
+
+input[type="text"], input[type="email"], input[type="password"],
+input[type="number"], input[type="url"], input[type="search"],
+textarea, select {
+  width: 100%;
+  min-height: 40px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--text);
+  font-size: 14px;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+input:focus, textarea:focus, select:focus {
+  border-color: var(--orange);
+  box-shadow: 0 0 0 3px rgba(255, 122, 24, 0.16);
+}
+
+input[readonly] { background: #fafafa; color: var(--subdued); }
+textarea { resize: vertical; min-height: 90px; line-height: 1.55; }
+
+/* select: bo mui ten mac dinh cua he dieu hanh cho dong bo moi noi */
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 34px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236d7175' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 11px center;
+  background-size: 15px;
+  cursor: pointer;
+}
+
+/* --- khung dieu khien dung chung: bao quanh input/select/textarea --- */
+
+.control {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  background: #fff;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  padding: 0 12px;
+  min-height: 40px;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.control:focus-within {
+  border-color: var(--orange);
+  box-shadow: 0 0 0 3px rgba(255, 122, 24, 0.16);
+}
+
+.control:has(input:disabled), .control:has(input[readonly]) { background: #fafafa; }
+
+.control > .ico {
+  flex: 0 0 17px;
+  width: 17px;
+  height: 17px;
+  stroke: var(--subdued);
+  fill: none;
+  stroke-width: 1.7;
+}
+
+.control > input,
+.control > textarea {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.45;
+  /* padding nho hon o tran vi .control da co min-height 40px bao chieu cao */
+  padding: 8px 0;
+  min-height: 0;
+  border-radius: 0;
+}
+
+.control > textarea { resize: vertical; min-height: 84px; line-height: 1.55; padding: 10px 0; }
+.control > input::placeholder, .control > textarea::placeholder { color: #9ea3a7; }
+
+/* --- nut con mat hien/an mat khau --- */
+
+.eye {
+  flex: 0 0 auto;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  padding: 5px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+}
+
+.eye:hover { background: #f1f1f2; }
+.eye svg { width: 17px; height: 17px; stroke: var(--subdued); fill: none; stroke-width: 1.7; }
+.eye.on svg { stroke: var(--red); }
+
+/* --- cong tac bat/tat --- */
+
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  font-size: 13.5px;
+  font-weight: 550;
+  user-select: none;
+}
+
+.switch input {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: 0 0 38px;
+  width: 38px;
+  height: 22px;
+  border-radius: 999px;
+  background: #c9cccf;
+  position: relative;
+  cursor: pointer;
+  transition: background 0.18s;
+  margin: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+}
+
+.switch input::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+  transition: transform 0.18s;
+}
+
+.switch input:checked { background: var(--grad); }
+.switch input:checked::after { transform: translateX(16px); }
+.switch input:focus-visible { box-shadow: 0 0 0 3px rgba(255, 122, 24, 0.24); }
+
+/* --- bo cuc form --- */
+
+.grid-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 14px 16px;
+  align-items: start;
+}
+
+.grid-fields > .field { margin-bottom: 0; }
+.field.span-2 { grid-column: 1 / -1; }
+
+.form-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.form-actions .spacer { flex: 1; }
+.form-actions .help { margin-top: 0; }
+
+/* giu .row cu lam bi danh cua .grid-fields */
+.row { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px 16px; align-items: start; }
+.row > .field { margin-bottom: 0; }
+
+/* ---------------- buttons ---------------- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 16px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: #fff;
+  color: var(--text);
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn:hover { background: #f6f6f7; }
+.btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+.btn-primary {
+  background: var(--grad);
+  color: #fff;
+  border: 0;
+  box-shadow: 0 2px 8px rgba(224, 36, 36, 0.28);
+}
+
+.btn-primary:hover { filter: brightness(1.06); background: var(--grad); }
+.btn-ghost { border: 0; background: none; color: var(--red); padding: 6px 8px; }
+.btn-ghost:hover { background: var(--red-bg); }
+.btn-sm { padding: 6px 11px; font-size: 13px; }
+.btn-row { display: flex; gap: 10px; flex-wrap: wrap; }
+
+/* ---------------- pills & tables ---------------- */
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.pill.ok { background: var(--green-bg); color: var(--green); }
+.pill.err { background: var(--red-bg); color: var(--red-dark); }
+.pill.warn { background: var(--amber-bg); color: var(--amber); }
+.pill .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 9px 16px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.table-wrap table { min-width: 520px; }
+.table-wrap.compact table { min-width: 0; }
+th { font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--subdued); background: #fafafa; }
+tbody tr:last-child td { border-bottom: 0; }
+td.mono, .mono { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 12.5px; }
+
+.empty { padding: 32px 20px; text-align: center; color: var(--subdued); }
+
+/* ---------------- code blocks ---------------- */
+
+.code {
+  position: relative;
+  background: var(--ink);
+  color: #f5f5f5;
+  border-radius: 10px;
+  padding: 13px 48px 13px 14px;
+  overflow-x: auto;
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.6;
+  white-space: pre;
+  margin: 0 0 12px;
+}
+
+.code .copy {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  border: 0;
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-size: 12px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.code .copy:hover { background: var(--grad); }
+
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); padding: 0 20px; flex-wrap: wrap; background: #fafafa; }
+
+.tab {
+  border: 0;
+  background: none;
+  padding: 12px 14px;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--subdued);
+  border-bottom: 2px solid transparent;
+}
+
+.tab { display: inline-flex; align-items: center; gap: 8px; }
+.tab.active { color: var(--red); border-bottom-color: var(--red); }
+.tab-panel { display: none; }
+.tab-panel.active { display: block; }
+
+.tdot { width: 8px; height: 8px; border-radius: 50%; background: var(--border-strong); flex: 0 0 auto; }
+.tdot.ok { background: var(--green); }
+.tdot.err { background: var(--red); }
+.tdot.warn { background: var(--amber); }
+
+/* ---------------- nha cung cap ---------------- */
+
+.prov-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+.prov-top .grow { flex: 1; }
+
+.prov-grid { display: grid; grid-template-columns: 1fr; gap: 22px; }
+
+@media (min-width: 1040px) {
+  .prov-grid { grid-template-columns: 1fr 1fr; align-items: start; }
+}
+
+.prov-h { margin: 20px 0 10px; font-size: 13px; font-weight: 650; }
+.prov-grid > div > .prov-h:first-child { margin-top: 0; }
+.prov-grid > div > .banner:first-child { margin-top: 0; }
+.muted-note { color: var(--subdued); font-size: 13px; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.pill.chip { font-size: 12.5px; max-width: 100%; overflow-wrap: anywhere; }
+
+.model-group + .model-group { margin-top: 16px; }
+.model-group .group-title {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--subdued);
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+#pgAnsBy { margin-top: 8px; color: var(--subdued); font-size: 12.5px; }
+
+/* ---------------- misc ---------------- */
+
+.steps { counter-reset: s; list-style: none; padding: 0; margin: 0; }
+.steps li { counter-increment: s; position: relative; padding-left: 38px; margin-bottom: 14px; }
+.steps li::before {
+  content: counter(s);
+  position: absolute;
+  left: 0; top: 0;
+  width: 26px; height: 26px;
+  border-radius: 50%;
+  background: var(--grad);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.banner {
+  border-radius: 10px;
+  padding: 11px 14px;
+  margin-bottom: 12px;
+  border: 1px solid transparent;
+  font-size: 13.5px;
+}
+
+.banner.info { background: var(--orange-soft); border-color: rgba(255, 122, 24, 0.28); }
+.banner.warn { background: var(--amber-bg); border-color: rgba(180, 83, 9, 0.22); }
+.banner.danger { background: var(--red-bg); border-color: rgba(224, 36, 36, 0.24); }
+.banner b { font-weight: 700; }
+
+#toast {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  background: var(--ink);
+  color: #fff;
+  padding: 12px 18px;
+  border-radius: 10px;
+  box-shadow: var(--shadow-lg);
+  opacity: 0;
+  transform: translateY(10px);
+  transition: all 0.22s;
+  pointer-events: none;
+  z-index: 100;
+  font-weight: 500;
+  max-width: 380px;
+}
+
+#toast.show { opacity: 1; transform: translateY(0); }
+#toast.error { background: var(--red-dark); }
+
+.out {
+  background: #fafafa;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  min-height: 60px;
+  max-height: 420px;
+  overflow-y: auto;
+}
+
+.gradient-text {
+  background: var(--grad);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-weight: 800;
+}
+
+@media (max-width: 1180px) {
+  .sidebar { width: 200px; flex: 0 0 200px; }
+  main { padding: 20px 20px 44px; }
+}
+
+/* ---- tablet & mobile: thanh dieu huong ngang, cuon duoc ---- */
+@media (max-width: 900px) {
+  .layout { flex-direction: column; }
+
+  .sidebar {
+    width: 100%;
+    flex: none;
+    height: auto;
+    position: sticky;
+    top: 52px;
+    z-index: 15;
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    gap: 4px;
+    padding: 8px 10px;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .sidebar::-webkit-scrollbar { display: none; }
+  .sidebar .nav-label { display: none; }
+
+  .nav-item {
+    width: auto;
+    flex: 0 0 auto;
+    padding: 7px 12px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  /* margin-inline:auto khien main co theo noi dung khi flex xep doc
+     -> phai tra ve 0 va ep width 100%, neu khong bang/code block se keo tran trang */
+  main { padding: 16px 14px 40px; max-width: none; width: 100%; margin-inline: 0; }
+
+  .topbar { height: 52px; padding: 0 14px; gap: 10px; }
+  .topbar img { height: 24px; }
+  .topbar strong { display: none; }
+
+  .page-head h2 { font-size: 18px; }
+  .stats { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .stat { padding: 12px 14px; }
+  .card-head { padding: 12px 14px; }
+  .card-body { padding: 14px; }
+  th, td { padding: 9px 14px; }
+  .tabs { padding: 0 10px; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab { padding: 11px 11px; font-size: 13px; white-space: nowrap; }
+  .row > .field { flex: 1 1 100%; min-width: 0; }
+  .code { font-size: 11.5px; padding: 12px 14px 12px 12px; }
+  .code .copy { position: static; display: block; margin-top: 10px; width: 100%; padding: 7px; }
+  .btn, .btn-row .btn { flex: 1 1 auto; justify-content: center; }
+}
+
+/* ---- dien thoai hep: thanh tren khong duoc lam tran ngang ca trang ---- */
+@media (max-width: 560px) {
+  .topbar { gap: 8px; padding: 0 10px; }
+  .topbar #topEmail { display: none; }
+  .topbar .btn-sm { padding: 6px 9px; font-size: 12.5px; }
+  #topStatus { padding: 3px 8px; font-size: 11.5px; }
+
+  #toast { left: 12px; right: 12px; bottom: 12px; max-width: none; }
+}
+
+@media (max-width: 420px) {
+  .steps li { padding-left: 32px; }
+  .steps li::before { width: 22px; height: 22px; font-size: 12px; }
+  .prov-top .switch { font-size: 13px; }
+}

@@ -1,0 +1,39 @@
+Gemini web gateway - NOTICE
+
+This directory is licensed under the GNU Affero General Public License version 3
+(AGPL-3.0). See LICENSE for the full text.
+
+Provenance (chain of custody)
+-----------------------------
+
+1. giapducthang/gemini-api (private): original FastAPI gateway exposing an
+   OpenAI-compatible API on top of gemini-webapi.
+2. giapducthang/topskill (private), directory gateway/, commit b958cc7
+   (2026-12-09): vendored copy of (1) with TopSkill changes (named sessions,
+   image generation endpoint, extension cookie sync, admin WebUI).
+3. gen-image-noti, directory gateway/gemini/ (vendored 2026-12-09 from (2)):
+   copied app/, Dockerfile, requirements.txt, .env.example, .dockerignore, then
+   applied the changes listed in UPSTREAM.md, each marked in the source with
+   "GEN-IMAGE PATCH (YYYY-MM-DD): reason". New files added by gen-image-noti:
+   app/edits.py, tests/, requirements.lock, requirements-dev.txt,
+   requirements-dev.lock, README.md, NOTICE, UPSTREAM.md, LICENSE (copied from
+   yukkcat/chatgpt2api because topskill gateway/ did not ship one).
+
+Third-party library
+-------------------
+
+gemini-webapi 2.1.1 (HanaokaYuzu/Gemini-API), AGPL-3.0:
+https://github.com/HanaokaYuzu/Gemini-API
+Installed from PyPI at build time (pinned with hashes in requirements.lock).
+
+Network use (AGPL section 13)
+-----------------------------
+
+If you run a modified version of this gateway and let users interact with it
+over a network, you must offer them the corresponding source code. In
+gen-image-noti the gateway is only reachable inside the private Docker network
+"ai" (and 127.0.0.1 for debugging); the full source is this directory.
+
+This software drives the consumer web app gemini.google.com with a user's own
+cookies. It is not an official Google API. Use it only with accounts you own
+and accept the risk of rate limits or account restrictions.

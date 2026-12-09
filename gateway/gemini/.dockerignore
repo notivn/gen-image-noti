@@ -1,0 +1,12 @@
+.venv/
+data/
+.env
+.git/
+__pycache__/
+*.pyc
+*.md
+!README.md
+test_client.py
+.vscode/
+# GEN-IMAGE PATCH (2026-12-09): rac cua pytest chay local
+.pytest_cache/

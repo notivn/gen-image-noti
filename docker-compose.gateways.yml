@@ -1,0 +1,127 @@
+# AI gateways for Gen Image (AGPL-3.0 code in ./gateway, see gateway/README.md).
+# Combine with the main compose file, e.g.:
+#   docker compose -f docker-compose.yml -f docker-compose.gateways.yml --profile gemini-gateway up -d
+#   COMPOSE_PROFILES=chatgpt-gateway,gemini-gateway   (in .env, so every compose command includes them)
+#
+# Both services sit behind a profile, so plain `docker compose up -d` skips them.
+# Variables use `${VAR:-}` and NEVER `${VAR:?}`: compose interpolates the WHOLE file
+# before filtering profiles, so `:?` would break every compose command (even ones
+# that do not start the gateways) whenever the variable is empty. Missing keys are
+# handled fail-closed by the services themselves:
+#   - chatgpt2api refuses to start with an empty CHATGPT2API_AUTH_KEY;
+#   - the Gemini gateway refuses admin login with an empty ADMIN_PASSWORD (503) and
+#     logs a warning when API_KEYS is empty; the app (src/server/env.ts) must also
+#     require GEMINI_GATEWAY_API_KEY when the Gemini gateway is enabled.
+#
+# Host ports bind to 127.0.0.1 only (debug / SSH tunnel). 22242 and 33343 avoid the
+# ports topskill uses (22222, 33333) on a shared VPS.
+
+x-gateway-logging: &gateway-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  gemini-gateway:
+    profiles: ["gemini-gateway"]
+    build:
+      context: ./gateway/gemini
+      target: runtime
+    image: gen-image-gemini-gateway:local
+    restart: unless-stopped
+    logging: *gateway-logging
+    environment:
+      TZ: ${TZ:-Asia/Ho_Chi_Minh}
+      # Admin API (/admin/api/*) login used by the app; must equal the app's
+      # GEMINI_GATEWAY_ADMIN_EMAIL / GEMINI_GATEWAY_ADMIN_PASSWORD (same .env vars).
+      ADMIN_EMAIL: ${GEMINI_GATEWAY_ADMIN_EMAIL:-admin@noti.vn}
+      ADMIN_PASSWORD: ${GEMINI_GATEWAY_ADMIN_PASSWORD:-}
+      # Bearer key for /v1/* (required in this project; >= 32 random chars).
+      API_KEYS: ${GEMINI_GATEWAY_API_KEY:-}
+      DEFAULT_MODEL: ${GEMINI_GATEWAY_DEFAULT_MODEL:-gemini-flash}
+      # Base URL for response_format=url links and the extension endpoint shown in /admin.
+      PUBLIC_BASE_URL: ${GEMINI_GATEWAY_PUBLIC_URL:-http://gemini-gateway:22222}
+      # One Google account per container: the worker sends 1 image per request.
+      GEMINI_IMAGE_CONCURRENCY: "1"
+      GEMINI_WATCHDOG_TIMEOUT: "120"
+      # Temporary chat for image turns (not yet verified with real cookies). If Gemini
+      # refuses to generate images there, set false: normal chat + delete_chat.
+      GEMINI_IMAGE_TEMPORARY: ${GEMINI_IMAGE_TEMPORARY:-true}
+      GEMINI_IMAGE_DELETE_CHAT: ${GEMINI_IMAGE_DELETE_CHAT:-true}
+      DATABASE_ENABLED: "false"
+      GEMINI_COOKIE_PATH: /app/data/cookies
+    volumes:
+      - gemini_gateway_data:/app/data
+    # Root filesystem is read-only: the gateway only writes /app/data (volume) and /tmp.
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m
+    ports:
+      - "127.0.0.1:${GEMINI_GATEWAY_HOST_PORT:-22242}:22222"
+    networks:
+      - ai
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 256
+    mem_limit: ${GEMINI_GATEWAY_MEM_LIMIT:-512m}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:22222/health"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+  chatgpt-gateway:
+    profiles: ["chatgpt-gateway"]
+    build:
+      context: ./gateway/chatgpt
+    image: gen-image-chatgpt-gateway:local
+    restart: unless-stopped
+    logging: *gateway-logging
+    environment:
+      TZ: ${TZ:-Asia/Ho_Chi_Minh}
+      # Bearer key for /v1/* AND the gateway console login (>= 32 random chars).
+      # Empty -> chatgpt2api refuses to start (fail-closed).
+      CHATGPT2API_AUTH_KEY: ${CHATGPT_GATEWAY_AUTH_KEY:-}
+      # Internal base URL so any URL the gateway returns points inside the compose network.
+      CHATGPT2API_BASE_URL: ${CHATGPT_GATEWAY_URL:-http://chatgpt-gateway:80}
+      DATABASE_URL: sqlite:////app/data/chatgpt2api.db
+      CHATGPT2API_THREAD_TOKENS: "120"
+    # ONLY /app/data is a volume. Never mount /app: the entrypoint seeds /app from the
+    # image, a volume there would hide new code after an upgrade.
+    volumes:
+      - chatgpt_gateway_data:/app/data
+    ports:
+      - "127.0.0.1:${CHATGPT_GATEWAY_HOST_PORT:-33343}:80"
+    networks:
+      - ai
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 512
+    # Mandatory: chatgpt2api leaks memory while generating images (upstream issue #22).
+    mem_limit: ${CHATGPT_GATEWAY_MEM_LIMIT:-2g}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python3",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:80/version', timeout=5)",
+        ]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      # The entrypoint runs `uv sync` on first start.
+      start_period: 120s
+
+networks:
+  # Internal gateway network: only web + worker (declared in the main compose file)
+  # and the gateways join it. NOT `internal: true` - gateways must reach Google/OpenAI.
+  ai: {}
+
+volumes:
+  gemini_gateway_data:
+  chatgpt_gateway_data:

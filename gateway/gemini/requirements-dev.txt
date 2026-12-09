@@ -1,0 +1,5 @@
+# GEN-IMAGE (2026-12-09): goi CHI dung cho stage `test` cua Dockerfile (pytest +
+# httpx cho fastapi.testclient). Ghim chinh xac; lock kem hash o requirements-dev.lock
+# (sinh voi rang buoc -c requirements.lock de dung chung phien ban anyio/idna...).
+pytest==9.2.0
+httpx==0.29.0

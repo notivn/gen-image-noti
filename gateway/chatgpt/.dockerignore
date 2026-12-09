@@ -1,0 +1,9 @@
+# GEN-IMAGE (2026-12-09): context build = gateway/chatgpt. Khong dua rac build vao
+# context (upstream/ pristine van giu nguyen, file nay nam NGOAI upstream/).
+**/.git
+**/node_modules
+**/__pycache__
+**/*.pyc
+upstream/web-vue/dist
+upstream/.venv
+patches/README.md

@@ -1,0 +1,604 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Gemini Gateway · Bảng quản trị</title>
+<link rel="icon" href="https://noti.vn/image/new/favicon.png" />
+<link rel="stylesheet" href="/ui/style.css" />
+</head>
+<body>
+
+<!-- ============ ĐĂNG NHẬP ============ -->
+<div id="login">
+  <div class="login-shell">
+
+    <aside class="login-brand">
+      <img class="login-logo" src="https://noti.vn/image/new/logo-duong-ban.png" alt="Noti" />
+      <h2>Gemini,<br />qua một cổng API</h2>
+      <p>Gemini web app đóng gói thành API chuẩn OpenAI, dùng được với mọi công cụ.</p>
+      <ul class="login-feats">
+        <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg> Tương thích SDK OpenAI, n8n, Dify</li>
+        <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg> Streaming SSE thời gian thực</li>
+        <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg> Quản lý API key và nhật ký</li>
+      </ul>
+      <div class="login-brandfoot">noti.vn</div>
+    </aside>
+
+    <form class="login-form" id="loginForm" novalidate>
+      <img class="login-logo-sm" src="https://noti.vn/image/new/logo-duong-ban.png" alt="Noti" />
+      <h1>Đăng nhập quản trị</h1>
+      <p class="login-sub">Quản lý kết nối, API key và theo dõi hoạt động.</p>
+
+      <div class="field">
+        <label for="loginEmail">Email</label>
+        <div class="control">
+          <svg class="ico" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+          <input type="email" id="loginEmail" placeholder="admin@noti.vn" autocomplete="username" value="admin@noti.vn" />
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="loginPass">Mật khẩu</label>
+        <div class="control">
+          <svg class="ico" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+          <input type="password" id="loginPass" placeholder="••••••••" autocomplete="current-password" />
+          <button type="button" class="eye" id="togglePass" data-eye aria-label="Hiện mật khẩu">
+            <svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="login-error" id="loginError" hidden></div>
+
+      <button class="btn btn-primary login-submit" type="submit" id="loginBtn">Đăng nhập</button>
+
+      <div class="login-hint">
+        Lần đầu đăng nhập? Dùng <code class="mono">admin@noti.vn</code> / <code class="mono">123456</code>,
+        rồi đổi ngay trong mục <b>Cấu hình</b>.
+      </div>
+    </form>
+
+  </div>
+</div>
+
+<!-- ============ SHELL ============ -->
+<div id="app" style="display:none">
+  <header class="topbar">
+    <img src="https://noti.vn/image/new/logo-duong-ban.png" alt="Noti" />
+    <strong style="font-size:15px">Gemini Gateway</strong>
+    <span id="topStatus" class="pill warn"><span class="dot"></span>đang kiểm tra</span>
+    <span class="spacer"></span>
+    <span id="topEmail" class="mono" style="color:var(--subdued);font-size:12.5px"></span>
+    <button class="btn btn-sm" id="btnReconnect">Kết nối lại</button>
+    <button class="btn btn-sm" id="btnLogout">Đăng xuất</button>
+  </header>
+
+  <div class="layout">
+    <nav class="sidebar">
+      <div class="nav-label">Tổng quan</div>
+      <button class="nav-item active" data-page="dashboard">
+        <svg viewBox="0 0 24 24"><path d="M3 12h6v9H3zM15 3h6v18h-6zM9 8h6v13H9z"/></svg> Bảng điều khiển</button>
+      <button class="nav-item" data-page="providers">
+        <svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg> Kết nối Gemini</button>
+      <div class="nav-label">Quản lý</div>
+      <button class="nav-item" data-page="sync">
+        <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 1-9 9 9 9 0 0 1-7.5-4M3 12a9 9 0 0 1 9-9 9 9 0 0 1 7.5 4"/><path d="M21 3v5h-5M3 21v-5h5"/></svg> Đồng bộ cookie</button>
+      <button class="nav-item" data-page="keys">
+        <svg viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3 21 2M17 6l3 3"/></svg> API Keys</button>
+      <button class="nav-item" data-page="settings">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1v.3a2 2 0 1 1-4 0v-.2a1.6 1.6 0 0 0-2.8-1.1l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.6 1.6 0 0 0 3.5 15H3a2 2 0 1 1 0-4h.2A1.6 1.6 0 0 0 4.3 8.2l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.6 1.6 0 0 0 10 4.5V4a2 2 0 1 1 4 0v.2a1.6 1.6 0 0 0 2.7 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0 1.1 2.7h.4a2 2 0 1 1 0 4h-.2a1.6 1.6 0 0 0-1.4 1z"/></svg> Cấu hình</button>
+      <div class="nav-label">Sử dụng</div>
+      <button class="nav-item" data-page="guide">
+        <svg viewBox="0 0 24 24"><path d="M4 19.5V5a2 2 0 0 1 2-2h13v18H6a2 2 0 0 1-2-1.5z"/><path d="M8 7h8M8 11h6"/></svg> Hướng dẫn kết nối</button>
+      <button class="nav-item" data-page="playground">
+        <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9"/><path d="m9 12 2 2 5-6"/></svg> Thử nghiệm</button>
+      <button class="nav-item" data-page="logs">
+        <svg viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg> Nhật ký</button>
+    </nav>
+
+    <main>
+      <!-- ---------------- DASHBOARD ---------------- -->
+      <section class="page active" id="page-dashboard">
+        <div class="page-head">
+          <h2>Bảng điều khiển</h2>
+          <p>Tình trạng gateway, model khả dụng và thông tin kết nối nhanh.</p>
+        </div>
+
+        <div id="alertArea"></div>
+
+        <div class="stats">
+          <div class="stat"><div class="label">Trạng thái</div><div class="value" id="sStatus">—</div><div class="hint" id="sStatusHint">client Gemini</div></div>
+          <div class="stat"><div class="label">Yêu cầu</div><div class="value" id="sTotal">0</div><div class="hint" id="sSplit">0 thành công · 0 lỗi</div></div>
+          <div class="stat"><div class="label">API Key</div><div class="value" id="sKeys">0</div><div class="hint">key đang hoạt động</div></div>
+          <div class="stat"><div class="label">Uptime</div><div class="value" id="sUptime">0s</div><div class="hint">từ lần khởi động cuối</div></div>
+        </div>
+
+        <div class="grid-2 wide-left">
+        <div class="card">
+          <div class="card-head"><div><h3>Điểm cuối API</h3><div class="sub">Dán những địa chỉ này vào ứng dụng của bạn</div></div></div>
+          <div class="table-wrap"><table>
+            <thead><tr><th style="width:80px">Method</th><th>Đường dẫn</th><th>Công dụng</th></tr></thead>
+            <tbody id="endpointTable"></tbody>
+          </table></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><div><h3>Model khả dụng</h3><div class="sub">Lấy trực tiếp từ tài khoản Google đang kết nối</div></div></div>
+          <div class="card-body" id="modelList"><span class="empty">Chưa có dữ liệu</span></div>
+        </div>
+        </div>
+      </section>
+
+      <!-- ---------------- PROVIDERS ---------------- -->
+      <section class="page" id="page-providers">
+        <div class="page-head">
+          <h2>Kết nối Gemini</h2>
+          <p>Gateway đăng nhập bằng cookie tài khoản Google của bạn, không dùng API key của Google.</p>
+        </div>
+
+        <div class="card">
+          <div class="card-body" id="providerPanels">
+            <div class="empty">Đang tải…</div>
+          </div>
+        </div>
+
+        <!-- Hướng dẫn lấy cookie, JS chèn vào panel -->
+        <template id="tplHelpGemini">
+          <div class="banner warn">
+            <b>Dùng Firefox để lấy cookie.</b> Chrome/Edge bản mới có Device Bound Session Credentials khiến cookie chỉ sống vài giờ và không tự gia hạn được. Nên dùng tài khoản Google phụ.
+          </div>
+          <h4 class="prov-h">Cách lấy cookie</h4>
+          <ol class="steps">
+            <li>Mở <a href="https://gemini.google.com" target="_blank" rel="noopener">gemini.google.com</a> và đăng nhập tài khoản Google.</li>
+            <li>Nhấn <b>F12</b> để mở Developer Tools, chuyển sang tab <b>Network</b>, rồi tải lại trang (F5).</li>
+            <li>Bấm vào request bất kỳ trong danh sách → mục <b>Headers</b> → tìm dòng <span class="mono">Cookie</span>.</li>
+            <li>Copy giá trị của <span class="mono">__Secure-1PSID</span> và <span class="mono">__Secure-1PSIDTS</span> rồi dán vào ô bên trái.</li>
+            <li>Bấm <b>Lưu &amp; kết nối</b>. Sau đó gateway sẽ tự động gia hạn cookie trong nền.</li>
+          </ol>
+        </template>
+
+        </section>
+
+
+      <!-- ---------------- DONG BO COOKIE ---------------- -->
+      <section class="page" id="page-sync">
+        <div class="page-head">
+          <h2>Đồng bộ cookie</h2>
+          <p>Extension trình duyệt tự lấy cookie Gemini và đẩy lên đây, gateway lưu vào PostgreSQL rồi dùng luôn — không phải dán tay nữa.</p>
+        </div>
+
+        <div class="banner info">
+          <b>Luồng hoạt động:</b> extension đọc <span class="mono">__Secure-1PSID</span> +
+          <span class="mono">__Secure-1PSIDTS</span> từ gemini.google.com → gửi về gateway →
+          ghi vào PostgreSQL → gateway nạp vào và kết nối lại. Google gia hạn cookie vài giờ một lần,
+          extension phát hiện và đẩy lên ngay.
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head">
+              <div><h3>PostgreSQL</h3><div class="sub" id="dbState">—</div></div>
+              <span style="flex:1"></span>
+              <span class="pill warn" id="dbPill"><span class="dot"></span>—</span>
+            </div>
+            <div class="card-body">
+              <form id="dbForm">
+                <div class="field">
+                  <label class="switch"><input type="checkbox" id="dbEnabled" /> <span>Lưu cookie vào PostgreSQL</span></label>
+                  <div class="help">Tắt thì cookie chỉ nằm trong <span class="mono">data/config.json</span> của gateway.</div>
+                </div>
+                <div class="field">
+                  <label for="dbDsn">Chuỗi kết nối</label>
+                  <div class="control">
+                    <svg class="ico" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>
+                    <input type="password" id="dbDsn" class="mono" placeholder="postgresql://user:pass@host:5432/dbname" autocomplete="off" />
+                    <button type="button" class="eye" data-eye aria-label="Hiện giá trị"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+                  </div>
+                  <div class="help">Để trống = giữ nguyên giá trị cũ. Bảng <span class="mono">gemini_cookies</span> được tạo tự động.</div>
+                </div>
+                <div class="grid-fields">
+                  <div class="field">
+                    <label for="dbAccount">Tên tài khoản</label>
+                    <input type="text" id="dbAccount" placeholder="default" />
+                    <div class="help">Khoá chính trong bảng, dùng khi có nhiều tài khoản Google.</div>
+                  </div>
+                  <div class="field">
+                    <label for="dbPoll">Chu kỳ đọc lại (giây)</label>
+                    <input type="number" id="dbPoll" min="60" step="30" value="300" />
+                    <div class="help">Tối thiểu 60 giây.</div>
+                  </div>
+                </div>
+                <div class="field">
+                  <label class="switch"><input type="checkbox" id="dbAutoReconnect" checked /> <span>Tự kết nối lại Gemini khi cookie đổi</span></label>
+                </div>
+                <div class="form-actions">
+                  <button class="btn btn-primary" type="submit">Lưu &amp; kết nối</button>
+                  <button class="btn" type="button" id="btnDbTest">Kiểm tra kết nối</button>
+                  <button class="btn" type="button" id="btnDbPull">Lấy cookie về ngay</button>
+                </div>
+              </form>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><div><h3>Extension</h3><div class="sub">Dán hai giá trị này vào phần cấu hình của extension</div></div></div>
+            <div class="card-body">
+              <div class="field">
+                <label for="extUrl">Địa chỉ gateway</label>
+                <div class="control">
+                  <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18a15 15 0 0 1 0-18"/></svg>
+                  <input type="text" id="extUrl" class="mono" readonly />
+                  <button type="button" class="eye" id="btnCopyUrl" aria-label="Copy"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button>
+                </div>
+              </div>
+              <div class="field">
+                <label for="extToken">Token extension</label>
+                <div class="control">
+                  <svg class="ico" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3 21 2M17 6l3 3"/></svg>
+                  <input type="password" id="extToken" class="mono" readonly />
+                  <button type="button" class="eye" data-eye aria-label="Hiện giá trị"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+                  <button type="button" class="eye" id="btnCopyToken" aria-label="Copy"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button>
+                </div>
+                <div class="help">Chỉ dùng cho extension, khác API key gọi chat. Đổi token sẽ làm extension cũ ngừng hoạt động.</div>
+              </div>
+              <div class="form-actions">
+                <button class="btn" type="button" id="btnRotateToken">Đổi token mới</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><div><h3>Cookie đang lưu trong cơ sở dữ liệu</h3><div class="sub" id="syncStamp">—</div></div></div>
+          <div class="table-wrap compact"><table>
+            <tbody id="dbRow"><tr><td class="empty" colspan="2">Chưa có dữ liệu</td></tr></tbody>
+          </table></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><div><h3>Cài extension Noti-Gemini-API</h3></div></div>
+          <div class="card-body">
+            <ol class="steps">
+              <li>Mở <span class="mono">chrome://extensions</span> (hoặc <span class="mono">edge://extensions</span>) và bật <b>Developer mode</b>.</li>
+              <li>Bấm <b>Load unpacked</b> rồi chọn thư mục <span class="mono">extension/</span> trong dự án này.</li>
+              <li>Mở extension → <b>Cấu hình</b>, dán địa chỉ gateway và token ở trên, bấm <b>Lưu &amp; kiểm tra</b>.</li>
+              <li>Đăng nhập <a href="https://gemini.google.com" target="_blank" rel="noopener">gemini.google.com</a> rồi bấm <b>Đồng bộ ngay</b>.</li>
+            </ol>
+            <div class="banner warn" style="margin-top:14px">
+              Cookie lấy từ Chrome/Edge chỉ sống vài giờ do Device Bound Session Credentials.
+              Dùng <b>Firefox</b> thì cookie bền hơn — extension này chạy được trên Firefox nếu bạn nạp bằng
+              <span class="mono">about:debugging</span>.
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------------- KEYS ---------------- -->
+      <section class="page" id="page-keys">
+        <div class="page-head">
+          <h2>API Keys</h2>
+          <p>Key dùng để ứng dụng bên ngoài gọi vào gateway (gửi ở header <span class="mono">Authorization: Bearer …</span>).</p>
+        </div>
+
+        <div class="banner danger" id="noKeyWarn" style="display:none">
+          <b>Chưa có key nào.</b> Khi danh sách key trống, gateway <b>không xác thực</b> — bất kỳ ai truy cập được địa chỉ này đều gọi được bằng tài khoản Google của bạn. Hãy tạo key trước khi mở ra Internet.
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div><h3>Danh sách key</h3></div>
+            <span class="spacer" style="flex:1"></span>
+            <button class="btn btn-primary btn-sm" id="btnNewKey">+ Tạo key mới</button>
+          </div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Tên</th><th>Key</th><th style="width:150px">Ngày tạo</th><th style="width:120px"></th></tr></thead>
+            <tbody id="keyTable"></tbody>
+          </table></div>
+        </div>
+      </section>
+
+      <!-- ---------------- SETTINGS ---------------- -->
+      <section class="page" id="page-settings">
+        <div class="page-head">
+          <h2>Cấu hình</h2>
+          <p>Thiết lập chung của gateway. Thay đổi có hiệu lực ngay, không cần khởi động lại.</p>
+        </div>
+
+        <div class="grid-2">
+        <div class="card">
+          <div class="card-head"><div><h3>Chung</h3></div></div>
+          <div class="card-body">
+            <form id="settingsForm">
+              <div class="grid-fields">
+                <div class="field">
+                  <label for="setModel">Model mặc định</label>
+                  <select id="setModel"><option value="">(theo mặc định của tài khoản)</option></select>
+                  <div class="help">Dùng khi client không chỉ định model.</div>
+                </div>
+                <div class="field">
+                  <label>Địa chỉ công khai</label>
+                  <input type="text" id="setBaseUrl" placeholder="https://gemini.your-domain.com" />
+                  <div class="help">Dùng để tạo link ảnh/video Gemini trả về.</div>
+                </div>
+              </div>
+              <div class="form-actions">
+                <button class="btn btn-primary" type="submit">Lưu cấu hình</button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><div><h3>Tài khoản quản trị</h3><div class="sub">Dùng để đăng nhập vào trang này</div></div></div>
+          <div class="card-body">
+            <form id="accountForm">
+              <div class="field">
+                <label for="acEmail">Email đăng nhập</label>
+                <div class="control">
+                  <svg class="ico" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+                  <input type="email" id="acEmail" placeholder="admin@noti.vn" autocomplete="username" />
+                </div>
+              </div>
+              <div class="field required">
+                <label for="acCur">Mật khẩu hiện tại</label>
+                <div class="control">
+                  <svg class="ico" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+                  <input type="password" id="acCur" placeholder="••••••••" autocomplete="current-password" />
+                  <button type="button" class="eye" data-eye aria-label="Hiện mật khẩu"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+                </div>
+                <div class="help">Bắt buộc nhập để xác nhận mọi thay đổi.</div>
+              </div>
+              <div class="field">
+                <label for="acNew">Mật khẩu mới</label>
+                <div class="control">
+                  <svg class="ico" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+                  <input type="password" id="acNew" placeholder="Để trống nếu không đổi" autocomplete="new-password" />
+                  <button type="button" class="eye" data-eye aria-label="Hiện mật khẩu"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+                </div>
+                <div class="help">Tối thiểu 6 ký tự. Đổi mật khẩu sẽ đăng xuất tất cả phiên đang mở.</div>
+              </div>
+              <div class="form-actions">
+                <button class="btn btn-primary" type="submit">Lưu tài khoản</button>
+              </div>
+            </form>
+          </div>
+        </div>
+        </div>
+      </section>
+
+      <!-- ---------------- GUIDE ---------------- -->
+      <section class="page" id="page-guide">
+        <div class="page-head">
+          <h2>Hướng dẫn kết nối</h2>
+          <p>Gateway nói đúng chuẩn OpenAI, nên mọi công cụ hỗ trợ OpenAI API đều dùng được.</p>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><div><h3>Thông số kết nối</h3><div class="sub">Chọn key bên dưới, mọi ví dụ sẽ tự điền theo</div></div></div>
+          <div class="card-body">
+            <div class="grid-fields" style="margin-bottom:18px">
+              <div class="field"><label for="gBase">Base URL</label><input type="text" id="gBase" class="mono" readonly /></div>
+              <div class="field"><label for="gKey">API Key dùng trong ví dụ</label><select id="gKey"></select></div>
+            </div>
+            <div class="table-wrap compact"><table style="border:1px solid var(--border);border-radius:10px;overflow:hidden">
+              <tbody>
+                <tr><td style="width:180px"><b>Base URL</b></td><td class="mono" id="tBase">—</td></tr>
+                <tr><td><b>API Key</b></td><td class="mono" id="tKey">—</td></tr>
+                <tr><td><b>Header xác thực</b></td><td class="mono">Authorization: Bearer &lt;API Key&gt;</td></tr>
+                <tr><td><b>Model</b></td><td class="mono" id="tModels">—</td></tr>
+                <tr><td><b>Streaming</b></td><td>Có — đặt <span class="mono">"stream": true</span> (SSE)</td></tr>
+              </tbody>
+            </table></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><div><h3>Ví dụ theo nền tảng</h3></div></div>
+          <div class="tabs" id="guideTabs">
+            <button class="tab active" data-tab="curl">cURL</button>
+            <button class="tab" data-tab="python">Python</button>
+            <button class="tab" data-tab="node">Node.js</button>
+            <button class="tab" data-tab="n8n">n8n</button>
+            <button class="tab" data-tab="apps">Open WebUI / LobeChat</button>
+            <button class="tab" data-tab="dify">Dify</button>
+          </div>
+          <div class="card-body" id="guidePanels">
+            <div class="tab-panel active" data-panel="curl">
+              <p><b>Gọi thường</b></p>
+              <pre class="code" data-tpl="curl1">curl __BASE__/chat/completions \
+  -H "Authorization: Bearer __KEY__" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "__MODEL__",
+    "messages": [{"role": "user", "content": "Xin chào, bạn là ai?"}]
+  }'</pre>
+              <p><b>Streaming (SSE)</b></p>
+              <pre class="code" data-tpl="curl2">curl -N __BASE__/chat/completions \
+  -H "Authorization: Bearer __KEY__" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"__MODEL__","messages":[{"role":"user","content":"Kể một chuyện ngắn"}],"stream":true}'</pre>
+              <p><b>Liệt kê model</b></p>
+              <pre class="code" data-tpl="curl3">curl __BASE__/models -H "Authorization: Bearer __KEY__"</pre>
+            </div>
+
+            <div class="tab-panel" data-panel="python">
+              <p>Cài đặt: <span class="mono">pip install openai</span></p>
+              <pre class="code" data-tpl="py">from openai import OpenAI
+
+client = OpenAI(
+    base_url="__BASE__",
+    api_key="__KEY__",
+)
+
+# 1) Gọi thường
+resp = client.chat.completions.create(
+    model="__MODEL__",
+    messages=[
+        {"role": "system", "content": "Bạn là trợ lý trả lời bằng tiếng Việt."},
+        {"role": "user", "content": "Giải thích async/await trong 3 gạch đầu dòng"},
+    ],
+)
+print(resp.choices[0].message.content)
+
+# 2) Streaming
+stream = client.chat.completions.create(
+    model="__MODEL__",
+    messages=[{"role": "user", "content": "Viết một bài thơ ngắn"}],
+    stream=True,
+)
+for chunk in stream:
+    if chunk.choices[0].delta.content:
+        print(chunk.choices[0].delta.content, end="", flush=True)
+
+# 3) Gửi kèm ảnh (base64 data URL)
+import base64
+b64 = base64.b64encode(open("anh.png", "rb").read()).decode()
+resp = client.chat.completions.create(
+    model="__MODEL__",
+    messages=[{"role": "user", "content": [
+        {"type": "text", "text": "Mô tả ảnh này"},
+        {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{b64}"}},
+    ]}],
+)
+print(resp.choices[0].message.content)</pre>
+            </div>
+
+            <div class="tab-panel" data-panel="node">
+              <p>Cài đặt: <span class="mono">npm i openai</span></p>
+              <pre class="code" data-tpl="node">import OpenAI from "openai";
+
+const client = new OpenAI({
+  baseURL: "__BASE__",
+  apiKey: "__KEY__",
+});
+
+const stream = await client.chat.completions.create({
+  model: "__MODEL__",
+  messages: [{ role: "user", content: "Chào bạn" }],
+  stream: true,
+});
+
+for await (const chunk of stream) {
+  process.stdout.write(chunk.choices[0]?.delta?.content ?? "");
+}</pre>
+            </div>
+
+            <div class="tab-panel" data-panel="n8n">
+              <p><b>Cách 1 — node OpenAI có sẵn:</b></p>
+              <ol class="steps">
+                <li>Credentials → New → <b>OpenAi account</b>.</li>
+                <li><b>API Key</b>: dán key ở trên. <b>Base URL</b>: <span class="mono" id="n8nBase">—</span></li>
+                <li>Trong node OpenAI chọn Resource <b>Text</b> → Operation <b>Message a Model</b>, gõ tay tên model (<span class="mono" id="n8nModel">—</span>) nếu danh sách không tự nạp.</li>
+              </ol>
+              <p style="margin-top:18px"><b>Cách 2 — node HTTP Request:</b></p>
+              <pre class="code" data-tpl="n8n">Method:  POST
+URL:     __BASE__/chat/completions
+Auth:    Header Auth  →  Name: Authorization   Value: Bearer __KEY__
+Body:    JSON
+{
+  "model": "__MODEL__",
+  "messages": [{"role": "user", "content": "={{ $json.question }}"}]
+}</pre>
+            </div>
+
+            <div class="tab-panel" data-panel="apps">
+              <p><b>Open WebUI:</b> Settings → Connections → OpenAI API → thêm kết nối:</p>
+              <pre class="code" data-tpl="owui">API Base URL: __BASE__
+API Key:      __KEY__</pre>
+              <p><b>LobeChat / NextChat / Chatbox / Cherry Studio:</b> chọn nhà cung cấp <b>OpenAI</b> rồi điền:</p>
+              <pre class="code" data-tpl="lobe">Proxy / API Host / Endpoint: __BASE__
+API Key:                     __KEY__
+Model:                       __MODEL__</pre>
+              <div class="banner info">Nếu app yêu cầu host không có hậu tố <span class="mono">/v1</span>, hãy điền <span class="mono" id="hostOnly">—</span> — app sẽ tự nối thêm.</div>
+            </div>
+
+            <div class="tab-panel" data-panel="dify">
+              <p>Settings → Model Provider → <b>OpenAI-API-compatible</b> → Add model:</p>
+              <pre class="code" data-tpl="dify">Model Name:        __MODEL__
+Model Type:        LLM
+API Key:           __KEY__
+API endpoint URL:  __BASE__
+Model context size: 32768
+Function calling:  Not Support</pre>
+              <div class="banner warn">Dify có bật tính năng gọi tool/function — gateway không hỗ trợ, hãy để <b>Not Support</b>.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><div><h3>Đưa gateway ra domain riêng</h3></div></div>
+          <div class="card-body">
+            <p><b>Cách A — Cloudflare Tunnel</b> (khuyên dùng, không cần IP tĩnh, không mở port):</p>
+            <ol class="steps">
+              <li>dash.cloudflare.com → Zero Trust → Networks → Tunnels → Create tunnel.</li>
+              <li>Public hostname: <span class="mono">gemini.your-domain.com</span> → Service <span class="mono">http://gemini-gateway:8000</span>.</li>
+              <li>Dán token vào <span class="mono">.env</span>: <span class="mono">CLOUDFLARE_TUNNEL_TOKEN=…</span></li>
+              <li>Chạy <span class="mono">docker compose --profile tunnel up -d</span></li>
+            </ol>
+            <p style="margin-top:18px"><b>Cách B — VPS có IP công khai + Caddy</b> (tự xin chứng chỉ Let's Encrypt):</p>
+            <pre class="code" data-tpl="caddy">1. Trỏ A record gemini.your-domain.com về IP VPS
+2. Sửa domain trong file Caddyfile
+3. docker compose --profile caddy up -d</pre>
+            <div class="banner info">Sau khi có domain, nhớ cập nhật <b>Địa chỉ công khai</b> trong mục Cấu hình để link ảnh trả về đúng.</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><div><h3>Giới hạn cần biết</h3></div></div>
+          <div class="card-body">
+            <ul style="margin:0;padding-left:20px">
+              <li><span class="mono">temperature</span>, <span class="mono">top_p</span>, <span class="mono">max_tokens</span> được chấp nhận nhưng <b>bỏ qua</b> — web app không cho chỉnh.</li>
+              <li>Không có số token thật (<span class="mono">usage</span> luôn bằng 0) và <b>không hỗ trợ function/tool calling</b>.</li>
+              <li>Quota tính theo tài khoản Google. Gọi dồn dập dễ dính lỗi <span class="mono">429</span>.</li>
+              <li>Ảnh/video Gemini sinh ra được lưu tại <span class="mono">/files/…</span> và trả về dạng markdown trong nội dung.</li>
+              <li>Dùng cookie kiểu này trái điều khoản Google — nên dùng tài khoản phụ.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------------- PLAYGROUND ---------------- -->
+      <section class="page" id="page-playground">
+        <div class="page-head">
+          <h2>Thử nghiệm</h2>
+          <p>Gửi một câu hỏi trực tiếp để kiểm tra kết nối trước khi tích hợp.</p>
+        </div>
+        <div class="card">
+          <div class="card-body">
+            <div class="grid-fields" style="margin-bottom:16px">
+              <div class="field"><label for="pgModel">Model</label><select id="pgModel"><option value="">(mặc định)</option></select></div>
+            </div>
+            <div class="field"><label for="pgPrompt">Câu hỏi</label><textarea id="pgPrompt" placeholder="Xin chào, bạn dùng model phiên bản nào?"></textarea></div>
+            <div class="form-actions">
+              <button class="btn btn-primary" id="btnSend">Gửi</button>
+              <span class="spacer"></span>
+              <span class="help" id="pgLatency"></span>
+            </div>
+            <div class="field" style="margin-top:20px"><label>Kết quả</label><div class="out" id="pgOut">—</div></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------------- LOGS ---------------- -->
+      <section class="page" id="page-logs">
+        <div class="page-head">
+          <h2>Nhật ký</h2>
+          <p>50 yêu cầu gần nhất. Nhật ký nằm trong bộ nhớ, mất khi khởi động lại.</p>
+        </div>
+        <div class="card">
+          <div class="card-head"><div><h3>Yêu cầu gần đây</h3></div><span style="flex:1"></span><button class="btn btn-sm" id="btnRefreshLogs">Làm mới</button></div>
+          <div class="table-wrap"><table>
+            <thead><tr><th style="width:170px">Thời gian</th><th style="width:150px">Model</th><th style="width:110px">Trạng thái</th><th style="width:100px">Độ trễ</th><th>Chi tiết</th></tr></thead>
+            <tbody id="logTable"></tbody>
+          </table></div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<div id="toast"></div>
+<script src="/ui/app.js"></script>
+</body>
+</html>
