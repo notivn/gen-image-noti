@@ -1,7 +1,11 @@
 "use client"
 // Client view of one batch: header actions, live progress (polling), the image grid, the shared lightbox over every
-// finished image, multi-select with a sticky action bar (zip / share / logo / delete), logo + version dialogs and
-// the confirmations. Server actions come in as props (types.ts); after each mutation the page data is refreshed.
+// finished image (with an action bar: download / logo / recreate / delete), multi-select with a sticky action bar
+// (zip / share / logo / delete), logo + version dialogs and the confirmations. Server actions come in as props
+// (types.ts); after each mutation the page data is refreshed.
+// The one brand button follows the batch state: running -> "Tạo ảnh mới" (the batch keeps running in the
+// background), failures that a retry can fix -> "Thử lại N ảnh lỗi", refused content -> "Sửa mô tả và tạo lại",
+// otherwise "Tạo lại với cài đặt này".
 import * as React from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -11,12 +15,14 @@ import {
   CheckListIcon,
   Delete02Icon,
   Download04Icon,
+  Edit02Icon,
   RefreshIcon,
   Share08Icon,
   Stamp01Icon,
   StopCircleIcon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { cn } from "cn"
 import { toast } from "sonner"
 
 import {
@@ -28,6 +34,7 @@ import {
 } from "@/components/app"
 import {
   countItems,
+  isEditToRetryItem,
   isTerminalBatch,
   mediaDownloadUrl,
   mediaSrc,
@@ -42,9 +49,15 @@ import {
   triggerDownload,
 } from "@/components/library/share"
 import { useBatchStatus } from "@/components/library/use-batch-status"
-import { ImageLightbox, type LightboxImage } from "@/components/media"
+import {
+  ImageLightbox,
+  type LightboxAction,
+  type LightboxImage,
+} from "@/components/media"
 import { Button } from "@/components/ui/button"
+import { Spinner } from "@/components/ui/spinner"
 import type { ActionResult } from "@/lib/action-result"
+import { common } from "@/lib/i18n/vi/common"
 import { library as t } from "@/lib/i18n/vi/library"
 
 import { BatchSummary } from "./batch-summary"
@@ -54,6 +67,7 @@ import type {
   BatchActions,
   BatchDetail,
   BatchItemView,
+  BatchStatusPayload,
   LogoPresetOption,
 } from "./types"
 import { VersionsDialog } from "./versions-dialog"
@@ -75,17 +89,55 @@ function downloadName(item: BatchItemView): string {
   return item.downloadName ?? `IMG_${String(item.idx + 1).padStart(2, "0")}.jpg`
 }
 
+/** Toast when the batch reaches a terminal state, worded by that state. */
+function finishedToast(data: BatchStatusPayload) {
+  switch (data.status) {
+    case "done":
+      toast.success(t.toast.batchFinished)
+      break
+    case "partial":
+      toast.warning(t.toast.batchPartial(data.failedCount))
+      break
+    case "failed":
+      toast.error(t.toast.batchFailed)
+      break
+    case "cancelled":
+      toast.info(t.toast.batchCancelled)
+      break
+  }
+}
+
+/** Icon-led brand link (Studio). */
+function BrandLink({ href, label }: { href: string; label: string }) {
+  return (
+    <Button variant="brand" className="h-10 md:h-9" asChild>
+      <Link href={href}>
+        <HugeiconsIcon
+          icon={AiMagicIcon}
+          strokeWidth={2}
+          data-icon="inline-start"
+          aria-hidden
+        />
+        {label}
+      </Link>
+    </Button>
+  )
+}
+
 export function BatchView({
   batch,
   presets,
   isAdmin,
   isOwner,
+  timeZone,
   actions,
 }: {
   batch: BatchDetail
   presets: LogoPresetOption[]
   isAdmin: boolean
   isOwner: boolean
+  /** APP_TIMEZONE, for absolute date-times */
+  timeZone: string
   actions: BatchActions
 }) {
   const router = useRouter()
@@ -95,10 +147,13 @@ export function BatchView({
     [router]
   )
 
+  // the user cancelled the batch here: the terminal "cancelled" needs no second toast
+  const ownCancel = React.useRef(false)
   const initial = React.useMemo(() => statusFromDetail(batch), [batch])
-  const { data, stale } = useBatchStatus(initial, {
-    onFinished: () => {
-      toast.success(t.toast.batchFinished)
+  const { data, stale, lost } = useBatchStatus(initial, {
+    onFinished: (final) => {
+      if (!(ownCancel.current && final.status === "cancelled"))
+        finishedToast(final)
       refresh()
     },
   })
@@ -109,15 +164,29 @@ export function BatchView({
   const counts = countItems(items)
   const running = !isTerminalBatch(data.status)
   const doneItems = items.filter((i) => i.status === "done" && i.outputAssetId)
+  const failedRetryable = items.filter(
+    (i) => i.status === "failed" && !isEditToRetryItem(i)
+  )
+  const failedEdit = items.filter(isEditToRetryItem)
   const canShare = useCanShareFiles()
   const canManage = batch.canManage
   const aspect = batch.aspect.replace(":", " / ")
+  const title = batch.templateName ?? t.card.untitled
+  const recreateHref = studioPrefillHref({ id: batch.id, count: batch.count })
+  const editHref = studioPrefillHref({
+    id: batch.id,
+    count: Math.max(1, failedEdit.length),
+  })
 
-  // lightbox over every finished image (current version, full resolution)
-  const [viewer, setViewer] = React.useState<number | null>(null)
+  // lightbox over every finished image (current version, full resolution). The viewed ITEM is the state: while
+  // the batch runs, images finishing before it shift the indexes.
+  const [viewerId, setViewerId] = React.useState<string | null>(null)
+  const viewerIndex = viewerId
+    ? doneItems.findIndex((d) => d.id === viewerId)
+    : -1
   const slides: LightboxImage[] = doneItems.map((i) => ({
     src: mediaSrc(i.outputAssetId!),
-    alt: t.batch.itemAlt(i.idx + 1),
+    alt: t.batch.slideAlt(i.idx + 1, items.length, title),
     width: i.width ?? undefined,
     height: i.height ?? undefined,
     downloadUrl: mediaDownloadUrl(i.outputAssetId!),
@@ -152,11 +221,18 @@ export function BatchView({
     return () => window.removeEventListener("keydown", onKey)
   }, [selecting])
 
-  // dialogs
+  // dialogs: the data stays while a dialog animates out (no flicker of its title / content)
   const [logoFor, setLogoFor] = React.useState<BatchItemView[] | null>(null)
   const [versionsFor, setVersionsFor] = React.useState<string | null>(null)
+  const [versionsOpen, setVersionsOpen] = React.useState(false)
   const [confirm, setConfirm] = React.useState<Confirm | null>(null)
+  const [confirmOpen, setConfirmOpen] = React.useState(false)
+  const ask = (c: Confirm) => {
+    setConfirm(c)
+    setConfirmOpen(true)
+  }
   const [retrying, setRetrying] = React.useState<Set<string>>(new Set())
+  const [retryingAll, setRetryingAll] = React.useState(false)
 
   /** Run an action, toast its result, refresh the page data on success. */
   async function run<T>(
@@ -174,7 +250,7 @@ export function BatchView({
       refresh()
       return true
     } catch {
-      toast.error(t.errors.renderFailed)
+      toast.error(common.networkError)
       return false
     }
   }
@@ -187,6 +263,18 @@ export function BatchView({
       next.delete(id)
       return next
     })
+  }
+
+  /** "Thử lại N ảnh lỗi": only the failures a retry can fix (refused ones need an edit). */
+  const retryFailed = async () => {
+    if (retryingAll || failedRetryable.length === 0) return
+    setRetryingAll(true)
+    await run(
+      failedEdit.length === 0
+        ? actions.retryFailed({ batchId: batch.id })
+        : actions.retryItems({ itemIds: failedRetryable.map((i) => i.id) })
+    )
+    setRetryingAll(false)
   }
 
   const download = (list: BatchItemView[]) => {
@@ -235,34 +323,164 @@ export function BatchView({
         break
       case "versions":
         setVersionsFor(item.id)
+        setVersionsOpen(true)
         break
       case "delete":
-        setConfirm({ kind: "deleteItems", ids: [item.id] })
+        ask({ kind: "deleteItems", ids: [item.id] })
         break
     }
   }
 
-  const title = batch.templateName ?? t.card.untitled
+  // action bar of the lightbox: the tile menu's main actions for the image on screen
+  const viewerActions = (index: number): LightboxAction[] => {
+    const item = doneItems[index]
+    if (!item) return []
+    const list: LightboxAction[] = [
+      {
+        key: "download",
+        label: t.viewer.download,
+        icon: Download04Icon,
+        closes: false,
+        onSelect: () => download([item]),
+      },
+    ]
+    if (canManage)
+      list.push({
+        key: "logo",
+        label: item.hasLogo ? t.viewer.changeLogo : t.viewer.logo,
+        icon: Stamp01Icon,
+        onSelect: () => setLogoFor([item]),
+      })
+    list.push({
+      key: "recreate",
+      label: t.viewer.recreate,
+      icon: AiMagicIcon,
+      onSelect: () => router.push(recreateHref),
+    })
+    if (canManage)
+      list.push({
+        key: "delete",
+        label: t.viewer.delete,
+        icon: Delete02Icon,
+        destructive: true,
+        onSelect: () => ask({ kind: "deleteItems", ids: [item.id] }),
+      })
+    return list
+  }
+
+  // ---- header: exactly one brand button, chosen by the batch state ----
+  let primaryAction: React.ReactNode
   const secondary: PageHeaderAction[] = []
-  if (canManage && counts.failed > 0)
+  if (running) {
+    primaryAction = <BrandLink href="/studio" label={t.actions.newBatch} />
+    if (canManage && counts.failed > 0)
+      secondary.push({
+        label: t.actions.retryFailed(counts.failed),
+        icon: RefreshIcon,
+        onSelect: () => void run(actions.retryFailed({ batchId: batch.id })),
+      })
     secondary.push({
-      label: t.actions.retryFailed(counts.failed),
-      icon: RefreshIcon,
-      onSelect: () => void run(actions.retryFailed({ batchId: batch.id })),
+      label: t.actions.recreate,
+      icon: AiMagicIcon,
+      href: recreateHref,
     })
-  if (canManage && running)
+  } else if (canManage && failedRetryable.length > 0) {
+    primaryAction = (
+      <Button
+        variant="brand"
+        className="h-10 md:h-9"
+        onClick={() => void retryFailed()}
+        disabled={retryingAll}
+      >
+        {retryingAll ? (
+          <Spinner aria-hidden />
+        ) : (
+          <HugeiconsIcon
+            icon={RefreshIcon}
+            strokeWidth={2}
+            data-icon="inline-start"
+            aria-hidden
+          />
+        )}
+        {t.actions.retryFailed(failedRetryable.length)}
+      </Button>
+    )
+    if (failedEdit.length > 0)
+      secondary.push({
+        label: t.actions.editRecreate,
+        icon: Edit02Icon,
+        href: editHref,
+      })
     secondary.push({
-      label: t.actions.cancel,
-      icon: StopCircleIcon,
-      onSelect: () => setConfirm({ kind: "cancel" }),
+      label: t.actions.recreate,
+      icon: AiMagicIcon,
+      href: recreateHref,
     })
+  } else if (canManage && failedEdit.length > 0) {
+    primaryAction = (
+      <Button variant="brand" className="h-10 md:h-9" asChild>
+        <Link href={editHref}>
+          <HugeiconsIcon
+            icon={Edit02Icon}
+            strokeWidth={2}
+            data-icon="inline-start"
+            aria-hidden
+          />
+          {t.actions.editRecreate}
+        </Link>
+      </Button>
+    )
+    secondary.push({
+      label: t.actions.recreate,
+      icon: AiMagicIcon,
+      href: recreateHref,
+    })
+  } else {
+    primaryAction = <BrandLink href={recreateHref} label={t.actions.recreate} />
+  }
   if (canManage)
     secondary.push({
       label: t.actions.delete,
       icon: Delete02Icon,
       destructive: true,
-      onSelect: () => setConfirm({ kind: "deleteBatch" }),
+      onSelect: () => ask({ kind: "deleteBatch" }),
     })
+
+  const actionsExtra =
+    doneItems.length > 0 || (canManage && running) ? (
+      <>
+        {canManage && running && (
+          <Button
+            variant="outline"
+            className="max-sm:flex-1"
+            onClick={() => ask({ kind: "cancel" })}
+          >
+            <HugeiconsIcon
+              icon={StopCircleIcon}
+              strokeWidth={2}
+              data-icon="inline-start"
+              aria-hidden
+            />
+            {t.actions.cancel}
+          </Button>
+        )}
+        {doneItems.length > 0 && (
+          <Button
+            variant="outline"
+            className="max-sm:flex-1"
+            onClick={() => download(doneItems)}
+          >
+            <HugeiconsIcon
+              icon={Download04Icon}
+              strokeWidth={2}
+              data-icon="inline-start"
+              aria-hidden
+            />
+            {t.actions.downloadAllCount(doneItems.length)}
+          </Button>
+        )}
+      </>
+    ) : undefined
 
   const versionsItem = versionsFor
     ? (items.find((i) => i.id === versionsFor) ?? null)
@@ -271,7 +489,9 @@ export function BatchView({
   return (
     <div className="flex w-full flex-col gap-4 md:gap-5" aria-busy={refreshing}>
       <PageHeader
-        className="pb-0"
+        // phones: a smaller title that fits one line more often; up to lg the actions go under the title so a
+        // long template name is not squeezed into a narrow column
+        className="pb-0 [&_h1]:text-pretty max-sm:[&_h1]:text-xl max-sm:[&_h1]:leading-7 max-lg:[&>div]:flex-col max-lg:[&>div]:items-stretch max-lg:[&>div>div:last-child]:justify-start"
         backHref="/library"
         backLabel={t.batch.back}
         title={title}
@@ -289,45 +509,20 @@ export function BatchView({
             )}
           </span>
         }
-        actionsExtra={
-          doneItems.length > 0 ? (
-            <Button
-              variant="outline"
-              className="max-sm:flex-1"
-              onClick={() => download(doneItems)}
-            >
-              <HugeiconsIcon
-                icon={Download04Icon}
-                strokeWidth={2}
-                data-icon="inline-start"
-                aria-hidden
-              />
-              {t.actions.downloadAllCount(doneItems.length)}
-            </Button>
-          ) : undefined
-        }
+        actionsExtra={actionsExtra}
         secondaryActions={secondary}
-        primaryAction={
-          <Button variant="brand" className="h-10 md:h-9" asChild>
-            <Link href={studioPrefillHref(batch)}>
-              <HugeiconsIcon
-                icon={AiMagicIcon}
-                strokeWidth={2}
-                data-icon="inline-start"
-                aria-hidden
-              />
-              {t.actions.recreate}
-            </Link>
-          </Button>
-        }
+        primaryAction={primaryAction}
       />
 
       <BatchSummary
         batch={batch}
+        items={items}
         counts={counts}
         running={running}
         stale={stale}
+        lost={lost}
         isOwner={isOwner}
+        timeZone={timeZone}
       />
 
       <section
@@ -386,9 +581,8 @@ export function BatchView({
               canLogo={canManage}
               canShare={canShare}
               retrying={retrying.has(item.id)}
-              onOpen={() =>
-                setViewer(doneItems.findIndex((d) => d.id === item.id))
-              }
+              editHref={editHref}
+              onOpen={() => setViewerId(item.id)}
               onToggle={() => toggle(item.id)}
               onStartSelect={() => startSelect(item.id)}
               onRetry={() => void retryOne(item.id)}
@@ -457,7 +651,7 @@ export function BatchView({
                 destructive
                 disabled={selectedItems.length === 0}
                 onClick={() =>
-                  setConfirm({
+                  ask({
                     kind: "deleteItems",
                     ids: selectedItems.map((i) => i.id),
                   })
@@ -473,13 +667,25 @@ export function BatchView({
         </div>
       )}
 
-      {viewer !== null && viewer >= 0 && (
+      {viewerIndex >= 0 && (
         <ImageLightbox
           images={slides}
-          index={viewer}
+          index={viewerIndex}
           open
-          onClose={() => setViewer(null)}
-          onIndexChange={setViewer}
+          onClose={() => setViewerId(null)}
+          onIndexChange={(i) => {
+            const id = doneItems[i]?.id
+            if (id) setViewerId(id)
+          }}
+          actions={viewerActions}
+          returnFocus={(i) => {
+            const id = doneItems[i]?.id
+            return id
+              ? document.querySelector<HTMLElement>(
+                  `[data-item-id="${id}"] [data-tile-open]`
+                )
+              : null
+          }}
         />
       )}
 
@@ -505,25 +711,31 @@ export function BatchView({
 
       <VersionsDialog
         item={versionsItem}
-        onOpenChange={(o) => !o && setVersionsFor(null)}
+        open={versionsOpen && !!versionsItem}
+        onOpenChange={setVersionsOpen}
         onSelect={(itemId, version) =>
           run(actions.selectVersion({ itemId, version }))
         }
       />
 
       <ConfirmDialog
-        open={confirm?.kind === "cancel"}
-        onOpenChange={(o) => !o && setConfirm(null)}
+        open={confirmOpen && confirm?.kind === "cancel"}
+        onOpenChange={setConfirmOpen}
         title={t.confirm.cancelTitle}
         description={t.confirm.cancelDescription}
         confirmLabel={t.confirm.cancelConfirm}
         cancelLabel={t.confirm.cancelKeep}
         destructive
-        onConfirm={() => run(actions.cancel({ batchId: batch.id }))}
+        onConfirm={async () => {
+          ownCancel.current = true
+          const ok = await run(actions.cancel({ batchId: batch.id }))
+          if (!ok) ownCancel.current = false
+          return ok
+        }}
       />
       <ConfirmDialog
-        open={confirm?.kind === "deleteBatch"}
-        onOpenChange={(o) => !o && setConfirm(null)}
+        open={confirmOpen && confirm?.kind === "deleteBatch"}
+        onOpenChange={setConfirmOpen}
         title={t.confirm.deleteBatchTitle}
         description={
           <>
@@ -534,19 +746,24 @@ export function BatchView({
         confirmLabel={t.confirm.deleteBatchConfirm}
         destructive
         onConfirm={async () => {
-          const res = await actions.deleteBatch({ batchId: batch.id })
-          if (!res.ok) {
-            toast.error(res.error)
+          try {
+            const res = await actions.deleteBatch({ batchId: batch.id })
+            if (!res.ok) {
+              toast.error(res.error)
+              return false
+            }
+            toast.success(res.message ?? t.toast.batchDeleted)
+            router.replace("/library")
+            return true
+          } catch {
+            toast.error(common.networkError)
             return false
           }
-          toast.success(res.message ?? t.toast.batchDeleted)
-          router.replace("/library")
-          return true
         }}
       />
       <ConfirmDialog
-        open={confirm?.kind === "deleteItems"}
-        onOpenChange={(o) => !o && setConfirm(null)}
+        open={confirmOpen && confirm?.kind === "deleteItems"}
+        onOpenChange={setConfirmOpen}
         title={t.confirm.deleteItemsTitle(
           confirm?.kind === "deleteItems" ? confirm.ids.length : 1
         )}
@@ -555,16 +772,23 @@ export function BatchView({
         destructive
         onConfirm={async () => {
           if (confirm?.kind !== "deleteItems") return false
-          const res = await actions.deleteItems({ itemIds: confirm.ids })
-          if (!res.ok) {
-            toast.error(res.error)
+          try {
+            const res = await actions.deleteItems({ itemIds: confirm.ids })
+            if (!res.ok) {
+              toast.error(res.error)
+              return false
+            }
+            toast.success(
+              res.message ?? t.toast.itemsDeleted(confirm.ids.length)
+            )
+            endSelect()
+            if (res.data.batchDeleted) router.replace("/library")
+            else refresh()
+            return true
+          } catch {
+            toast.error(common.networkError)
             return false
           }
-          toast.success(res.message ?? t.toast.itemsDeleted(confirm.ids.length))
-          endSelect()
-          if (res.data.batchDeleted) router.replace("/library")
-          else refresh()
-          return true
         }}
       />
     </div>
@@ -586,10 +810,15 @@ function BarButton({
 }) {
   return (
     <Button
-      variant={destructive ? "destructive" : "ghost"}
+      // delete is not the main action of the bar: quiet red text, no filled red button
+      variant="ghost"
       onClick={onClick}
       disabled={disabled}
-      className="h-14 flex-col gap-1 rounded-2xl px-2 text-xs sm:h-9 sm:flex-row sm:gap-1.5 sm:rounded-4xl sm:px-3 sm:text-sm"
+      className={cn(
+        "h-14 flex-col gap-1 rounded-2xl px-2 text-xs sm:h-9 sm:flex-row sm:gap-1.5 sm:rounded-4xl sm:px-3 sm:text-sm",
+        destructive &&
+          "text-destructive hover:bg-destructive/10 hover:text-destructive"
+      )}
     >
       <HugeiconsIcon
         icon={icon}

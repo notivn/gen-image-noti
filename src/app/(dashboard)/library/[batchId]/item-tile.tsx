@@ -1,11 +1,15 @@
 "use client"
 // One image of a batch in the grid. States: queued / waiting for an AI account (neutral), generating / processing
-// (skeleton + label), done (thumbnail -> lightbox, actions menu, selectable), failed (reason + "Thử lại"), cancelled.
+// (skeleton + label), done (thumbnail -> lightbox, actions menu, selectable), failed (reason + "Thử lại", or
+// "Sửa mô tả và tạo lại" when the AI refused the request: retrying the same prompt cannot help), cancelled.
 // Touch: long-press a finished image to start selecting; desktop: hover checkbox.
 import * as React from "react"
+import Link from "next/link"
 import {
   Alert02Icon,
+  ArrowTurnBackwardIcon,
   Clock01Icon,
+  Edit02Icon,
   Delete02Icon,
   Download04Icon,
   Layers01Icon,
@@ -19,7 +23,12 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 import { cn } from "cn"
 
-import { mediaDownloadUrl, mediaSrc } from "@/components/library/batch-poll"
+import {
+  isEditToRetryItem,
+  isWaitingItem,
+  mediaDownloadUrl,
+  mediaSrc,
+} from "@/components/library/batch-poll"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -102,7 +111,7 @@ function StateBox({
   return (
     <div
       className={cn(
-        "flex size-full flex-col items-center justify-center gap-2 p-3 text-center",
+        "flex size-full flex-col items-center justify-center gap-2 overflow-hidden px-3 pt-3 pb-8 text-center",
         tone === "danger"
           ? "bg-destructive/[0.06] text-destructive-strong"
           : "bg-muted text-muted-foreground",
@@ -123,6 +132,7 @@ export function ItemTile({
   canLogo,
   canShare,
   retrying,
+  editHref,
   onOpen,
   onToggle,
   onStartSelect,
@@ -138,6 +148,8 @@ export function ItemTile({
   canLogo: boolean
   canShare: boolean
   retrying: boolean
+  /** Studio pre-filled from this batch ("Sửa mô tả và tạo lại") */
+  editHref: string
   onOpen: () => void
   onToggle: () => void
   onStartSelect: () => void
@@ -147,12 +159,15 @@ export function ItemTile({
   const n = item.idx + 1
   const done = item.status === "done" && !!item.outputAssetId
   const longPress = useLongPress(onStartSelect, done, !selecting)
+  // a finished image without a thumbnail (old row, thumb purged) still shows: the full output is lazy-loaded
+  const thumb = item.thumbAssetId ?? item.outputAssetId
 
   let body: React.ReactNode
-  if (done && item.thumbAssetId) {
+  if (done && thumb) {
     body = (
       <button
         type="button"
+        data-tile-open=""
         {...longPress.handlers}
         onClick={() => {
           if (longPress.consumeClick()) return
@@ -168,7 +183,7 @@ export function ItemTile({
       >
         {/* eslint-disable-next-line @next/next/no-img-element -- auth-gated media route, already a 512 px WebP */}
         <img
-          src={mediaSrc(item.thumbAssetId)}
+          src={mediaSrc(thumb)}
           alt={t.batch.itemAlt(n)}
           loading="lazy"
           decoding="async"
@@ -181,6 +196,7 @@ export function ItemTile({
       </button>
     )
   } else if (item.status === "failed") {
+    const edit = isEditToRetryItem(item)
     body = (
       <StateBox tone="danger">
         <HugeiconsIcon
@@ -191,18 +207,41 @@ export function ItemTile({
         />
         <p className="text-[13px] leading-5 font-medium">{t.item.failed}</p>
         <p
-          className="line-clamp-4 text-xs leading-4 text-pretty text-muted-foreground"
+          className={cn(
+            "text-xs leading-4 text-pretty text-muted-foreground",
+            // small tiles on phones: leave room for the action under the reason
+            canManage ? "line-clamp-2 sm:line-clamp-3" : "line-clamp-4"
+          )}
           title={item.errorMessage ?? undefined}
         >
           {item.errorMessage ?? t.item.failedFallback}
         </p>
-        {canManage && (
+        {canManage && edit && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="mt-1 bg-card pointer-coarse:h-10"
+            asChild
+          >
+            <Link href={editHref} aria-label={t.item.editRecreate}>
+              <HugeiconsIcon
+                icon={Edit02Icon}
+                strokeWidth={2}
+                data-icon="inline-start"
+                aria-hidden
+              />
+              {t.item.editRecreateShort}
+            </Link>
+          </Button>
+        )}
+        {canManage && !edit && (
           <Button
             size="sm"
             variant="outline"
             className="mt-1 bg-card pointer-coarse:h-10"
             onClick={onRetry}
             disabled={retrying}
+            aria-label={t.item.retryLabel(n)}
           >
             {retrying ? (
               <Spinner aria-hidden />
@@ -241,7 +280,8 @@ export function ItemTile({
       </StateBox>
     )
   } else {
-    // queued (maybe waiting for a free AI account: neutral, not an error)
+    // queued (maybe waiting for a free AI account: neutral, not an error; decided on the code)
+    const waiting = isWaitingItem(item)
     body = (
       <StateBox>
         <HugeiconsIcon
@@ -251,9 +291,9 @@ export function ItemTile({
           aria-hidden
         />
         <p className="text-[13px] leading-5">
-          {item.waitingReason ? t.item.waitingAccount : t.item.queued}
+          {waiting ? t.item.waitingAccount : t.item.queued}
         </p>
-        {item.waitingReason && item.waitingReason !== t.item.waitingAccount && (
+        {waiting && item.waitingReason && (
           <p className="line-clamp-3 text-xs leading-4 text-pretty">
             {item.waitingReason}
           </p>
@@ -270,22 +310,24 @@ export function ItemTile({
       )}
       style={{ aspectRatio: aspect }}
       data-status={item.status}
+      data-item-id={item.id}
     >
       {body}
-      <span className="pointer-events-none absolute bottom-2 left-2 rounded-full bg-background/85 px-2 py-0.5 text-xs font-medium tabular-nums backdrop-blur">
+      {/* number + a small "has logo" mark in one pill (a separate badge used to cover a bottom-right logo) */}
+      <span className="pointer-events-none absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-background/85 px-2 py-0.5 text-xs font-medium tabular-nums backdrop-blur">
         {n}
+        {done && item.hasLogo && (
+          <>
+            <HugeiconsIcon
+              icon={Stamp01Icon}
+              strokeWidth={2}
+              className="size-3.5 text-brand-ink"
+              aria-hidden
+            />
+            <span className="sr-only">{t.item.withLogo}</span>
+          </>
+        )}
       </span>
-      {done && item.hasLogo && (
-        <span className="pointer-events-none absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-full bg-background/85 px-2 py-0.5 text-xs font-medium backdrop-blur">
-          <HugeiconsIcon
-            icon={Stamp01Icon}
-            strokeWidth={2}
-            className="size-3.5"
-            aria-hidden
-          />
-          {t.item.withLogo}
-        </span>
-      )}
       {done && selecting && (
         <span
           aria-hidden
@@ -365,7 +407,7 @@ export function ItemTile({
               {canManage && item.hasLogo && (
                 <DropdownMenuItem onSelect={() => onAction("removeLogo")}>
                   <HugeiconsIcon
-                    icon={Layers01Icon}
+                    icon={ArrowTurnBackwardIcon}
                     strokeWidth={2}
                     aria-hidden
                   />

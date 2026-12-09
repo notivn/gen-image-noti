@@ -48,15 +48,19 @@ export function formatDateTime(
   tz = DISPLAY_TZ
 ): string {
   if (d === null || d === undefined) return "-"
-  return new Intl.DateTimeFormat("vi-VN", {
+  // vi-VN puts the time first ("18:57 09/12/2026"); the app shows dd/MM/yyyy HH:mm
+  const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone: tz,
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
-    hour12: false,
-  }).format(toDate(d))
+    hourCycle: "h23",
+  }).formatToParts(toDate(d))
+  const get = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((p) => p.type === type)?.value ?? ""
+  return `${get("day")}/${get("month")}/${get("year")} ${get("hour")}:${get("minute")}`
 }
 
 /** dd/MM/yyyy */

@@ -1,6 +1,7 @@
-// Tổng quan (/): "Tạo ảnh mới", today's numbers, a getting-started checklist until the first batch, quick-start cards
-// (Feedback / Ghép UGC), recent batches (running ones show progress); admins also see the AI account health card.
-// The update banner is mounted by the app shell (not here).
+// Tổng quan (/): "Tạo ảnh mới" (the one primary call to action), today's numbers (one card, cells split by hairlines,
+// so the phone's full-bleed cards line up), a getting-started checklist until the first batch - OR, once the user is
+// set up, quick-start cards (Feedback / Ghép UGC) - and recent batches (running ones show progress); admins also see
+// the AI account health card. The update banner is mounted by the app shell (not here).
 import type { Metadata } from "next"
 import Link from "next/link"
 import { AiMagicIcon, Album01Icon } from "@hugeicons/core-free-icons"
@@ -15,8 +16,9 @@ import {
 } from "@/components/overview/getting-started"
 import { QuickStart } from "@/components/overview/quick-start"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
+import { Card } from "@/components/ui/card"
 import { overview as t } from "@/lib/i18n/vi/overview"
+import { retryFailedAction } from "@/server/actions/library"
 import { requireUser } from "@/server/auth/session"
 import { ensurePromptTemplatesSeeded } from "@/server/seed/prompt-templates"
 import { listAiAccounts } from "@/server/services/ai-accounts"
@@ -27,16 +29,14 @@ export const metadata: Metadata = { title: t.metaTitle }
 
 function Stat({ label, value }: { label: string; value: number }) {
   return (
-    <Card className="h-full gap-1 py-4">
-      <CardContent className="flex flex-col gap-1 px-4">
-        <span className="text-[13px] leading-5 text-muted-foreground">
-          {label}
-        </span>
-        <span className="text-2xl leading-8 font-semibold tabular-nums">
-          {value}
-        </span>
-      </CardContent>
-    </Card>
+    <span className="flex h-full flex-col gap-1 bg-card px-4 py-4">
+      <span className="text-[13px] leading-5 text-muted-foreground">
+        {label}
+      </span>
+      <span className="text-2xl leading-8 font-semibold tabular-nums">
+        {value}
+      </span>
+    </span>
   )
 }
 
@@ -85,27 +85,30 @@ export default async function OverviewPage() {
         }
       />
 
-      <section
-        aria-label={t.stats.label}
-        className={
-          showAiStat
-            ? "grid grid-cols-2 gap-3 lg:grid-cols-4"
-            : "grid grid-cols-3 gap-3"
-        }
-      >
-        <Stat label={t.stats.batchesToday} value={stats.batchesToday} />
-        <Stat label={t.stats.imagesToday} value={stats.imagesToday} />
-        <Stat label={t.stats.running} value={stats.running} />
-        {showAiStat && stats.activeAiAccounts !== null && (
-          <Link
-            href="/settings/ai-accounts"
-            className="rounded-2xl focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
-            aria-label={`${t.stats.aiAccounts}: ${stats.activeAiAccounts}. ${t.aiHealth.manage}`}
-          >
-            <Stat label={t.stats.aiAccounts} value={stats.activeAiAccounts} />
-          </Link>
-        )}
-      </section>
+      {/* one card; the 1px gap over a border-colored background draws the dividers between the cells */}
+      <Card className="overflow-hidden py-0">
+        <section
+          aria-label={t.stats.label}
+          className={
+            showAiStat
+              ? "grid grid-cols-2 gap-px bg-border lg:grid-cols-4"
+              : "grid grid-cols-3 gap-px bg-border"
+          }
+        >
+          <Stat label={t.stats.batchesToday} value={stats.batchesToday} />
+          <Stat label={t.stats.imagesToday} value={stats.imagesToday} />
+          <Stat label={t.stats.running} value={stats.running} />
+          {showAiStat && stats.activeAiAccounts !== null && (
+            <Link
+              href="/settings/ai-accounts"
+              className="focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none focus-visible:ring-inset [&>span]:transition-colors [&>span]:hover:bg-muted/40"
+              aria-label={`${t.stats.aiAccounts}: ${stats.activeAiAccounts}. ${t.aiHealth.manage}`}
+            >
+              <Stat label={t.stats.aiAccounts} value={stats.activeAiAccounts} />
+            </Link>
+          )}
+        </section>
+      </Card>
 
       <div
         className={
@@ -115,8 +118,12 @@ export default async function OverviewPage() {
         }
       >
         <div className="flex min-w-0 flex-col gap-6">
-          {showChecklist && <GettingStarted state={checklist} />}
-          <QuickStart />
+          {/* new users follow the checklist (its last step opens Tạo ảnh); set-up users get the mode shortcuts */}
+          {showChecklist ? (
+            <GettingStarted state={checklist} />
+          ) : (
+            <QuickStart />
+          )}
           <section
             className="flex flex-col gap-3"
             aria-labelledby="recent-title"
@@ -142,18 +149,18 @@ export default async function OverviewPage() {
                   icon={Album01Icon}
                   title={t.recent.emptyTitle}
                   description={t.recent.emptyDescription}
-                  action={
-                    <Button variant="outline" className="h-10" asChild>
-                      <Link href="/studio">{t.recent.emptyAction}</Link>
-                    </Button>
-                  }
+                  // no third "go to Tạo ảnh" button: the header and the checklist / quick start above already offer it
                 />
               </Card>
             ) : (
               <BatchGrid label={t.recent.title}>
                 {recent.map((b) => (
                   <li key={b.id}>
-                    <BatchCard batch={b} showOwner={isAdmin} />
+                    <BatchCard
+                      batch={b}
+                      showOwner={isAdmin}
+                      retryFailed={retryFailedAction}
+                    />
                   </li>
                 ))}
               </BatchGrid>

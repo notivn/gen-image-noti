@@ -7,6 +7,7 @@ import type {
   BatchStatusPayload,
 } from "@/server/services/library"
 import type { BatchStatus, ItemStatus } from "@/server/db/enums"
+import { needsEditToRetry, WAITING_ACCOUNT_CODE } from "@/lib/schemas/library"
 
 export const POLL_INTERVAL_MS = 2000
 export const POLL_MAX_BACKOFF_MS = 15_000
@@ -50,6 +51,7 @@ export function statusFromDetail(d: BatchDetail): BatchStatusPayload {
       idx: i.idx,
       status: i.status,
       provider: i.provider,
+      errorCode: i.errorCode,
       errorMessage: i.errorMessage,
       waitingReason: i.waitingReason,
       thumbAssetId: i.thumbAssetId,
@@ -91,6 +93,7 @@ export function mergeItems(
         ...base,
         status: s.status,
         provider: s.provider,
+        errorCode: s.errorCode ?? null,
         errorMessage: s.errorMessage,
         waitingReason: s.waitingReason,
         thumbAssetId: s.thumbAssetId,
@@ -126,6 +129,8 @@ export interface ItemCounts {
   failed: number
   /** generating + processing */
   active: number
+  generating: number
+  processing: number
   /** queued (incl. waiting for an account) */
   queued: number
   waiting: number
@@ -136,14 +141,40 @@ export interface ItemCounts {
   percent: number
 }
 
+/** Waiting for a free AI account (decided on the code; older payloads only had the reason). */
+export function isWaitingItem(i: {
+  status: ItemStatus | string
+  errorCode?: string | null
+  waitingReason?: string | null
+}): boolean {
+  return (
+    i.status === "queued" &&
+    (i.errorCode === WAITING_ACCOUNT_CODE || !!i.waitingReason)
+  )
+}
+
+/** A failed item whose request was refused (content policy, no image...): offer "edit and recreate", not retry. */
+export function isEditToRetryItem(i: {
+  status: ItemStatus | string
+  errorCode?: string | null
+}): boolean {
+  return i.status === "failed" && needsEditToRetry(i.errorCode)
+}
+
 export function countItems(
-  items: { status: ItemStatus | string; waitingReason?: string | null }[]
+  items: {
+    status: ItemStatus | string
+    errorCode?: string | null
+    waitingReason?: string | null
+  }[]
 ): ItemCounts {
   const c: ItemCounts = {
     total: items.length,
     done: 0,
     failed: 0,
     active: 0,
+    generating: 0,
+    processing: 0,
     queued: 0,
     waiting: 0,
     cancelled: 0,
@@ -154,10 +185,13 @@ export function countItems(
     if (i.status === "done") c.done++
     else if (i.status === "failed") c.failed++
     else if (i.status === "cancelled") c.cancelled++
-    else if (i.status === "generating" || i.status === "processing") c.active++
-    else {
+    else if (i.status === "generating" || i.status === "processing") {
+      c.active++
+      if (i.status === "generating") c.generating++
+      else c.processing++
+    } else {
       c.queued++
-      if (i.waitingReason) c.waiting++
+      if (isWaitingItem(i)) c.waiting++
     }
   }
   c.finished = c.done + c.failed + c.cancelled
@@ -187,17 +221,14 @@ export function zipUrl(batchId: string, itemIds: string[] = []): string {
   return itemIds.length > 0 ? `${base}?items=${itemIds.join(",")}` : base
 }
 
-/** "Tạo lại với cài đặt này": Studio pre-fill (team-brief contract). */
-export function studioPrefillHref(b: {
-  mode: string
-  templateId: string | null
-  count: number
-  characterId: string | null
-}): string {
+/**
+ * "Tạo lại với cài đặt này" / "Sửa mô tả và tạo lại": Studio pre-filled from a batch (UI-fix contract): Studio loads
+ * the batch server-side (same visibility rules as the library) and restores every setting, the input photo and the
+ * mask. `count` is kept when known (e.g. only the failed images).
+ */
+export function studioPrefillHref(b: { id: string; count?: number }): string {
   const p = new URLSearchParams()
-  p.set("mode", b.mode)
-  if (b.templateId) p.set("template", b.templateId)
-  p.set("count", String(b.count))
-  if (b.mode === "compose" && b.characterId) p.set("character", b.characterId)
+  p.set("from", b.id)
+  if (b.count && b.count > 0) p.set("count", String(Math.round(b.count)))
   return `/studio?${p.toString()}`
 }

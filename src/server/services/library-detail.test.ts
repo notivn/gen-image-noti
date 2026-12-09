@@ -54,17 +54,34 @@ describe("pure helpers", () => {
         errorCode: WAITING_ACCOUNT_CODE,
         errorMessage: "Hết tài khoản",
       })
-    ).toEqual({ errorMessage: null, waitingReason: "Hết tài khoản" })
+    ).toEqual({
+      errorCode: WAITING_ACCOUNT_CODE,
+      errorMessage: null,
+      waitingReason: "Hết tài khoản",
+    })
+    // no detail from the worker: the UI shows its own copy, decided on the code
     expect(
       itemMessages({
-        status: "failed",
-        errorCode: "no_image",
+        status: "queued",
+        errorCode: WAITING_ACCOUNT_CODE,
         errorMessage: null,
-      }).errorMessage
-    ).toBeTruthy()
+      })
+    ).toEqual({
+      errorCode: WAITING_ACCOUNT_CODE,
+      errorMessage: null,
+      waitingReason: null,
+    })
+    const failed = itemMessages({
+      status: "failed",
+      errorCode: "no_image",
+      errorMessage: null,
+    })
+    expect(failed.errorMessage).toBeTruthy()
+    expect(failed.errorCode).toBe("no_image")
     expect(
       itemMessages({ status: "generating", errorCode: null, errorMessage: "x" })
     ).toEqual({
+      errorCode: null,
       errorMessage: null,
       waitingReason: null,
     })
@@ -157,16 +174,19 @@ describe.skipIf(!hasDb)("library detail (DB)", () => {
     expect(d0!.outputAssetId).toBeTruthy()
     expect(failed).toMatchObject({
       status: "failed",
+      errorCode: "content_policy",
       errorMessage: "Ảnh bị từ chối vì chính sách nội dung.",
       outputAssetId: null,
     })
     expect(waiting).toMatchObject({
       status: "queued",
+      errorCode: WAITING_ACCOUNT_CODE,
       errorMessage: null,
       waitingReason: "Đang chờ tài khoản AI rảnh",
     })
     expect(Object.keys(d0!).sort()).toEqual(
       [
+        "errorCode",
         "errorMessage",
         "height",
         "id",
@@ -227,6 +247,19 @@ describe.skipIf(!hasDb)("library detail (DB)", () => {
       filters: { scope: "all", q: note!.n! },
     })
     expect(found.items.map((b) => b.id)).toEqual([bobBatch])
+    // card facts: note for the subtitle, first failure with its code (refused = edit, not retry)
+    const aliceCard = running.items.find((b) => b.id === aliceBatch)!
+    expect(aliceCard.note).toMatch(/^fixture-/)
+    expect(aliceCard.failure).toEqual({
+      errorCode: "content_policy",
+      message: "Ảnh bị từ chối vì chính sách nội dung.",
+      editToRetry: true,
+    })
+    expect(found.items[0]!.failure).toBeNull()
+    const detail = await getBatchDetail(alice, aliceBatch)
+    expect(detail!.failure?.editToRetry).toBe(true)
+    expect(detail!.items[2]).toMatchObject({ errorCode: "content_policy" })
+    expect(detail!.items[0]).toHaveProperty("promptFinal")
   })
 
   it("zip entries: only finished output JPGs, named like a camera, never the master", async () => {

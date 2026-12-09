@@ -8,7 +8,9 @@ import type {
 
 import {
   countItems,
+  isEditToRetryItem,
   isTerminalBatch,
+  isWaitingItem,
   mergeItems,
   newlyDone,
   nextPollDelay,
@@ -29,6 +31,7 @@ function view(
     idx,
     status: "queued",
     provider: null,
+    errorCode: null,
     errorMessage: null,
     waitingReason: null,
     thumbAssetId: null,
@@ -68,6 +71,7 @@ const live = (
   idx,
   status,
   provider: null,
+  errorCode: null,
   errorMessage: null,
   waitingReason: null,
   thumbAssetId: null,
@@ -176,20 +180,42 @@ describe("counters", () => {
       { status: "processing" },
       { status: "queued" },
       { status: "queued", waitingReason: "Đang chờ tài khoản AI" },
+      { status: "queued", errorCode: "waiting_account", waitingReason: null },
       { status: "cancelled" },
     ])
     expect(c).toMatchObject({
-      total: 8,
+      total: 9,
       done: 2,
       failed: 1,
       active: 2,
-      queued: 2,
-      waiting: 1,
+      generating: 1,
+      processing: 1,
+      queued: 3,
+      waiting: 2,
       cancelled: 1,
       finished: 4,
-      percent: 50,
+      percent: 44,
     })
     expect(countItems([]).percent).toBe(0)
+  })
+
+  it("waiting and refused items are decided on the code, not the text", () => {
+    expect(
+      isWaitingItem({ status: "queued", errorCode: "waiting_account" })
+    ).toBe(true)
+    expect(isWaitingItem({ status: "queued", errorCode: null })).toBe(false)
+    expect(
+      isEditToRetryItem({ status: "failed", errorCode: "content_policy" })
+    ).toBe(true)
+    expect(isEditToRetryItem({ status: "failed", errorCode: "no_image" })).toBe(
+      true
+    )
+    expect(isEditToRetryItem({ status: "failed", errorCode: "timeout" })).toBe(
+      false
+    )
+    expect(
+      isEditToRetryItem({ status: "queued", errorCode: "content_policy" })
+    ).toBe(false)
   })
 
   it("newlyDone lists items that just finished", () => {
@@ -210,22 +236,11 @@ describe("links", () => {
     )
   })
 
-  it("studio pre-fill follows the brief contract", () => {
-    expect(
-      studioPrefillHref({
-        mode: "feedback",
-        templateId: "t1",
-        count: 8,
-        characterId: null,
-      })
-    ).toBe("/studio?mode=feedback&template=t1&count=8")
-    expect(
-      studioPrefillHref({
-        mode: "compose",
-        templateId: null,
-        count: 4,
-        characterId: "c1",
-      })
-    ).toBe("/studio?mode=compose&count=4&character=c1")
+  it("studio pre-fill: /studio?from=<batchId> (+ count when known)", () => {
+    expect(studioPrefillHref({ id: "b1", count: 8 })).toBe(
+      "/studio?from=b1&count=8"
+    )
+    expect(studioPrefillHref({ id: "b1" })).toBe("/studio?from=b1")
+    expect(studioPrefillHref({ id: "b1", count: 0 })).toBe("/studio?from=b1")
   })
 })

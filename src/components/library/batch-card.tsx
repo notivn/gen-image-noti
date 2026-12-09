@@ -1,51 +1,102 @@
-// One batch in the Thư viện list / Tổng quan "Lô gần đây": up to 4 thumbnails, mode, template, progress, status.
-// Server-safe (no client hooks). Thumbnails come from GET /api/media/[assetId] (access checked there).
+// One batch in the Thư viện list / Tổng quan "Lô gần đây": up to 4 thumbnails (or the input photo while there is no
+// result yet), the input photo as a small inset, title (2 lines), mode, progress, status, the note / scene text, and
+// for failures the first reason + the next step ("Thử lại", or "Sửa mô tả và tạo lại" when the AI refused it).
+// Server-safe (no client hooks; the retry button is a client island). The whole card opens the batch (stretched
+// link); the failure action sits above it. Thumbnails come from GET /api/media/[assetId] (access checked there).
 import Image from "next/image"
 import Link from "next/link"
-import { Image02Icon } from "@hugeicons/core-free-icons"
+import {
+  Alert02Icon,
+  Edit02Icon,
+  Image02Icon,
+} from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { cn } from "cn"
 
 import { RelativeTime, StatusBadge } from "@/components/app"
+import { Button } from "@/components/ui/button"
+import { Spinner } from "@/components/ui/spinner"
 import { library as t } from "@/lib/i18n/vi/library"
 import type { BatchCard as BatchCardData } from "@/server/services/library"
+
+import { BatchCardRetry, type RetryFailedAction } from "./batch-card-retry"
+import { isTerminalBatch, studioPrefillHref } from "./batch-poll"
 
 export function mediaUrl(assetId: string) {
   return `/api/media/${assetId}`
 }
 
-function Thumbs({ ids }: { ids: string[] }) {
+function Thumb({ id, sizes }: { id: string; sizes: string }) {
+  return (
+    <Image
+      src={mediaUrl(id)}
+      alt=""
+      fill
+      unoptimized
+      sizes={sizes}
+      className="object-cover"
+    />
+  )
+}
+
+function Media({ batch }: { batch: BatchCardData }) {
+  const ids = batch.thumbAssetIds
+  const running = !isTerminalBatch(batch.status)
   if (ids.length === 0) {
+    // no result yet (running, failed, cancelled): show what the batch started from instead of an empty box
     return (
-      <div className="flex aspect-square w-full items-center justify-center rounded-2xl bg-muted text-muted-foreground">
-        <HugeiconsIcon
-          icon={Image02Icon}
-          strokeWidth={1.75}
-          className="size-8"
-          aria-hidden
-        />
+      <div className="relative aspect-square w-full overflow-hidden rounded-2xl bg-muted">
+        {batch.inputAssetId ? (
+          <div
+            className={cn(
+              "absolute inset-0",
+              !running && "opacity-60 grayscale-[35%]"
+            )}
+          >
+            <Thumb
+              id={batch.inputAssetId}
+              sizes="(min-width: 1024px) 320px, 100vw"
+            />
+          </div>
+        ) : (
+          <div className="absolute inset-0 flex items-center justify-center text-muted-foreground">
+            <HugeiconsIcon
+              icon={Image02Icon}
+              strokeWidth={1.75}
+              className="size-8"
+              aria-hidden
+            />
+          </div>
+        )}
+        <span className="absolute bottom-2 left-2 inline-flex items-center gap-1.5 rounded-full bg-background/85 px-2.5 py-1 text-xs font-medium backdrop-blur">
+          {running && <Spinner className="size-3.5" aria-hidden />}
+          {running
+            ? t.card.running(batch.doneCount, batch.count)
+            : t.card.noOutputYet}
+        </span>
       </div>
     )
   }
   return (
-    <div
-      className={cn(
-        "grid aspect-square w-full gap-1 overflow-hidden rounded-2xl bg-muted",
-        ids.length > 1 && "grid-cols-2"
-      )}
-    >
-      {ids.slice(0, 4).map((id) => (
-        <div key={id} className="relative min-h-0 overflow-hidden">
-          <Image
-            src={mediaUrl(id)}
-            alt=""
-            fill
-            unoptimized
-            sizes="(min-width: 1024px) 160px, 50vw"
-            className="object-cover"
-          />
+    <div className="relative">
+      <div
+        className={cn(
+          "grid aspect-square w-full gap-1 overflow-hidden rounded-2xl bg-muted",
+          ids.length > 1 && "grid-cols-2"
+        )}
+      >
+        {ids.slice(0, 4).map((id) => (
+          <div key={id} className="relative min-h-0 overflow-hidden">
+            <Thumb id={id} sizes="(min-width: 1024px) 160px, 50vw" />
+          </div>
+        ))}
+      </div>
+      {batch.inputAssetId && (
+        // the photo the batch started from, small (results first)
+        <div className="absolute bottom-2 left-2 size-12 overflow-hidden rounded-xl bg-muted shadow-sm ring-2 ring-card">
+          <Thumb id={batch.inputAssetId} sizes="48px" />
         </div>
-      ))}
+      )}
     </div>
   )
 }
@@ -53,21 +104,32 @@ function Thumbs({ ids }: { ids: string[] }) {
 export function BatchCard({
   batch,
   showOwner,
+  retryFailed,
 }: {
   batch: BatchCardData
   showOwner?: boolean
+  /** server action for "Thử lại" on failed cards; without it the card links to the batch page instead */
+  retryFailed?: RetryFailedAction
 }) {
   const title = batch.templateName ?? t.card.untitled
+  const running = !isTerminalBatch(batch.status)
+  const failure = !running ? batch.failure : null
   return (
-    <Link
-      href={`/library/${batch.id}`}
-      aria-label={t.card.open(title)}
-      className="group flex flex-col gap-3 rounded-3xl border bg-card p-3 transition-colors hover:bg-muted/40 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
-    >
-      <Thumbs ids={batch.thumbAssetIds} />
-      <div className="flex min-w-0 flex-col gap-1.5 px-1 pb-1">
-        <div className="flex items-start justify-between gap-2">
-          <p className="truncate text-sm leading-5 font-medium">{title}</p>
+    <div className="group relative flex h-full flex-col gap-3 rounded-3xl border bg-card p-3 transition-colors hover:bg-muted/40 has-[[data-card-link]:focus-visible]:ring-[3px] has-[[data-card-link]:focus-visible]:ring-ring/50">
+      <Media batch={batch} />
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5 px-1 pb-1">
+        {/* narrow cards (3 columns on Tổng quan): the badge wraps under the title instead of squeezing it */}
+        <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
+          <p className="line-clamp-2 min-w-0 flex-1 basis-40 text-sm leading-5 font-medium break-words">
+            <Link
+              href={`/library/${batch.id}`}
+              aria-label={t.card.open(title)}
+              data-card-link=""
+              className="outline-none after:absolute after:inset-0 after:rounded-3xl"
+            >
+              {title}
+            </Link>
+          </p>
           <StatusBadge
             kind="batch"
             status={batch.status}
@@ -89,7 +151,12 @@ export function BatchCard({
             </>
           )}
         </p>
-        {(batch.status === "queued" || batch.status === "running") && (
+        {batch.note && (
+          <p className="line-clamp-1 text-[13px] leading-5 break-all text-foreground/80">
+            {batch.note}
+          </p>
+        )}
+        {running && (
           <div
             className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
             role="progressbar"
@@ -106,12 +173,69 @@ export function BatchCard({
             />
           </div>
         )}
-        <p className="truncate text-[13px] leading-5 text-muted-foreground">
+        {failure && (
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl bg-destructive/[0.06] py-1.5 pr-1.5 pl-2.5 text-destructive-strong">
+            <HugeiconsIcon
+              icon={Alert02Icon}
+              strokeWidth={2}
+              className="size-4 shrink-0"
+              aria-hidden
+            />
+            <p
+              className="min-w-0 flex-1 basis-36 truncate text-[13px] leading-5"
+              title={failure.message}
+            >
+              {failure.message}
+            </p>
+            {batch.canManage &&
+              (failure.editToRetry ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="relative z-10 ml-auto shrink-0 bg-card pointer-coarse:h-10"
+                  asChild
+                >
+                  <Link
+                    href={studioPrefillHref({
+                      id: batch.id,
+                      count: batch.failedCount,
+                    })}
+                  >
+                    <HugeiconsIcon
+                      icon={Edit02Icon}
+                      strokeWidth={2}
+                      data-icon="inline-start"
+                      aria-hidden
+                    />
+                    {t.card.editRecreate}
+                  </Link>
+                </Button>
+              ) : retryFailed ? (
+                <BatchCardRetry
+                  batchId={batch.id}
+                  title={title}
+                  retryFailed={retryFailed}
+                />
+              ) : (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="relative z-10 shrink-0 bg-card pointer-coarse:h-10"
+                  asChild
+                >
+                  <Link href={`/library/${batch.id}`}>
+                    {t.card.openToRetry}
+                  </Link>
+                </Button>
+              ))}
+          </div>
+        )}
+        <p className="mt-auto truncate text-[13px] leading-5 text-muted-foreground">
           <RelativeTime value={batch.createdAt} />
           {showOwner && batch.ownerName && ` ${t.card.by(batch.ownerName)}`}
         </p>
       </div>
-    </Link>
+    </div>
   )
 }
 

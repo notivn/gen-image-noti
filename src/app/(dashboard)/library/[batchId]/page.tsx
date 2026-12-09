@@ -16,6 +16,7 @@ import {
 } from "@/server/actions/library"
 import { applyLogoAction } from "@/server/actions/library-logo"
 import { requireUser } from "@/server/auth/session"
+import { env } from "@/server/env"
 import { getBatchDetail } from "@/server/services/library"
 import { listLogoPresetOptions } from "@/server/services/output-versions"
 
@@ -43,6 +44,7 @@ export default async function BatchPage({
       presets={presets}
       isAdmin={user.role === "admin"}
       isOwner={batch.ownerId === user.id}
+      timeZone={env().APP_TIMEZONE}
       actions={{
         retryItems: retryItemsAction,
         retryFailed: retryFailedAction,

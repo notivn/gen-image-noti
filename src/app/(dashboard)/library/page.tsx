@@ -18,7 +18,10 @@ import {
   LIBRARY_PAGE_SIZE,
   parseLibraryFilters,
 } from "@/lib/schemas/library"
-import { loadMoreBatchesAction } from "@/server/actions/library"
+import {
+  loadMoreBatchesAction,
+  retryFailedAction,
+} from "@/server/actions/library"
 import { requireUser } from "@/server/auth/session"
 import {
   canSeeTeam,
@@ -64,9 +67,10 @@ export default async function LibraryPage({
   const libraryEmpty = page.items.length === 0 && !filtered
   const queryKey = libraryFiltersQuery(filters)
 
-  // exactly one brand button: in the header, or in the empty state when the library is empty
+  // exactly one brand button: in the header, or in the empty state when the library is empty.
+  // While the filters load a new list, the old one is dimmed (the bar marks itself data-filters-pending).
   return (
-    <div className="flex w-full flex-col">
+    <div className="flex w-full flex-col [&_[data-batch-results]]:transition-opacity [&:has([data-filters-pending])_[data-batch-results]]:opacity-60">
       <PageHeader
         title={t.title}
         description={t.description}
@@ -76,48 +80,51 @@ export default async function LibraryPage({
       />
       {/* staff on "Của tôi" with nothing yet can still switch to "Cả đội" */}
       {(!libraryEmpty || (showScope && scope === "mine")) && (
+        // no key: the bar must survive navigation (search focus + typed text)
         <LibraryFiltersBar
-          key={`filters${queryKey}`}
           filters={filters}
           scope={scope}
           showScope={showScope}
         />
       )}
-      {libraryEmpty ? (
-        <Card className="py-0">
-          <EmptyState
-            icon={Album01Icon}
-            title={t.empty.title}
-            description={t.empty.description}
-            action={<NewBatchButton label={t.empty.action} />}
+      <div data-batch-results="">
+        {libraryEmpty ? (
+          <Card className="py-0">
+            <EmptyState
+              icon={Album01Icon}
+              title={t.empty.title}
+              description={t.empty.description}
+              action={<NewBatchButton label={t.empty.action} />}
+            />
+          </Card>
+        ) : page.items.length === 0 ? (
+          <Card className="py-0">
+            <EmptyState
+              icon={FilterRemoveIcon}
+              title={t.noResults.title}
+              description={t.noResults.description}
+              action={
+                <Button variant="outline" className="h-10 md:h-9" asChild>
+                  <Link
+                    href={`/library${libraryFiltersQuery({ scope: parsed.scope })}`}
+                  >
+                    {t.noResults.action}
+                  </Link>
+                </Button>
+              }
+            />
+          </Card>
+        ) : (
+          <BatchList
+            key={`list${queryKey}`}
+            initial={page}
+            filters={filters}
+            showOwner={scope === "all"}
+            loadMore={loadMoreBatchesAction}
+            retryFailed={retryFailedAction}
           />
-        </Card>
-      ) : page.items.length === 0 ? (
-        <Card className="py-0">
-          <EmptyState
-            icon={FilterRemoveIcon}
-            title={t.noResults.title}
-            description={t.noResults.description}
-            action={
-              <Button variant="outline" className="h-10 md:h-9" asChild>
-                <Link
-                  href={`/library${libraryFiltersQuery({ scope: parsed.scope })}`}
-                >
-                  {t.noResults.action}
-                </Link>
-              </Button>
-            }
-          />
-        </Card>
-      ) : (
-        <BatchList
-          key={`list${queryKey}`}
-          initial={page}
-          filters={filters}
-          showOwner={scope === "all"}
-          loadMore={loadMoreBatchesAction}
-        />
-      )}
+        )}
+      </div>
     </div>
   )
 }

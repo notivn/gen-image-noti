@@ -12,5 +12,6 @@ export const media = {
     zoomOut: "Thu nhỏ",
     download: "Tải ảnh",
     openZoom: "Phóng to ảnh",
+    actions: "Thao tác với ảnh",
   },
 }

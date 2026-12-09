@@ -16,6 +16,12 @@ export const library = {
     open: (title: string) => `Mở lô ${title}`,
     untitled: "Lô ảnh",
     running: (done: number, total: number) => `Đang tạo ${done}/${total} ảnh`,
+    inputAlt: (title: string) => `Ảnh đầu vào của lô ${title}`,
+    noOutputYet: "Chưa có ảnh nào xong",
+    retry: "Thử lại",
+    retryLabel: (title: string) => `Thử lại ảnh lỗi của lô ${title}`,
+    openToRetry: "Xem và thử lại",
+    editRecreate: "Sửa mô tả và tạo lại",
   },
   empty: {
     title: "Thư viện còn trống",
@@ -72,6 +78,13 @@ export const library = {
     createMoreShort: "Tạo thêm",
     itemsLabel: "Ảnh trong lô",
     itemAlt: (n: number) => `Ảnh ${n}`,
+    slideAlt: (n: number, total: number, name: string) =>
+      `Ảnh ${n}/${total} - ${name}`,
+    promptFinal: "Prompt cuối gửi AI",
+    promptOf: (n: number) => `Prompt cuối gửi AI (ảnh ${n})`,
+    promptShow: "Xem prompt cuối",
+    promptHide: "Ẩn prompt cuối",
+    promptNone: "Lô này chưa có prompt cuối (chưa ảnh nào được gửi tới AI).",
     pending: "Ảnh sẽ hiện ở đây ngay khi xong.",
     progressLabel: "Tiến độ lô ảnh",
     progress: (finished: number, total: number) =>
@@ -79,11 +92,18 @@ export const library = {
     countsDone: (n: number) => `${n} xong`,
     countsFailed: (n: number) => `${n} lỗi`,
     countsActive: (n: number) => `${n} đang tạo`,
+    countsGenerating: (n: number) => `${n} đang tạo`,
+    countsProcessing: (n: number) => `${n} đang xử lý`,
     countsQueued: (n: number) => `${n} đang chờ`,
     countsCancelled: (n: number) => `${n} đã huỷ`,
     runningHint:
       "Bạn có thể rời trang, lô vẫn chạy nền. Ảnh nào xong sẽ hiện ngay.",
     pollError: "Mất kết nối, đang thử cập nhật lại...",
+    pollSignedOut:
+      "Phiên đăng nhập đã hết hạn nên tiến độ không tự cập nhật nữa. Hãy đăng nhập lại.",
+    pollGone:
+      "Không cập nhật được tiến độ: lô này không còn (có thể vừa bị xoá). Hãy tải lại trang.",
+    reload: "Tải lại trang",
     viewOnly: "Bạn chỉ xem được lô này (lô của người khác).",
   },
   item: {
@@ -95,6 +115,9 @@ export const library = {
     failedFallback: "Đã có lỗi khi tạo ảnh này.",
     cancelled: "Đã huỷ",
     retry: "Thử lại",
+    retryLabel: (n: number) => `Thử lại ảnh ${n}`,
+    editRecreate: "Sửa mô tả và tạo lại",
+    editRecreateShort: "Sửa và tạo lại",
     open: (n: number) => `Phóng to ảnh ${n}`,
     select: (n: number) => `Chọn ảnh ${n}`,
     actions: (n: number) => `Thao tác với ảnh ${n}`,
@@ -115,6 +138,15 @@ export const library = {
     cancel: "Huỷ lô",
     delete: "Xoá lô",
     recreate: "Tạo lại với cài đặt này",
+    editRecreate: "Sửa mô tả và tạo lại",
+    newBatch: "Tạo ảnh mới",
+  },
+  viewer: {
+    download: "Tải về",
+    logo: "Chèn logo",
+    changeLogo: "Đổi logo",
+    recreate: "Tạo lại",
+    delete: "Xoá",
   },
   selection: {
     label: "Thanh thao tác ảnh đã chọn",
@@ -137,13 +169,13 @@ export const library = {
     cancelKeep: "Để lô chạy tiếp",
     deleteBatchTitle: "Xoá lô ảnh này?",
     deleteBatchDescription: (n: number) =>
-      `Lô và ${n} ảnh trong lô sẽ biến khỏi Thư viện.`,
+      `Lô và ${n} ảnh trong lô sẽ bị xoá khỏi Thư viện.`,
     deleteBatchRunning: "Lô đang chạy sẽ được huỷ trước khi xoá.",
     deleteBatchConfirm: "Xoá lô",
     deleteItemsTitle: (n: number) =>
       n === 1 ? "Xoá ảnh này?" : `Xoá ${n} ảnh đã chọn?`,
     deleteItemsDescription:
-      "Ảnh và các phiên bản có logo của ảnh sẽ biến khỏi lô.",
+      "Ảnh và các phiên bản có logo của ảnh sẽ bị xoá khỏi lô.",
     deleteItemsConfirm: "Xoá ảnh",
   },
   toast: {
@@ -160,6 +192,10 @@ export const library = {
       n === 1 ? "Đã gỡ logo, ảnh trở về bản gốc." : `Đã gỡ logo khỏi ${n} ảnh.`,
     versionSelected: "Đã chuyển sang phiên bản này.",
     batchFinished: "Lô ảnh đã chạy xong.",
+    batchPartial: (failed: number) =>
+      `Lô ảnh đã chạy xong, có ${failed} ảnh lỗi.`,
+    batchFailed: "Lô ảnh đã dừng: chưa tạo được ảnh nào.",
+    batchCancelled: "Lô ảnh đã dừng.",
     downloadStarted: "Đang tải về...",
     shareFailed: "Không chia sẻ được. Đã chuyển sang tải về.",
     shareRetry: "Ảnh đã sẵn sàng. Bấm Chia sẻ thêm một lần nữa.",
@@ -204,6 +240,7 @@ export const library = {
     noPresetsTitle: "Kho chưa có logo",
     noPresetsDescription:
       "Quản trị viên cần thêm logo trong Kho trước khi chèn vào ảnh.",
+    noPresetsAdmin: "Thêm logo trong Kho trước, rồi quay lại đây để chèn.",
     openKho: "Mở Kho logo",
   },
   versions: {

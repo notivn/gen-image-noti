@@ -1,6 +1,8 @@
 "use client"
 // Version history of one image: the original + every logo version. Picking one makes it the displayed / downloaded
-// version (appends an output_versions row server-side; nothing is deleted).
+// version (appends an output_versions row server-side; nothing is deleted). Thumbnails keep the image's real aspect
+// (object-contain) so a logo near an edge is visible. `open` is separate from `item` so the content does not empty
+// out while the dialog animates closed.
 import * as React from "react"
 import { cn } from "cn"
 
@@ -22,15 +24,19 @@ import type { BatchItemView } from "./types"
 
 export function VersionsDialog({
   item,
+  open,
   onOpenChange,
   onSelect,
 }: {
   item: BatchItemView | null
+  open: boolean
   onOpenChange: (open: boolean) => void
   onSelect: (itemId: string, version: string) => Promise<boolean>
 }) {
   const [pending, setPending] = React.useState<string | null>(null)
   const versions = item?.versions ?? []
+  const aspectRatio =
+    item?.width && item?.height ? `${item.width} / ${item.height}` : "1 / 1"
   const images = versions.map((v) => ({
     src: mediaSrc(v.outputAssetId),
     alt:
@@ -39,7 +45,7 @@ export function VersionsDialog({
         : t.versions.logo(v.presetName ?? ""),
   }))
   return (
-    <Dialog open={!!item} onOpenChange={(o) => !pending && onOpenChange(o)}>
+    <Dialog open={open} onOpenChange={(o) => !pending && onOpenChange(o)}>
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{t.versions.title}</DialogTitle>
@@ -59,14 +65,15 @@ export function VersionsDialog({
                 <ZoomableImage
                   images={images}
                   index={i}
-                  className="aspect-square w-full overflow-hidden rounded-xl bg-muted"
+                  className="w-full overflow-hidden rounded-xl bg-muted"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element -- auth-gated media route */}
                   <img
                     src={mediaSrc(v.thumbAssetId ?? v.outputAssetId)}
                     alt={images[i]!.alt}
                     loading="lazy"
-                    className="size-full object-cover"
+                    style={{ aspectRatio }}
+                    className="block w-full object-contain"
                   />
                 </ZoomableImage>
                 <div className="flex min-w-0 flex-col gap-0.5 px-1">

@@ -33,6 +33,24 @@ export type LibraryScope = (typeof LIBRARY_SCOPES)[number]
 
 export const LIBRARY_PAGE_SIZE = 24
 
+/** errorCode the worker writes while an item waits for a free AI account (neutral state, not a failure). */
+export const WAITING_ACCOUNT_CODE = "waiting_account"
+
+/**
+ * Failure codes where running the same request again cannot help: the AI refused the content or produced no image
+ * for this prompt / photo. The UI offers "Sửa mô tả và tạo lại" (Studio pre-filled) instead of a plain retry.
+ */
+export const EDIT_TO_RETRY_CODES: ReadonlySet<string> = new Set([
+  "content_policy",
+  "no_image",
+  "bad_request",
+])
+
+/** Does a failed item need a changed prompt / photo rather than a retry? */
+export function needsEditToRetry(code: string | null | undefined): boolean {
+  return !!code && EDIT_TO_RETRY_CODES.has(code)
+}
+
 /** Filters of /library (also the URL search params). Invalid values fall back to the defaults. */
 export const libraryFiltersSchema = z.object({
   mode: z.enum(LIBRARY_MODE_FILTERS).catch("all"),

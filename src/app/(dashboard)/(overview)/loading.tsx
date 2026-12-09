@@ -1,4 +1,4 @@
-// Tổng quan skeleton: header, 4 stat cards, quick-start cards, recent batch cards (mirrors page.tsx).
+// Tổng quan skeleton: header, the stats card (4 cells), quick-start cards, recent batch cards (mirrors page.tsx).
 import { Card } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 
@@ -12,14 +12,16 @@ export default function OverviewLoading() {
         </div>
         <Skeleton className="h-10 w-40 rounded-4xl" />
       </div>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <Card key={i} className="gap-2 px-4 py-4">
-            <Skeleton className="h-4 w-24" />
-            <Skeleton className="h-8 w-12" />
-          </Card>
-        ))}
-      </div>
+      <Card className="overflow-hidden py-0">
+        <div className="grid grid-cols-2 gap-px bg-border lg:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="flex flex-col gap-2 bg-card px-4 py-4">
+              <Skeleton className="h-4 w-24" />
+              <Skeleton className="h-8 w-12" />
+            </div>
+          ))}
+        </div>
+      </Card>
       <div className="flex flex-col gap-3">
         <Skeleton className="h-6 w-32" />
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

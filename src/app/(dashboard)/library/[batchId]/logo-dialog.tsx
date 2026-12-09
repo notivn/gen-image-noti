@@ -214,13 +214,8 @@ export function LogoDialog({
             </span>
             <p className="font-semibold">{t.logo.noPresetsTitle}</p>
             <p className="text-sm text-muted-foreground">
-              {t.logo.noPresetsDescription}
+              {isAdmin ? t.logo.noPresetsAdmin : t.logo.noPresetsDescription}
             </p>
-            {isAdmin && (
-              <Button variant="outline" asChild>
-                <Link href="/assets?tab=logos">{t.logo.openKho}</Link>
-              </Button>
-            )}
           </div>
         ) : (
           <div className="grid gap-5 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
@@ -340,9 +335,9 @@ export function LogoDialog({
                       </div>
                       {override && (
                         <Button
-                          variant="ghost"
+                          variant="outline"
                           size="sm"
-                          className="self-start"
+                          className="h-10 self-start bg-card md:h-8 pointer-coarse:h-10"
                           onClick={() => setOverride(null)}
                         >
                           {t.logo.reset}
@@ -363,6 +358,19 @@ export function LogoDialog({
           >
             {common.cancel}
           </Button>
+          {presets.length === 0 && isAdmin && (
+            <Button asChild>
+              <Link href="/assets?tab=logos">
+                <HugeiconsIcon
+                  icon={Stamp01Icon}
+                  strokeWidth={2}
+                  data-icon="inline-start"
+                  aria-hidden
+                />
+                {t.logo.openKho}
+              </Link>
+            </Button>
+          )}
           {presets.length > 0 && (
             <Button onClick={() => void apply()} disabled={!preset || pending}>
               {pending && <Spinner aria-hidden />}

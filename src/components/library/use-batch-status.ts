@@ -2,7 +2,8 @@
 // Live progress of one batch: polls GET /api/batches/[id]/status every 2 s while the batch is not terminal, pauses
 // while the tab is hidden (polls at once when it comes back), backs off on network errors, and calls `onFinished`
 // once when the batch reaches a terminal state (the page then refreshes its server data). A new `initial` (after
-// router.refresh()) replaces the local state. Pure rules live in ./batch-poll.ts.
+// router.refresh()) replaces the local state. 401 / 404 stop polling and are reported (`lost`) so the page can say
+// that the progress no longer updates. Pure rules live in ./batch-poll.ts.
 import * as React from "react"
 
 import type { BatchStatusPayload } from "@/server/services/library"
@@ -15,10 +16,14 @@ import {
   statusUrl,
 } from "./batch-poll"
 
+/** why polling stopped for good: signed out (401) or the batch is gone / no longer visible (404) */
+export type BatchStatusLost = "signedOut" | "gone"
+
 export interface BatchStatusState {
   data: BatchStatusPayload
   /** the last poll failed (shown as a quiet "reconnecting" hint) */
   stale: boolean
+  lost: BatchStatusLost | null
 }
 
 function subscribeVisibility(cb: () => void) {
@@ -45,10 +50,11 @@ export function useBatchStatus(
     source: BatchStatusPayload
     data: BatchStatusPayload
     stale: boolean
-  }>({ source: initial, data: initial, stale: false })
+    lost: BatchStatusLost | null
+  }>({ source: initial, data: initial, stale: false, lost: null })
   // server data changed (router.refresh): start over from it
   if (state.source !== initial) {
-    setState({ source: initial, data: initial, stale: false })
+    setState({ source: initial, data: initial, stale: false, lost: null })
   }
   const hidden = useDocumentHidden()
   const status = state.source !== initial ? initial.status : state.data.status
@@ -80,8 +86,11 @@ export function useBatchStatus(
           headers: { Accept: "application/json" },
         })
         if (res.status === 404 || res.status === 401) {
-          // deleted / signed out: stop quietly, the next navigation shows the right page
+          // deleted / signed out: stop polling and say so (the grid would otherwise freeze silently)
           cancelled = true
+          const lost: BatchStatusLost =
+            res.status === 401 ? "signedOut" : "gone"
+          setState((s) => ({ ...s, stale: false, lost }))
           return
         }
         if (!res.ok) throw new Error(`status ${res.status}`)
@@ -117,5 +126,5 @@ export function useBatchStatus(
     }
   }, [batchId, status, hidden])
 
-  return { data: state.data, stale: state.stale }
+  return { data: state.data, stale: state.stale, lost: state.lost }
 }

@@ -1,14 +1,16 @@
 "use client"
-// Progress card of a batch (bar + counters + "you can leave" hint) with the collapsible batch details: facts, note /
-// scene text and the input images (each opens the shared lightbox).
+// Progress card of a batch (bar + counters + "you can leave" hint, or why the progress stopped updating) with the
+// collapsible batch details: facts (absolute creation time in APP_TIMEZONE), note / scene text, the input images (each
+// opens the shared lightbox) and the final prompt sent to the AI (collapsed).
 import * as React from "react"
 import { ArrowDown01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { cn } from "cn"
 
-import { RelativeTime } from "@/components/app"
 import { mediaSrc, type ItemCounts } from "@/components/library/batch-poll"
+import type { BatchStatusLost } from "@/components/library/use-batch-status"
 import { ZoomableImage } from "@/components/media"
+import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import {
   Collapsible,
@@ -16,9 +18,10 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible"
 import { Progress } from "@/components/ui/progress"
+import { formatDate, formatTime } from "@/lib/format"
 import { library as t } from "@/lib/i18n/vi/library"
 
-import type { BatchDetail } from "./types"
+import type { BatchDetail, BatchItemView } from "./types"
 
 function Fact({
   label,
@@ -57,18 +60,72 @@ function InputThumb({ assetId, label }: { assetId: string; label: string }) {
   )
 }
 
+/** The final prompt of the first item that has one, collapsed (long English text). */
+function FinalPrompt({ items }: { items: BatchItemView[] }) {
+  const [open, setOpen] = React.useState(false)
+  const first = items.find((i) => i.promptFinal)
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-[13px] leading-5 text-muted-foreground">
+        {first ? t.batch.promptOf(first.idx + 1) : t.batch.promptFinal}
+      </p>
+      {first ? (
+        <Collapsible open={open} onOpenChange={setOpen}>
+          <CollapsibleTrigger asChild>
+            <Button
+              variant="outline"
+              size="sm"
+              className="self-start pointer-coarse:h-10"
+            >
+              {open ? t.batch.promptHide : t.batch.promptShow}
+              <HugeiconsIcon
+                icon={ArrowDown01Icon}
+                strokeWidth={2}
+                data-icon="inline-end"
+                className={cn(
+                  "transition-transform motion-reduce:transition-none",
+                  open && "rotate-180"
+                )}
+                aria-hidden
+              />
+            </Button>
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <pre
+              lang="en"
+              className="mt-2 max-h-72 overflow-auto rounded-xl bg-muted p-3 font-mono text-xs leading-5 break-words whitespace-pre-wrap"
+            >
+              {first.promptFinal}
+            </pre>
+          </CollapsibleContent>
+        </Collapsible>
+      ) : (
+        <p className="text-sm text-muted-foreground">{t.batch.promptNone}</p>
+      )}
+    </div>
+  )
+}
+
 export function BatchSummary({
   batch,
+  items,
   counts,
   running,
   stale,
+  lost,
   isOwner,
+  timeZone,
 }: {
   batch: BatchDetail
+  /** live items (merged with the poll) */
+  items: BatchItemView[]
   counts: ItemCounts
   running: boolean
   stale: boolean
+  /** polling stopped for good (signed out / batch gone) */
+  lost: BatchStatusLost | null
   isOwner: boolean
+  timeZone: string
 }) {
   const [open, setOpen] = React.useState(false)
   const chips = [
@@ -82,9 +139,15 @@ export function BatchSummary({
       text: t.batch.countsFailed(counts.failed),
       cls: "text-destructive-strong",
     },
-    counts.active > 0 && {
-      key: "active",
-      text: t.batch.countsActive(counts.active),
+    // same words as the tiles: "đang tạo" (AI) and "đang xử lý" (watermark / EXIF / JPG)
+    counts.generating > 0 && {
+      key: "generating",
+      text: t.batch.countsGenerating(counts.generating),
+      cls: "text-info-strong",
+    },
+    counts.processing > 0 && {
+      key: "processing",
+      text: t.batch.countsProcessing(counts.processing),
       cls: "text-info-strong",
     },
     counts.queued > 0 && {
@@ -142,13 +205,32 @@ export function BatchSummary({
             ))}
           </p>
         )}
-        {running && (
-          <p
-            className="text-[13px] leading-5 text-muted-foreground"
-            aria-live="polite"
+        {lost ? (
+          <div
+            role="status"
+            className="flex flex-col gap-2 rounded-xl bg-warning/10 p-3 text-[13px] leading-5 text-warning-strong sm:flex-row sm:items-center sm:justify-between"
           >
-            {stale ? t.batch.pollError : t.batch.runningHint}
-          </p>
+            <p>
+              {lost === "signedOut" ? t.batch.pollSignedOut : t.batch.pollGone}
+            </p>
+            <Button
+              variant="outline"
+              size="sm"
+              className="shrink-0 self-start bg-card sm:self-auto pointer-coarse:h-10"
+              onClick={() => window.location.reload()}
+            >
+              {t.batch.reload}
+            </Button>
+          </div>
+        ) : (
+          running && (
+            <p
+              className="text-[13px] leading-5 text-muted-foreground"
+              aria-live="polite"
+            >
+              {stale ? t.batch.pollError : t.batch.runningHint}
+            </p>
+          )
         )}
         {!batch.canManage && (
           <p className="text-[13px] leading-5 text-muted-foreground">
@@ -172,7 +254,9 @@ export function BatchSummary({
         <CollapsibleContent className="flex flex-col gap-4 px-4 pb-4 lg:px-5 lg:pb-5">
           <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
             <Fact label={t.batch.createdAt}>
-              <RelativeTime value={batch.createdAt} />
+              <time dateTime={batch.createdAt} className="tabular-nums">
+                {`${formatDate(batch.createdAt, timeZone)} ${formatTime(batch.createdAt, timeZone)}`}
+              </time>
             </Fact>
             <Fact label={t.batch.mode}>{t.modes[batch.mode]}</Fact>
             <Fact label={t.batch.aspect}>{batch.aspect}</Fact>
@@ -189,10 +273,18 @@ export function BatchSummary({
           {(batch.userNote || batch.sceneText) && (
             <dl className="grid gap-3 sm:grid-cols-2">
               {batch.userNote && (
-                <Fact label={t.batch.note}>{batch.userNote}</Fact>
+                <Fact label={t.batch.note}>
+                  <span className="font-normal whitespace-pre-line">
+                    {batch.userNote}
+                  </span>
+                </Fact>
               )}
               {batch.sceneText && (
-                <Fact label={t.batch.scene}>{batch.sceneText}</Fact>
+                <Fact label={t.batch.scene}>
+                  <span className="font-normal whitespace-pre-line">
+                    {batch.sceneText}
+                  </span>
+                </Fact>
               )}
             </dl>
           )}
@@ -208,6 +300,7 @@ export function BatchSummary({
               </div>
             </div>
           )}
+          <FinalPrompt items={items} />
         </CollapsibleContent>
       </Collapsible>
     </Card>

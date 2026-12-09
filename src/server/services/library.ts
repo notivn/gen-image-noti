@@ -38,7 +38,12 @@ import type {
   ItemStatus,
   ProviderPref,
 } from "@/server/db/enums"
-import type { LibraryFilters, LibraryScope } from "@/lib/schemas/library"
+import {
+  needsEditToRetry,
+  WAITING_ACCOUNT_CODE,
+  type LibraryFilters,
+  type LibraryScope,
+} from "@/lib/schemas/library"
 import { library as t } from "@/lib/i18n/vi/library"
 import { recomputeBatch } from "@/server/generation/batch-state"
 import { getSetting } from "@/server/settings/app-settings"
@@ -85,6 +90,22 @@ export interface BatchCard {
   templateName: string | null
   /** thumb asset ids of the first (up to 4) finished images, by item order (current version) */
   thumbAssetIds: string[]
+  /** the uploaded photo the batch started from (feedback: source, compose: product) */
+  inputAssetId: string | null
+  /** user note (feedback) or scene text (compose), for the card subtitle */
+  note: string | null
+  /** first failure of the batch (null when no item failed) */
+  failure: BatchFailure | null
+  /** owner or admin: may retry, cancel, delete, apply logos */
+  canManage: boolean
+}
+
+export interface BatchFailure {
+  errorCode: string | null
+  /** Vietnamese reason of the first failed item */
+  message: string
+  /** content refused / no image: retrying the same request cannot help, the prompt or photo must change */
+  editToRetry: boolean
 }
 
 export interface ItemVersionView {
@@ -102,10 +123,14 @@ export interface BatchItemView {
   idx: number
   status: ItemStatus
   provider: string | null
+  /** worker / gateway code of a failure, or WAITING_ACCOUNT_CODE while the item waits for an AI account */
+  errorCode: string | null
   /** Vietnamese failure reason (null while waiting for an account) */
   errorMessage: string | null
-  /** set while the item waits for a free AI account (neutral state, not a failure) */
+  /** worker's detail while the item waits for a free AI account (neutral state, not a failure; may be null) */
   waitingReason: string | null
+  /** final prompt sent to the AI (detail page only; null until the item started) */
+  promptFinal?: string | null
   /** current version */
   thumbAssetId: string | null
   outputAssetId: string | null
@@ -133,8 +158,6 @@ export interface BatchDetail extends BatchCard {
   productAssetId: string | null
   logoPresetName: string | null
   finishedAt: string | null
-  /** owner or admin: may retry, cancel, delete, apply logos */
-  canManage: boolean
   items: BatchItemView[]
 }
 
@@ -143,6 +166,7 @@ export interface BatchStatusItem {
   idx: number
   status: ItemStatus
   provider: string | null
+  errorCode: string | null
   errorMessage: string | null
   waitingReason: string | null
   thumbAssetId: string | null
@@ -175,7 +199,7 @@ export const TERMINAL_ITEM_STATUSES: readonly ItemStatus[] = [
 ]
 
 /** errorCode the worker writes while an item waits for a free AI account (team brief). */
-export const WAITING_ACCOUNT_CODE = "waiting_account"
+export { WAITING_ACCOUNT_CODE }
 
 /** WHERE for the batches a viewer may see (null = no restriction). */
 export function batchVisibility(
@@ -211,25 +235,35 @@ export function defaultScope(viewer: LibraryViewer): LibraryScope {
   return viewer.role === "admin" ? "all" : "mine"
 }
 
-/** Split the worker's errorCode/errorMessage into a failure reason or a neutral waiting reason. */
+/**
+ * Split the worker's errorCode/errorMessage into a failure (code + reason) or a neutral wait for an AI account
+ * (errorCode WAITING_ACCOUNT_CODE + the worker's own detail, null when it wrote none). The UI decides on the CODE,
+ * never on the text.
+ */
 export function itemMessages(i: {
   status: string
   errorCode: string | null
   errorMessage: string | null
-}): { errorMessage: string | null; waitingReason: string | null } {
+}): {
+  errorCode: string | null
+  errorMessage: string | null
+  waitingReason: string | null
+} {
   if (i.errorCode === WAITING_ACCOUNT_CODE && i.status === "queued") {
     return {
+      errorCode: WAITING_ACCOUNT_CODE,
       errorMessage: null,
-      waitingReason: i.errorMessage || t.item.waitingAccount,
+      waitingReason: i.errorMessage || null,
     }
   }
   if (i.status === "failed") {
     return {
+      errorCode: i.errorCode,
       errorMessage: i.errorMessage || t.item.failedFallback,
       waitingReason: null,
     }
   }
-  return { errorMessage: null, waitingReason: null }
+  return { errorCode: null, errorMessage: null, waitingReason: null }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -374,6 +408,10 @@ const cardColumns = {
   ownerId: generationBatches.ownerId,
   ownerName: user.name,
   templateName: promptTemplates.name,
+  sourceAssetId: generationBatches.sourceAssetId,
+  productAssetId: generationBatches.productAssetId,
+  userNote: generationBatches.userNote,
+  sceneText: generationBatches.sceneText,
 }
 
 type CardRow = {
@@ -387,9 +425,18 @@ type CardRow = {
   ownerId: string | null
   ownerName: string | null
   templateName: string | null
+  sourceAssetId: string | null
+  productAssetId: string | null
+  userNote: string | null
+  sceneText: string | null
 }
 
-function toCard(r: CardRow, thumbs: string[]): BatchCard {
+function toCard(
+  viewer: LibraryViewer,
+  r: CardRow,
+  thumbs: string[],
+  failure: BatchFailure | null = null
+): BatchCard {
   return {
     id: r.id,
     mode: r.mode as GenerationMode,
@@ -402,7 +449,44 @@ function toCard(r: CardRow, thumbs: string[]): BatchCard {
     ownerName: r.ownerName,
     templateName: r.templateName,
     thumbAssetIds: thumbs,
+    inputAssetId: r.sourceAssetId ?? r.productAssetId,
+    note: r.userNote?.trim() || r.sceneText?.trim() || null,
+    failure,
+    canManage: canManageBatch(viewer, r.ownerId),
   }
+}
+
+/** First failed item (by order) of each batch that has failures: the reason a card shows. */
+async function firstFailures(
+  batchIds: string[],
+  tx: DbOrTx
+): Promise<Map<string, BatchFailure>> {
+  const out = new Map<string, BatchFailure>()
+  if (batchIds.length === 0) return out
+  const rows = await tx
+    .selectDistinctOn([generationItems.batchId], {
+      batchId: generationItems.batchId,
+      status: generationItems.status,
+      errorCode: generationItems.errorCode,
+      errorMessage: generationItems.errorMessage,
+    })
+    .from(generationItems)
+    .where(
+      and(
+        inArray(generationItems.batchId, batchIds),
+        eq(generationItems.status, "failed")
+      )
+    )
+    .orderBy(asc(generationItems.batchId), asc(generationItems.idx))
+  for (const r of rows) {
+    const m = itemMessages(r)
+    out.set(r.batchId, {
+      errorCode: m.errorCode,
+      message: m.errorMessage ?? t.item.failedFallback,
+      editToRetry: needsEditToRetry(m.errorCode),
+    })
+  }
+  return out
 }
 
 async function firstThumbs(
@@ -547,7 +631,13 @@ export async function listBatchPage(
     page.map((r) => r.id),
     tx
   )
-  const items = page.map((r) => toCard(r, thumbs.get(r.id) ?? []))
+  const failures = await firstFailures(
+    page.filter((r) => r.failedCount > 0).map((r) => r.id),
+    tx
+  )
+  const items = page.map((r) =>
+    toCard(viewer, r, thumbs.get(r.id) ?? [], failures.get(r.id) ?? null)
+  )
   const last = page[page.length - 1]
   return {
     items,
@@ -708,12 +798,8 @@ export async function getBatchDetail(
       ...cardColumns,
       aspect: generationBatches.aspect,
       providerPref: generationBatches.providerPref,
-      userNote: generationBatches.userNote,
-      sceneText: generationBatches.sceneText,
       templateId: generationBatches.templateId,
       characterId: generationBatches.characterId,
-      sourceAssetId: generationBatches.sourceAssetId,
-      productAssetId: generationBatches.productAssetId,
       logoPresetId: generationBatches.logoPresetId,
       finishedAt: generationBatches.finishedAt,
     })
@@ -747,7 +833,7 @@ export async function getBatchDetail(
         .limit(1)
     : []
   const items = await tx
-    .select(itemColumns)
+    .select({ ...itemColumns, promptFinal: generationItems.promptFinal })
     .from(generationItems)
     .where(eq(generationItems.batchId, batchId))
     .orderBy(asc(generationItems.idx))
@@ -772,6 +858,7 @@ export async function getBatchDetail(
       status: i.status as ItemStatus,
       provider: i.provider,
       ...itemMessages(i),
+      promptFinal: i.promptFinal ?? null,
       thumbAssetId: done ? cur.thumbAssetId : null,
       outputAssetId: done ? cur.outputAssetId : null,
       width: fact?.width ?? null,
@@ -793,8 +880,20 @@ export async function getBatchDetail(
     .filter((i) => i.status === "done" && i.thumbAssetId)
     .slice(0, 4)
     .map((i) => i.thumbAssetId!)
+  const firstFailed = views.find((v) => v.status === "failed")
   return {
-    ...toCard(row, thumbs),
+    ...toCard(
+      viewer,
+      row,
+      thumbs,
+      firstFailed
+        ? {
+            errorCode: firstFailed.errorCode,
+            message: firstFailed.errorMessage ?? t.item.failedFallback,
+            editToRetry: needsEditToRetry(firstFailed.errorCode),
+          }
+        : null
+    ),
     aspect: row.aspect as AspectRatio,
     providerPref: row.providerPref as ProviderPref,
     userNote: row.userNote,
@@ -807,7 +906,6 @@ export async function getBatchDetail(
     productAssetId: row.productAssetId,
     logoPresetName: preset?.name ?? null,
     finishedAt: row.finishedAt ? row.finishedAt.toISOString() : null,
-    canManage: canManageBatch(viewer, row.ownerId),
     items: views,
   }
 }

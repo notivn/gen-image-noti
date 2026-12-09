@@ -31,7 +31,6 @@ export const overview = {
     emptyTitle: "Chưa có lô ảnh nào",
     emptyDescription:
       "Chọn 1 ảnh gốc và 1 prompt mẫu, hệ thống tạo 1-20 ảnh feedback khác nhau.",
-    emptyAction: "Tạo lô ảnh đầu tiên",
   },
   aiHealth: {
     title: "Tài khoản AI",
