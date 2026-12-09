@@ -1,0 +1,48 @@
+# Vendored UI from Ads-Agent-Simple
+
+Source: `notivn/Ads-Agent-Simple` · **v0.19.0** · commit **`9b85898`** · copied 2026-12-09 (Giai đoạn 0, foundation).
+Rule: the vendored code is the source of truth for the noti.vn look (`.agents/references/noti-design-system.md`).
+Do not redraw; prefer changing the call site. A forced change to a vendored file is marked `// GEN-IMAGE: reason`
+in the code and listed below. Files not listed here are byte-identical to the source at `9b85898`.
+
+## Design system, layout, theme (verbatim)
+
+| Our path | Notes |
+|---|---|
+| `src/app/globals.css`, `src/app/fonts.ts` | verbatim |
+| `src/app/layout.tsx`, `src/app/error.tsx`, `src/app/global-error.tsx`, `src/app/not-found.tsx` | verbatim; text comes from `src/lib/i18n/vi/common.ts` (product name "Gen Image by noti.vn") |
+| `src/components/theme-provider.tsx` | verbatim |
+| `src/components/ui/*.tsx` (43 files) | verbatim (Ads Agent density changes of `card`, `field`, `select` included) |
+| `src/hooks/use-mobile.ts` | verbatim |
+| `public/brand/*.png` | verbatim (noti.vn logo, favicon) |
+| `components.json`, `.prettierrc`, `.gitattributes`, `postcss.config.mjs` | verbatim |
+
+Removed on purpose: `src/components/ui/chart.tsx` (needs `recharts`, no chart in this app).
+
+## `src/components/app/*`
+
+| File | Change |
+|---|---|
+| `app-shell.tsx` | GEN-IMAGE: no system notices, legal links, feedback button, page guide, stop-all, approvals badge (features this app does not have). Nav = Tổng quan, Tạo ảnh, Thư viện, Kho + group Quản trị (from `src/lib/nav.ts`). |
+| `bottom-nav.tsx` | GEN-IMAGE: tabs Tổng quan · Tạo ảnh · Thư viện · Kho · Menu; Menu sheet without legal links / guide. |
+| `nav.ts` | re-export of `src/lib/nav.ts` (comment only). |
+| `nav-icons.ts` | GEN-IMAGE: icon set of this app's nav (names verified in `@hugeicons/core-free-icons` 4.3.5). |
+| `status.ts` | GEN-IMAGE: status kinds `batch`, `item`, `aiAccount` (types from `src/server/db/enums.ts`, type-only import); labels in `common.status`. |
+| `types.ts` | GEN-IMAGE: `AppRole` re-exported from `src/lib/nav.ts`. |
+| `index.ts` | GEN-IMAGE: exports of the modules not vendored here removed. |
+| `transparency.ts` | GEN-IMAGE: storage key / event `gen-image:transparency`. |
+| `brand-logo.tsx`, `page-header.tsx`, `select-all-row.tsx`, `tone-badge.tsx` | comments only (no em dash, no Ads Agent wording). |
+
+Not vendored (Ads Agent features absent here): `legal-links`, `kpi-card`, `feedback-button`, `page-guide`,
+`guide-state`, `filter-bar`, `notices`, `stop-all`, live approvals, chat / agent widgets.
+
+## Other files ported from the same commit
+
+| Our path | Change |
+|---|---|
+| `src/hooks/use-now.ts` | comments only |
+| `src/app/(auth)/**` | Telegram login, onboarding redirect and Ads wording removed; `backup-codes.tsx` GEN-IMAGE: download name `gen-image-ma-du-phong.txt` |
+| `src/app/(dashboard)/account/*` | Zalo links and notification preferences cards removed; activity labels from `account.activity.actions` |
+| `src/app/(dashboard)/settings/users/*` | moved from `/users`; no Telegram / Zalo / approvals / sessions sheet / delete |
+| `src/lib/format-ip.ts` (+ test), `src/lib/update-types.ts`, `src/lib/version.ts` | verbatim / comments; `APP_VERSION` from `package.json` |
+| `eslint.config.mjs`, `next.config.ts`, `vitest.config.ts`, `playwright.config.ts`, `scripts/e2e-env.mjs`, `docker-compose.dev.yml`, `drizzle.config.ts` | adapted (import boundaries of AGENTS.md rule 7, DB names `gen_image_test` / `gen_image_e2e`, port 3100 / e2e 3290, no Ads mocks) |

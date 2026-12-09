@@ -28,3 +28,6 @@ __pycache__/
 # os
 .DS_Store
 Thumbs.db
+
+# scratch / e2e output
+tmp/

@@ -1,0 +1,25 @@
+# Build context of the app image: source only. Never send secrets, data or local build output to the daemon.
+.git
+.env
+.env.*
+!.env.example
+.claude
+.agents
+secrets/
+data/
+backups/
+media/
+tmp/
+node_modules/
+.next/
+dist/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+# the gateways have their own images (gateway/*/Dockerfile)
+gateway/
+**/__pycache__/
+**/.venv/
+.DS_Store
+Thumbs.db

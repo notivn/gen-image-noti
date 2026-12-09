@@ -1,0 +1,80 @@
+// Kho read models (Nhân vật, Logo, Prompt mẫu) for the /assets tabs. Framework-free, read-only: the Kho is shared by
+// the team (every signed-in user may list it). Create / edit / hide live in the assets feature services.
+import { and, asc, desc, eq } from "drizzle-orm"
+
+import { db, type DbOrTx } from "@/server/db"
+import { characters, logoPresets, promptTemplates } from "@/server/db/schema"
+import type { GenerationMode } from "@/server/db/enums"
+
+export interface CharacterCard {
+  id: string
+  name: string
+  tags: string[]
+  assetId: string
+}
+
+export interface LogoPresetCard {
+  id: string
+  name: string
+  assetId: string
+  isDefault: boolean
+}
+
+export interface PromptTemplateCard {
+  id: string
+  name: string
+  description: string
+  mode: GenerationMode
+  active: boolean
+}
+
+export async function listCharacters(
+  opts: { includeHidden?: boolean } = {},
+  tx: DbOrTx = db
+): Promise<CharacterCard[]> {
+  return tx
+    .select({
+      id: characters.id,
+      name: characters.name,
+      tags: characters.tags,
+      assetId: characters.assetId,
+    })
+    .from(characters)
+    .where(opts.includeHidden ? undefined : eq(characters.hidden, false))
+    .orderBy(desc(characters.createdAt))
+}
+
+export async function listLogoPresets(
+  tx: DbOrTx = db
+): Promise<LogoPresetCard[]> {
+  return tx
+    .select({
+      id: logoPresets.id,
+      name: logoPresets.name,
+      assetId: logoPresets.assetId,
+      isDefault: logoPresets.isDefault,
+    })
+    .from(logoPresets)
+    .orderBy(desc(logoPresets.isDefault), asc(logoPresets.name))
+}
+
+/** Admins see inactive templates too; staff only the active ones. */
+export async function listPromptTemplates(
+  opts: { includeInactive?: boolean } = {},
+  tx: DbOrTx = db
+): Promise<PromptTemplateCard[]> {
+  const rows = await tx
+    .select({
+      id: promptTemplates.id,
+      name: promptTemplates.name,
+      description: promptTemplates.description,
+      mode: promptTemplates.mode,
+      active: promptTemplates.active,
+    })
+    .from(promptTemplates)
+    .where(
+      opts.includeInactive ? undefined : and(eq(promptTemplates.active, true))
+    )
+    .orderBy(asc(promptTemplates.mode), asc(promptTemplates.sort))
+  return rows.map((r) => ({ ...r, mode: r.mode as GenerationMode }))
+}
