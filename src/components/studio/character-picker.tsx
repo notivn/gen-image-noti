@@ -8,10 +8,12 @@ import {
   ZoomInAreaIcon,
   Tick02Icon,
   UserAdd01Icon,
+  UserGroupIcon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { cn } from "cn"
 
+import { EmptyState } from "@/components/app"
 import { ZoomableImage } from "@/components/media"
 import { ImageUploadField, type UploadedImage } from "@/components/upload"
 import { Button } from "@/components/ui/button"
@@ -68,15 +70,18 @@ export function CharacterPicker({
   return (
     <div className="flex flex-col gap-4">
       {characters.length === 0 && !uploading && (
-        <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed px-4 py-5 text-center">
-          <p className="text-sm font-medium">{t.emptyTitle}</p>
-          <p className="max-w-sm text-[13px] text-muted-foreground">
-            {t.emptyDescription}
-          </p>
-          <Button asChild variant="link" size="sm" className="h-auto">
-            <Link href="/assets?tab=characters">{t.openLibrary}</Link>
-          </Button>
-        </div>
+        <EmptyState
+          bordered
+          icon={UserGroupIcon}
+          title={t.emptyTitle}
+          description={t.emptyDescription}
+          className="rounded-2xl p-5 md:p-6"
+          action={
+            <Button asChild variant="outline" className="pointer-coarse:h-10">
+              <Link href="/assets?tab=characters">{t.openLibrary}</Link>
+            </Button>
+          }
+        />
       )}
       <div
         role="radiogroup"
@@ -129,7 +134,7 @@ export function CharacterPicker({
                   loading="lazy"
                   className="aspect-square w-full object-cover"
                 />
-                <span className="block truncate px-2 py-1.5 text-left text-xs font-medium">
+                <span className="line-clamp-2 min-h-11 px-2 py-1.5 text-left text-xs leading-4 font-medium break-words">
                   {c.name}
                 </span>
               </button>
@@ -149,13 +154,13 @@ export function CharacterPicker({
                 images={gallery}
                 index={i}
                 label={studio.upload.previewAlt(c.name)}
-                className="absolute top-1 right-1 flex size-10 items-center justify-center rounded-full"
+                className="absolute top-0.5 right-0.5 flex size-10 items-center justify-center rounded-full"
               >
-                <span className="flex size-7 items-center justify-center rounded-full bg-background/85 shadow-sm">
+                <span className="flex size-8 items-center justify-center rounded-full bg-background/85 shadow-sm ring-1 ring-foreground/10 pointer-coarse:size-10">
                   <HugeiconsIcon
                     icon={ZoomInAreaIcon}
                     strokeWidth={2}
-                    className="size-3.5"
+                    className="size-4"
                     aria-hidden
                   />
                 </span>

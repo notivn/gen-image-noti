@@ -1,6 +1,9 @@
 "use client"
 
 // Number of images (1-20): - / value / + stepper with 44px targets + quick chips 1 / 4 / 8 / 12 / 20.
+// The input keeps what is typed (it may be empty or out of range for a moment); a valid number updates the form
+// right away, anything else is clamped / restored on blur or Enter.
+import * as React from "react"
 import { Add01Icon, MinusSignIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { cn } from "cn"
@@ -28,6 +31,14 @@ export function CountPicker({
     onChange(
       Math.min(BATCH_COUNT_MAX, Math.max(BATCH_COUNT_MIN, Math.round(n)))
     )
+  // text being typed; null = show `value`
+  const [draft, setDraft] = React.useState<string | null>(null)
+  function commit() {
+    if (draft === null) return
+    const n = Number(draft)
+    if (draft.trim() !== "" && Number.isFinite(n)) set(n)
+    setDraft(null)
+  }
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
       <div className="flex items-center gap-2">
@@ -37,7 +48,10 @@ export function CountPicker({
           size="icon-lg"
           className="size-11"
           aria-label={t.decrease}
-          onClick={() => set(value - 1)}
+          onClick={() => {
+            setDraft(null)
+            set(value - 1)
+          }}
           disabled={value <= BATCH_COUNT_MIN}
         >
           <HugeiconsIcon icon={MinusSignIcon} strokeWidth={2} aria-hidden />
@@ -48,10 +62,25 @@ export function CountPicker({
           inputMode="numeric"
           min={BATCH_COUNT_MIN}
           max={BATCH_COUNT_MAX}
-          value={value}
+          value={draft ?? String(value)}
           onChange={(e) => {
-            const n = Number(e.target.value)
-            if (Number.isFinite(n) && e.target.value !== "") set(n)
+            const raw = e.target.value
+            setDraft(raw)
+            const n = Number(raw)
+            if (
+              raw !== "" &&
+              Number.isInteger(n) &&
+              n >= BATCH_COUNT_MIN &&
+              n <= BATCH_COUNT_MAX
+            )
+              onChange(n)
+          }}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault()
+              commit()
+            }
           }}
           className="h-11 w-16 rounded-xl border border-input bg-transparent text-center text-lg font-semibold tabular-nums outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/20 dark:bg-input/30 [&::-webkit-inner-spin-button]:appearance-none"
         />
@@ -61,7 +90,10 @@ export function CountPicker({
           size="icon-lg"
           className="size-11"
           aria-label={t.increase}
-          onClick={() => set(value + 1)}
+          onClick={() => {
+            setDraft(null)
+            set(value + 1)
+          }}
           disabled={value >= BATCH_COUNT_MAX}
         >
           <HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden />
@@ -75,7 +107,10 @@ export function CountPicker({
             variant="outline"
             size="sm"
             aria-pressed={value === n}
-            onClick={() => set(n)}
+            onClick={() => {
+              setDraft(null)
+              set(n)
+            }}
             className={cn(
               "h-10 min-w-11 tabular-nums sm:h-9",
               value === n &&

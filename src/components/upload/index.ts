@@ -4,8 +4,12 @@ export {
   type ImageUploadFieldProps,
 } from "./image-upload-field"
 export {
+  isHeicFile,
   prepareImage,
   scaledSize,
+  UPLOAD_ACCEPT,
+  UPLOAD_TIMEOUT_MS,
+  uploadFileName,
   uploadImage,
   UploadClientError,
   type UploadedImage,

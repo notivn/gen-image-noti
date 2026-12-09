@@ -9,6 +9,7 @@ export const studio = {
     label: "Chế độ tạo ảnh",
     feedback: "Feedback từ ảnh gốc",
     compose: "Ghép UGC",
+    switching: "Đang chuyển chế độ…",
   },
   placeholder: {
     feedbackTitle: "Chọn ảnh gốc để bắt đầu",
@@ -48,7 +49,7 @@ export const studio = {
     logoHint: "Logo chèn theo vị trí và độ mờ của mẫu logo.",
     metadata: "Metadata",
     metadataHint:
-      "Tự xoá metadata AI và ghi thông tin máy chụp ngẫu nhiên. Đã gỡ watermark hiển thị và metadata AI.",
+      "Ảnh tạo ra sẽ được gỡ watermark hiển thị và metadata AI, rồi ghi thông tin máy chụp ngẫu nhiên.",
   },
 
   steps: {
@@ -67,6 +68,9 @@ export const studio = {
     change: "Đổi ảnh",
     remove: "Bỏ ảnh",
     leaveWarning: "Ảnh đang tải lên. Rời trang sẽ huỷ việc tải.",
+    cancel: "Huỷ tải lên",
+    canceled: "Đã huỷ tải ảnh lên.",
+    timeout: "Tải ảnh lên quá lâu. Kiểm tra mạng rồi thử lại.",
     previewAlt: (label: string) => `Ảnh đã tải lên - ${label}`,
     failed: "Không tải được ảnh lên. Kiểm tra mạng rồi thử lại.",
     errors: {
@@ -91,8 +95,11 @@ export const studio = {
     title: "Tô vùng đồ vật",
     description:
       "Tô lên đồ vật để AI nhận đúng vật. Dùng 2 ngón để phóng to, di chuyển.",
-    hint: "Tô đồ vật giúp AI hiểu đúng",
+    hint: "Tô đồ vật giúp AI hiểu đúng sản phẩm.",
+    droppedOnPhotoChange:
+      "Bạn vừa đổi ảnh nên vùng tô cũ đã được bỏ. Bấm Tô đồ vật để tô lại.",
     painted: "Đã tô đồ vật",
+    tools: "Công cụ tô",
     brush: "Bút",
     eraser: "Tẩy",
     pan: "Di chuyển",
@@ -100,6 +107,8 @@ export const studio = {
     sizes: { s: "Nhỏ", m: "Vừa", l: "Lớn" },
     undo: "Hoàn tác",
     redo: "Làm lại",
+    undoShortcut: "Hoàn tác (Ctrl+Z)",
+    redoShortcut: "Làm lại (Ctrl+Shift+Z)",
     clear: "Xoá hết",
     zoomIn: "Phóng to",
     zoomOut: "Thu nhỏ",
@@ -111,6 +120,11 @@ export const studio = {
     saving: "Đang lưu vùng tô…",
     canvasLabel: "Vùng vẽ: kéo để tô lên đồ vật",
     remove: "Bỏ vùng tô",
+    discardTitle: "Bỏ các nét vừa tô?",
+    discardDescription:
+      "Những gì bạn tô trong lần này sẽ mất. Vùng tô đã lưu trước đó vẫn giữ nguyên.",
+    discardConfirm: "Bỏ nét tô",
+    keepPainting: "Tiếp tục tô",
   },
 
   templates: {
@@ -124,6 +138,11 @@ export const studio = {
     emptyAdminAction: "Tạo prompt mẫu",
     emptyStaff: "Nhờ quản trị viên thêm prompt mẫu trong Kho.",
     promptDialogTitle: (name: string) => `Prompt: ${name}`,
+    promptVariationsTitle: "Các biến thể",
+    promptVariationsHint:
+      "Mỗi ảnh trong lô dùng 1 biến thể khác nhau (viết bằng tiếng Anh cho AI).",
+    promptNoVariations: "Mẫu này chưa có biến thể: mọi ảnh dùng cùng prompt.",
+    promptFull: "Xem prompt đầy đủ (tiếng Anh)",
     previewAlt: (name: string) => `Ảnh minh họa mẫu ${name}`,
     required: "Chọn 1 prompt mẫu.",
   },
@@ -202,13 +221,30 @@ export const studio = {
     previewEmpty: "Ảnh bạn chọn sẽ hiện ở đây.",
     willSend: "AI sẽ nhận",
     honesty:
-      "Đã gỡ watermark hiển thị và metadata AI. Watermark vô hình (SynthID) vẫn còn.",
+      "Ảnh tạo ra sẽ được gỡ watermark hiển thị và metadata AI. Watermark vô hình (SynthID) vẫn còn.",
   },
 
   submit: (n: number) => `Tạo ${n} ảnh`,
   submitting: "Đang tạo lô…",
-  submitted: (n: number) => `Đã xếp ${n} ảnh vào hàng đợi`,
+  submitted: (n: number) => `Đã xếp ${n} ảnh vào hàng đợi.`,
   draftRestored: "Đã khôi phục biểu mẫu đang làm dở.",
+  draftReset: "Bắt đầu lại",
+  dismiss: "Đóng thông báo",
+
+  /** "Tạo lại với cài đặt này" (/studio?from=<batchId>) */
+  prefill: {
+    loaded: "Đã điền sẵn cài đặt của lô cũ. Kiểm tra lại rồi bấm Tạo.",
+    notFound:
+      "Không mở được lô ảnh cũ (đã xoá hoặc bạn không có quyền xem). Biểu mẫu để trống.",
+    photoMissing:
+      "Ảnh của lô cũ không còn hoặc bạn không dùng lại được. Hãy tải ảnh lên lại.",
+    maskMissing: "Vùng tô của lô cũ không còn. Hãy tô lại đồ vật nếu cần.",
+    characterMissing:
+      "Nhân vật của lô cũ không còn hoặc bạn không dùng lại được. Hãy chọn nhân vật khác.",
+    templateMissing:
+      "Prompt mẫu của lô cũ không còn hoặc đã tắt. Hãy chọn mẫu khác.",
+    logoMissing: "Mẫu logo của lô cũ không còn. Đã chọn Không chèn logo.",
+  },
 
   /** kiểm tra phía server (createBatchAction) */
   validation: {
@@ -216,12 +252,13 @@ export const studio = {
     sourceRequired: "Tải lên 1 ảnh gốc.",
     productRequired: "Tải lên ảnh đồ vật.",
     characterRequired: "Chọn hoặc tải lên 1 nhân vật.",
-    sceneRequired: "Mô tả ảnh tạo ra (ví dụ: đang cầm trên tay).",
+    sceneRequired: "Nhập mô tả ảnh, ví dụ: đang cầm trên tay.",
     templateRequired: "Chọn 1 prompt mẫu.",
     count: "Số lượng từ 1 đến 20 ảnh.",
     tooManyBatches: (minutes: number) =>
       `Bạn đã tạo nhiều lô trong thời gian ngắn. Thử lại sau khoảng ${minutes} phút.`,
     textTooLong: "Tối đa 1000 ký tự.",
+    characterNameTooLong: "Tên nhân vật tối đa 80 ký tự.",
     assetMissing: "Ảnh đã tải lên không còn. Hãy tải lại ảnh.",
     templateMissing: "Prompt mẫu không còn hoặc đã tắt. Chọn mẫu khác.",
     templateMode: "Prompt mẫu này dành cho chế độ khác.",

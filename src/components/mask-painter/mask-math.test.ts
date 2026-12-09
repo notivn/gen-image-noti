@@ -15,6 +15,10 @@ import {
   MAX_ZOOM,
   nextGesture,
   pinchView,
+  PROXY_MAX_EDGE,
+  PROXY_MAX_PIXELS,
+  proxyScale,
+  proxySize,
   pushAction,
   redo,
   replayPlan,
@@ -224,5 +228,40 @@ describe("gesture state machine", () => {
     expect(
       nextGesture(s.state, { type: "up", pointerId: 7, pointers: 0 })
     ).toEqual({ state: idle })
+  })
+})
+
+describe("proxy canvas size", () => {
+  it("keeps normal photos at full resolution", () => {
+    expect(proxyScale({ width: 2048, height: 1536 })).toBe(1)
+    expect(proxySize({ width: 3000, height: 4000 })).toEqual({
+      scale: 1,
+      width: 3000,
+      height: 4000,
+    })
+  })
+
+  it("caps the long edge", () => {
+    const s = proxySize({ width: 8192, height: 1024 })
+    expect(s.width).toBeLessThanOrEqual(PROXY_MAX_EDGE)
+    expect(s.width).toBe(4096)
+    expect(s.height).toBe(512)
+  })
+
+  it("caps the pixel count", () => {
+    const s = proxySize({ width: 4096, height: 4096 })
+    expect(s.width * s.height).toBeLessThanOrEqual(PROXY_MAX_PIXELS)
+    expect(s.width).toBe(s.height)
+    const big = proxySize({ width: 8192, height: 8192 })
+    expect(big.width * big.height).toBeLessThanOrEqual(PROXY_MAX_PIXELS)
+    expect(Math.max(big.width, big.height)).toBeLessThanOrEqual(PROXY_MAX_EDGE)
+  })
+
+  it("survives degenerate sizes", () => {
+    expect(proxySize({ width: 0, height: 0 })).toEqual({
+      scale: 1,
+      width: 1,
+      height: 1,
+    })
   })
 })

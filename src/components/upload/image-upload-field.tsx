@@ -1,7 +1,9 @@
 "use client"
 
-// One-photo upload field (dropzone + file picker + camera on phones) with upload progress, client-side downscale and
-// a zoomable preview once uploaded. Style: noti dropzone (noti-design-system.md "Upload dropzone").
+// One-photo upload field (dropzone + file picker + camera on phones) with upload progress + "Huỷ tải lên", client-side
+// downscale / HEIC -> JPEG and a zoomable preview once uploaded. Style: noti dropzone (noti-design-system.md "Upload
+// dropzone"). The hidden <input type="file"> elements are out of the tab order and the accessibility tree: the
+// visible buttons open them.
 import * as React from "react"
 import {
   Camera01Icon,
@@ -19,6 +21,8 @@ import { studio } from "@/lib/i18n/vi/studio"
 
 import {
   prepareImage,
+  UPLOAD_ACCEPT,
+  uploadFileName,
   uploadImage,
   UploadClientError,
   type UploadedImage,
@@ -71,27 +75,40 @@ export function ImageUploadField({
 
   async function handleFile(file: File | undefined | null) {
     if (!file) return
+    // a new pick replaces an upload still in flight
+    abortRef.current?.abort()
+    const ctrl = new AbortController()
+    abortRef.current = ctrl
     setError(null)
     setProgress(0)
     onUploadingChange?.(true)
-    const ctrl = new AbortController()
-    abortRef.current = ctrl
     try {
       const blob = await prepareImage(file, maxEdge)
       const uploaded = await uploadImage(blob, kind, {
-        onProgress: setProgress,
+        onProgress: (pct) => {
+          if (!ctrl.signal.aborted) setProgress(pct)
+        },
         signal: ctrl.signal,
-        fileName: file.name || `${kind}.jpg`,
+        fileName: uploadFileName(file.name, blob, `${kind}.jpg`),
       })
-      onChange(uploaded)
+      // cancelled (or replaced, or the field unmounted) after the server answered: keep the old value
+      if (!ctrl.signal.aborted) onChange(uploaded)
     } catch (e) {
       if (!ctrl.signal.aborted)
         setError(e instanceof UploadClientError ? e.message : t.failed)
     } finally {
-      setProgress(null)
       onUploadingChange?.(false)
-      abortRef.current = null
+      if (abortRef.current === ctrl) {
+        abortRef.current = null
+        setProgress(null)
+      }
     }
+  }
+
+  function cancelUpload() {
+    abortRef.current?.abort()
+    abortRef.current = null
+    setProgress(null)
   }
 
   // A file picked before hydration (slow phone, server-rendered input) fires no React onChange: pick it up on mount.
@@ -116,10 +133,10 @@ export function ImageUploadField({
         ref={fileRef}
         id={id}
         type="file"
-        accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
+        accept={UPLOAD_ACCEPT}
         className="sr-only"
         tabIndex={-1}
-        aria-describedby={describedBy}
+        aria-hidden
         onChange={(e) => {
           void handleFile(e.target.files?.[0])
           e.target.value = ""
@@ -154,6 +171,14 @@ export function ImageUploadField({
           {progress === 0 ? t.preparing : t.uploading(progress)}
         </p>
         <Progress value={progress} className="w-full max-w-xs" />
+        <Button
+          type="button"
+          variant="ghost"
+          className="pointer-coarse:h-10"
+          onClick={cancelUpload}
+        >
+          {t.cancel}
+        </Button>
         {inputs}
       </div>
     )

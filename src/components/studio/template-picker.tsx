@@ -2,15 +2,25 @@
 
 // Prompt template picker: horizontally scrolling cards on phones, a grid on wider screens (product.md §4.1). Each
 // card shows name, one-line description, variation count / default count and the preview image if the admin set one;
-// "Xem prompt" opens the (read-only) prompt text.
+// "Xem prompt" opens the (read-only) template: Vietnamese description and the variation list first, the full English
+// prompt collapsed below.
 import * as React from "react"
-import { Tick02Icon, ViewIcon } from "@hugeicons/core-free-icons"
+import {
+  ArrowDown01Icon,
+  Tick02Icon,
+  ViewIcon,
+} from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { cn } from "cn"
 
 import { ZoomableImage } from "@/components/media"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible"
 import {
   Dialog,
   DialogContent,
@@ -185,13 +195,60 @@ export function TemplatePicker({
                   />
                 </ZoomableImage>
               )}
-              <pre className="max-h-[50dvh] overflow-y-auto rounded-xl bg-muted p-3 font-mono text-[13px] leading-5 whitespace-pre-wrap">
-                {viewing.body}
-              </pre>
-              <p className="text-[13px] text-muted-foreground">
-                {t.variations(viewing.variationCount)} ·{" "}
-                {t.defaultCount(viewing.defaultCount)}
-              </p>
+              <div className="-mx-1 flex max-h-[55dvh] flex-col gap-4 overflow-y-auto px-1">
+                <section className="flex flex-col gap-2">
+                  <div>
+                    <h3 className="text-sm font-semibold">
+                      {t.promptVariationsTitle}{" "}
+                      <span className="font-normal text-muted-foreground tabular-nums">
+                        ({viewing.variationCount})
+                      </span>
+                    </h3>
+                    <p className="text-[13px] text-muted-foreground">
+                      {viewing.variationCount > 0
+                        ? t.promptVariationsHint
+                        : t.promptNoVariations}
+                    </p>
+                  </div>
+                  {viewing.variations.length > 0 && (
+                    <ol className="flex list-decimal flex-col gap-1.5 rounded-xl bg-muted/60 py-3 pr-3 pl-8 text-[13px] leading-5 marker:text-muted-foreground marker:tabular-nums">
+                      {viewing.variations.map((v, i) => (
+                        <li key={i} lang="en">
+                          {v}
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                  <p className="text-[13px] text-muted-foreground">
+                    {t.defaultCount(viewing.defaultCount)}
+                  </p>
+                </section>
+                <Collapsible>
+                  <CollapsibleTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="group w-full justify-between pointer-coarse:h-10"
+                    >
+                      {t.promptFull}
+                      <HugeiconsIcon
+                        icon={ArrowDown01Icon}
+                        strokeWidth={2}
+                        aria-hidden
+                        className="transition-transform group-data-[state=open]:rotate-180"
+                      />
+                    </Button>
+                  </CollapsibleTrigger>
+                  <CollapsibleContent>
+                    <pre
+                      lang="en"
+                      className="mt-2 rounded-xl bg-muted p-3 font-mono text-[13px] leading-5 whitespace-pre-wrap"
+                    >
+                      {viewing.body}
+                    </pre>
+                  </CollapsibleContent>
+                </Collapsible>
+              </div>
             </>
           )}
         </DialogContent>

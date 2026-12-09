@@ -1,6 +1,8 @@
 // Tạo ảnh (/studio): mode switch + the generation form (product.md §4.1-4.3, ugc-compose.md).
 // Pre-fill from the query string (team brief): ?mode=feedback|compose&template=<id>&count=<n>&character=<id>.
 // Without ?mode the template's own mode wins, and ?character alone opens "Ghép UGC".
+// ?from=<batchId> ("Tạo lại với cài đặt này", optional &count=<n>) copies every setting and input of a batch the
+// user may see (library visibility rules); inputs that cannot be reused are left empty with a short note.
 import type { Metadata } from "next"
 
 import { PageHeader } from "@/components/app"
@@ -9,7 +11,10 @@ import { studio as t } from "@/lib/i18n/vi/studio"
 import { parseStudioPrefill } from "@/lib/schemas/generation"
 import { createBatchAction } from "@/server/actions/generation"
 import { requireUser } from "@/server/auth/session"
-import { getStudioData } from "@/server/generation/studio-data"
+import {
+  getStudioData,
+  getStudioPrefill,
+} from "@/server/generation/studio-data"
 
 import { ModeSwitch, type StudioMode } from "./mode-switch"
 
@@ -24,13 +29,17 @@ export default async function StudioPage({
   const q = await searchParams
   const prefill = parseStudioPrefill(q)
   const data = await getStudioData(user)
+  const batch = prefill.fromBatchId
+    ? await getStudioPrefill(user, prefill.fromBatchId, data)
+    : null
 
   let mode: StudioMode = prefill.mode
   if (!q.mode) {
     const tpl = prefill.templateId
       ? data.templates.find((x) => x.id === prefill.templateId)
       : undefined
-    if (tpl) mode = tpl.mode
+    if (batch) mode = batch.mode
+    else if (tpl) mode = tpl.mode
     else if (prefill.characterId) mode = "compose"
   }
 
@@ -43,6 +52,8 @@ export default async function StudioPage({
       />
       <ModeSwitch value={mode} />
       <StudioForm
+        // a new ?from= (or leaving it) starts a fresh form; switching modes keeps the same one
+        key={prefill.fromBatchId ?? "new"}
         mode={mode}
         data={data}
         isAdmin={user.role === "admin"}
@@ -50,6 +61,8 @@ export default async function StudioPage({
           templateId: prefill.templateId,
           count: prefill.count,
           characterId: prefill.characterId,
+          fromBatchId: prefill.fromBatchId,
+          batch,
         }}
         action={createBatchAction}
       />

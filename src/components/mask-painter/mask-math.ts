@@ -305,3 +305,31 @@ export function nextGesture(
     return { state: { kind: "idle" } }
   return { state: s }
 }
+
+/** Longest edge / pixel count of the painting canvas (iOS Safari refuses canvases above ~16.7M px). */
+export const PROXY_MAX_EDGE = 4096
+export const PROXY_MAX_PIXELS = 16_000_000
+
+/**
+ * Factor (<= 1) from image px to the painting canvas: big photos are painted on a smaller "proxy" canvas, strokes
+ * stay in image px (the context is scaled) and the server resizes the exported mask to the photo size.
+ */
+export function proxyScale(image: Size): number {
+  const w = Math.max(1, image.width)
+  const h = Math.max(1, image.height)
+  return Math.min(
+    1,
+    PROXY_MAX_EDGE / Math.max(w, h),
+    Math.sqrt(PROXY_MAX_PIXELS / (w * h))
+  )
+}
+
+/** Size of the painting canvas for an image (see proxyScale). */
+export function proxySize(image: Size): Size & { scale: number } {
+  const scale = proxyScale(image)
+  return {
+    scale,
+    width: Math.max(1, Math.floor(image.width * scale)),
+    height: Math.max(1, Math.floor(image.height * scale)),
+  }
+}

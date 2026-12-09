@@ -5,20 +5,27 @@
 // preview right (the same bar becomes the bottom of that card).
 // Modes share count / aspect / provider / logo; photos, masks and templates are kept per mode. The draft survives a
 // reload (sessionStorage) and leaving the page while a photo uploads asks for confirmation.
+// `prefill.batch` ("Tạo lại với cài đặt này", /studio?from=<id>) fills every field from an old batch, including the
+// already uploaded photo, its painted mask (restored as the painter's base layer) and the character. Notices (draft
+// restored, pre-filled, inputs that could not be reused) are inline and dismissible, never a toast over the
+// sticky bar.
 import * as React from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
   Alert02Icon,
   ArrowDown01Icon,
+  Cancel01Icon,
   CheckmarkCircle02Icon,
+  InformationCircleIcon,
   PaintBrush04Icon,
+  TextIcon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { cn } from "cn"
 import { toast } from "sonner"
 
-import { SegmentedControl, Stepper } from "@/components/app"
+import { EmptyState, SegmentedControl, Stepper } from "@/components/app"
 import { ZoomableImage } from "@/components/media"
 import { MaskPainter, type MaskDraft } from "@/components/mask-painter"
 import { emptyHistory } from "@/components/mask-painter/mask-math"
@@ -28,7 +35,12 @@ import {
   UploadClientError,
   type UploadedImage,
 } from "@/components/upload"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import {
+  Alert,
+  AlertAction,
+  AlertDescription,
+  AlertTitle,
+} from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -41,7 +53,7 @@ import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import type { ActionResult } from "@/lib/action-result"
-import { auth as tAuth } from "@/lib/i18n/vi/auth"
+import { common as tCommon } from "@/lib/i18n/vi/common"
 import { studio } from "@/lib/i18n/vi/studio"
 import {
   ASPECT_RATIOS,
@@ -51,6 +63,8 @@ import {
 } from "@/lib/schemas/generation"
 import type { AspectRatio, ProviderPref } from "@/server/db/enums"
 import type {
+  PrefillMissing,
+  StudioBatchPrefill,
   StudioData,
   StudioTemplate,
 } from "@/server/generation/studio-data"
@@ -68,7 +82,15 @@ export interface StudioPrefill {
   templateId: string | null
   count: number | null
   characterId: string | null
+  /** ?from=<batchId> was given (batch = null: not found / not visible) */
+  fromBatchId?: string | null
+  batch?: StudioBatchPrefill | null
 }
+
+type Notice =
+  | { kind: "restored" }
+  | { kind: "prefill"; missing: PrefillMissing[] }
+  | { kind: "notFound" }
 
 interface PhotoState {
   image: UploadedImage | null
@@ -105,6 +127,38 @@ function restoreMask(p: Omit<PhotoState, "maskDraft">): PhotoState {
   }
 }
 
+/** Photo state of one mode: from the old batch when it was made in that mode, else empty + the mode's template. */
+function initialPhoto(
+  forMode: StudioMode,
+  data: StudioData,
+  prefillTemplate: StudioTemplate | null,
+  batch: StudioBatchPrefill | null | undefined
+): PhotoState {
+  if (batch && batch.mode === forMode)
+    return restoreMask({
+      image: batch.image,
+      mask: batch.mask,
+      templateId: batch.templateId,
+    })
+  return {
+    image: null,
+    mask: null,
+    maskDraft: null,
+    templateId:
+      prefillTemplate?.mode === forMode
+        ? prefillTemplate.id
+        : (firstTemplate(data.templates, forMode)?.id ?? null),
+  }
+}
+
+const MISSING_TEXT: Record<PrefillMissing, string> = {
+  photo: studio.prefill.photoMissing,
+  mask: studio.prefill.maskMissing,
+  character: studio.prefill.characterMissing,
+  template: studio.prefill.templateMissing,
+  logo: studio.prefill.logoMissing,
+}
+
 export function StudioForm({
   mode,
   data,
@@ -124,52 +178,53 @@ export function StudioForm({
     () => new Map(data.templates.map((t) => [t.id, t])),
     [data.templates]
   )
+  const batch = prefill.batch ?? null
   const prefillTemplate = prefill.templateId
     ? (templatesById.get(prefill.templateId) ?? null)
     : null
   const defaultLogo = data.logos.find((l) => l.isDefault)?.id ?? null
   const initialTemplate = prefillTemplate ?? firstTemplate(data.templates, mode)
-
-  const [feedback, setFeedback] = React.useState<PhotoState>(() => ({
-    image: null,
-    mask: null,
-    maskDraft: null,
-    templateId:
-      prefillTemplate?.mode === "feedback"
-        ? prefillTemplate.id
-        : (firstTemplate(data.templates, "feedback")?.id ?? null),
-  }))
-  const [composeState, setCompose] = React.useState<PhotoState>(() => ({
-    image: null,
-    mask: null,
-    maskDraft: null,
-    templateId:
-      prefillTemplate?.mode === "compose"
-        ? prefillTemplate.id
-        : (firstTemplate(data.templates, "compose")?.id ?? null),
-  }))
-  const [note, setNote] = React.useState("")
-  const [scene, setScene] = React.useState("")
-  const [character, setCharacter] = React.useState<CharacterChoice>(() =>
-    prefill.characterId &&
-    data.characters.some((c) => c.id === prefill.characterId)
+  const initialCharacter = (): CharacterChoice => {
+    if (batch) return batch.character
+    return prefill.characterId &&
+      data.characters.some((c) => c.id === prefill.characterId)
       ? { kind: "library", id: prefill.characterId }
       : null
+  }
+
+  const [feedback, setFeedback] = React.useState<PhotoState>(() =>
+    initialPhoto("feedback", data, prefillTemplate, batch)
   )
+  const [composeState, setCompose] = React.useState<PhotoState>(() =>
+    initialPhoto("compose", data, prefillTemplate, batch)
+  )
+  const [note, setNote] = React.useState(batch?.note ?? "")
+  const [scene, setScene] = React.useState(batch?.scene ?? "")
+  const [character, setCharacter] =
+    React.useState<CharacterChoice>(initialCharacter)
   const [saveCharacter, setSaveCharacter] = React.useState(false)
   const [characterName, setCharacterName] = React.useState("")
   const [count, setCount] = React.useState(
-    prefill.count ?? initialTemplate?.defaultCount ?? 4
+    prefill.count ?? batch?.count ?? initialTemplate?.defaultCount ?? 4
   )
   const [aspect, setAspect] = React.useState<AspectRatio>(
-    initialTemplate?.defaultAspect ?? "1:1"
+    batch?.aspect ?? initialTemplate?.defaultAspect ?? "1:1"
   )
   const [providerPref, setProviderPref] = React.useState<ProviderPref>(
-    initialTemplate?.providerPref ?? "auto"
+    batch?.providerPref ?? initialTemplate?.providerPref ?? "auto"
   )
   const [logoPresetId, setLogoPresetId] = React.useState<string | null>(
-    defaultLogo
+    batch ? batch.logoPresetId : defaultLogo
   )
+  const [notice, setNotice] = React.useState<Notice | null>(() =>
+    batch
+      ? { kind: "prefill", missing: batch.missing }
+      : prefill.fromBatchId
+        ? { kind: "notFound" }
+        : null
+  )
+  /** the photo of this mode was changed while it had a painted mask (the mask was dropped) */
+  const [maskDropped, setMaskDropped] = React.useState<StudioMode | null>(null)
   const [uploads, setUploads] = React.useState(0)
   const [errors, setErrors] = React.useState<Record<string, string>>({})
   const [formError, setFormError] = React.useState<string | null>(null)
@@ -192,7 +247,13 @@ export function StudioForm({
   React.useEffect(() => {
     if (restored.current) return
     restored.current = true
-    if (prefill.templateId || prefill.count || prefill.characterId) return
+    if (
+      prefill.templateId ||
+      prefill.count ||
+      prefill.characterId ||
+      prefill.fromBatchId
+    )
+      return
     try {
       const raw = sessionStorage.getItem(DRAFT_KEY)
       if (!raw) return
@@ -233,7 +294,7 @@ export function StudioForm({
           : null
       )
       if (d.feedback.image || d.compose.image || d.note || d.scene)
-        toast.info(studio.draftRestored)
+        setNotice({ kind: "restored" })
     } catch {
       /* corrupted draft: ignore */
     }
@@ -304,7 +365,35 @@ export function StudioForm({
     setErrors((e) => ({ ...e, templateId: "" }))
   }
 
+  /** "Bắt đầu lại": forget the restored draft and go back to an empty form */
+  function resetForm() {
+    try {
+      sessionStorage.removeItem(DRAFT_KEY)
+    } catch {
+      /* ignore */
+    }
+    setFeedback(initialPhoto("feedback", data, null, null))
+    setCompose(initialPhoto("compose", data, null, null))
+    setNote("")
+    setScene("")
+    setCharacter(null)
+    setSaveCharacter(false)
+    setCharacterName("")
+    const tpl = firstTemplate(data.templates, mode)
+    setCount(tpl?.defaultCount ?? 4)
+    setAspect(tpl?.defaultAspect ?? "1:1")
+    setProviderPref(tpl?.providerPref ?? "auto")
+    setLogoPresetId(defaultLogo)
+    setErrors({})
+    setFormError(null)
+    setMaskDropped(null)
+    setNotice(null)
+  }
+
   function setImage(image: UploadedImage | null) {
+    // a new photo cannot reuse the old painted area: say so instead of dropping it silently
+    const hadMask = !!photo.mask
+    setMaskDropped(hadMask && image ? mode : null)
     setPhoto((p) => ({ ...p, image, mask: null, maskDraft: null }))
     if (image)
       setErrors((e) => ({ ...e, sourceAssetId: "", productAssetId: "" }))
@@ -336,6 +425,7 @@ export function StudioForm({
         mask: { assetId: up.assetId, url: up.url },
         maskDraft: result.draft,
       }))
+      setMaskDropped(null)
       setPainterOpen(false)
     } catch (e) {
       toast.error(
@@ -412,8 +502,8 @@ export function StudioForm({
     startTransition(async () => {
       const res = await action(parsed.data).catch(() => null)
       if (!res) {
-        setFormError(tAuth.errors.NETWORK)
-        toast.error(tAuth.errors.NETWORK)
+        setFormError(tCommon.networkError)
+        toast.error(tCommon.networkError)
         return
       }
       if (!res.ok) {
@@ -490,6 +580,72 @@ export function StudioForm({
       className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-6"
     >
       <div className="flex min-w-0 flex-col gap-4">
+        {notice && (
+          <Alert role="status" className="rounded-2xl">
+            <HugeiconsIcon
+              icon={
+                notice.kind === "prefill" && notice.missing.length === 0
+                  ? CheckmarkCircle02Icon
+                  : notice.kind === "restored"
+                    ? InformationCircleIcon
+                    : Alert02Icon
+              }
+              strokeWidth={2}
+              aria-hidden
+              className={cn(
+                notice.kind === "prefill" && notice.missing.length === 0
+                  ? "text-success"
+                  : notice.kind === "restored"
+                    ? "text-info"
+                    : "text-warning"
+              )}
+            />
+            <AlertTitle className="text-sm">
+              {notice.kind === "restored"
+                ? studio.draftRestored
+                : notice.kind === "notFound"
+                  ? studio.prefill.notFound
+                  : studio.prefill.loaded}
+            </AlertTitle>
+            {notice.kind === "prefill" && notice.missing.length > 0 && (
+              <AlertDescription className="text-pretty">
+                <ul className="flex flex-col gap-1">
+                  {notice.missing.map((m) => (
+                    <li key={m}>{MISSING_TEXT[m]}</li>
+                  ))}
+                </ul>
+              </AlertDescription>
+            )}
+            {notice.kind === "restored" && (
+              <AlertDescription>
+                <Button
+                  type="button"
+                  variant="link"
+                  className="h-auto p-0 pointer-coarse:min-h-10"
+                  onClick={resetForm}
+                >
+                  {studio.draftReset}
+                </Button>
+              </AlertDescription>
+            )}
+            <AlertAction className="top-1.5 right-1.5">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="size-10"
+                aria-label={studio.dismiss}
+                onClick={() => setNotice(null)}
+              >
+                <HugeiconsIcon
+                  icon={Cancel01Icon}
+                  strokeWidth={2}
+                  aria-hidden
+                />
+              </Button>
+            </AlertAction>
+          </Alert>
+        )}
         {formError && (
           <Alert variant="destructive" role="alert" id="studio-form-error">
             <HugeiconsIcon icon={Alert02Icon} strokeWidth={2} aria-hidden />
@@ -537,6 +693,8 @@ export function StudioForm({
         >
           <div id={compose ? "field-productAssetId" : "field-sourceAssetId"}>
             <ImageUploadField
+              // switching modes unmounts the field: an upload still running for the other mode is cancelled
+              key={mode}
               id={`studio-${mode}-photo`}
               kind={compose ? "product" : "source"}
               label={photoLabel}
@@ -559,7 +717,21 @@ export function StudioForm({
                 ) : null
               }
             />
-            {photo.image && !photo.mask && (
+            {photo.image && !photo.mask && maskDropped === mode && (
+              <p
+                role="status"
+                className="mt-2 flex items-start gap-1.5 text-[13px] text-warning-strong"
+              >
+                <HugeiconsIcon
+                  icon={Alert02Icon}
+                  strokeWidth={2}
+                  aria-hidden
+                  className="mt-0.5 size-3.5 shrink-0"
+                />
+                {studio.mask.droppedOnPhotoChange}
+              </p>
+            )}
+            {photo.image && !photo.mask && maskDropped !== mode && (
               <p className="mt-2 text-[13px] text-muted-foreground">
                 {studio.mask.hint}
               </p>
@@ -664,27 +836,30 @@ export function StudioForm({
           }
         >
           {modeTemplates.length === 0 ? (
-            <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed px-4 py-5 text-center">
-              <p className="text-sm font-medium">
-                {studio.templates.emptyTitle}
-              </p>
-              <p className="text-[13px] text-muted-foreground">
-                {isAdmin
+            <EmptyState
+              bordered
+              icon={TextIcon}
+              title={studio.templates.emptyTitle}
+              description={
+                isAdmin
                   ? studio.templates.emptyDescription
-                  : studio.templates.emptyStaff}
-              </p>
-              {isAdmin && (
-                <Button
-                  asChild
-                  variant="outline"
-                  className="pointer-coarse:h-10"
-                >
-                  <Link href="/assets?tab=prompts">
-                    {studio.templates.emptyAdminAction}
-                  </Link>
-                </Button>
-              )}
-            </div>
+                  : studio.templates.emptyStaff
+              }
+              className="rounded-2xl p-5 md:p-6"
+              action={
+                isAdmin ? (
+                  <Button
+                    asChild
+                    variant="outline"
+                    className="pointer-coarse:h-10"
+                  >
+                    <Link href="/assets?tab=prompts">
+                      {studio.templates.emptyAdminAction}
+                    </Link>
+                  </Button>
+                ) : null
+              }
+            />
           ) : (
             <TemplatePicker
               templates={modeTemplates}

@@ -1,7 +1,9 @@
 // Read model of the /studio page: prompt templates (with what the form needs: defaults, variation count, prompt
 // body for "Xem prompt"), characters and logo presets of the Kho, AI-account availability for the estimate / empty
 // states, and the upload size limit. No secrets (accounts are only counted). Framework-free.
-import { and, asc, desc, eq } from "drizzle-orm"
+// Also the "Tạo lại với cài đặt này" pre-fill (/studio?from=<batchId>): an old batch's settings and input files, with
+// the library's visibility rules and the same reuse rules as createBatch (uploads belong to their uploader).
+import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm"
 
 import { db } from "@/server/db"
 import type {
@@ -14,9 +16,11 @@ import {
   aiAccounts,
   assets,
   characters,
+  generationBatches,
   logoPresets,
   promptTemplates,
 } from "@/server/db/schema"
+import { findVisibleBatch } from "@/server/services/library"
 import { getSetting } from "@/server/settings/app-settings"
 
 import { listUsableAccounts } from "./scheduler"
@@ -28,6 +32,8 @@ export interface StudioTemplate {
   name: string
   description: string
   body: string
+  /** non-empty variation lines (English, shown in "Xem prompt") */
+  variations: string[]
   variationCount: number
   defaultCount: number
   defaultAspect: AspectRatio
@@ -133,16 +139,211 @@ export async function getStudioData(viewer: {
   })
 
   return {
-    templates: templates.map(({ variations, ...r }) => ({
-      ...r,
-      mode: r.mode as GenerationMode,
-      defaultAspect: r.defaultAspect as AspectRatio,
-      providerPref: r.providerPref as ProviderPref,
-      variationCount: variations.filter((v) => v.trim()).length,
-    })),
+    templates: templates.map(({ variations, ...r }) => {
+      const lines = variations.map((v) => v.trim()).filter(Boolean)
+      return {
+        ...r,
+        mode: r.mode as GenerationMode,
+        defaultAspect: r.defaultAspect as AspectRatio,
+        providerPref: r.providerPref as ProviderPref,
+        variations: lines,
+        variationCount: lines.length,
+      }
+    }),
     characters: chars,
     logos,
     accounts: { configured: count(enabled), usable: count(usable) },
     maxUploadEdge: settings.maxUploadEdge,
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// "Tạo lại với cài đặt này"
+// ---------------------------------------------------------------------------------------------------------------
+
+export interface PrefillImage {
+  assetId: string
+  width: number
+  height: number
+  /** /api/media/<id> (same shape as an upload answer) */
+  url: string
+}
+
+export type PrefillCharacter =
+  | { kind: "library"; id: string }
+  /** a one-off person of that batch (hidden character): reused as an uploaded photo */
+  | { kind: "upload"; image: PrefillImage }
+  | null
+
+/** What could not be restored (the form shows one short note per entry). */
+export type PrefillMissing =
+  "photo" | "mask" | "character" | "template" | "logo"
+
+export interface StudioBatchPrefill {
+  batchId: string
+  mode: GenerationMode
+  templateId: string | null
+  count: number
+  aspect: AspectRatio
+  providerPref: ProviderPref
+  logoPresetId: string | null
+  note: string
+  scene: string
+  /** source (feedback) or product (compose) photo, already uploaded */
+  image: PrefillImage | null
+  mask: { assetId: string; url: string } | null
+  character: PrefillCharacter
+  missing: PrefillMissing[]
+}
+
+const mediaUrl = (id: string) => `/api/media/${id}`
+
+/**
+ * Settings + inputs of a batch the viewer may see, ready for the Studio form; null when the batch does not exist, is
+ * deleted or is not visible. Inputs the viewer could not submit again (deleted, another user's upload for staff,
+ * hidden character of someone else, inactive template, removed logo) are left out and listed in `missing`.
+ */
+export async function getStudioPrefill(
+  viewer: { id: string; role: "admin" | "staff" },
+  batchId: string,
+  data: Pick<StudioData, "templates" | "characters" | "logos">
+): Promise<StudioBatchPrefill | null> {
+  const visible = await findVisibleBatch(viewer, batchId)
+  if (!visible) return null
+  const [b] = await db
+    .select({
+      mode: generationBatches.mode,
+      templateId: generationBatches.templateId,
+      userNote: generationBatches.userNote,
+      sceneText: generationBatches.sceneText,
+      count: generationBatches.count,
+      aspect: generationBatches.aspect,
+      providerPref: generationBatches.providerPref,
+      logoPresetId: generationBatches.logoPresetId,
+      sourceAssetId: generationBatches.sourceAssetId,
+      productAssetId: generationBatches.productAssetId,
+      maskAssetId: generationBatches.productMaskAssetId,
+      characterId: generationBatches.characterId,
+    })
+    .from(generationBatches)
+    .where(eq(generationBatches.id, batchId))
+    .limit(1)
+  if (!b) return null
+  const mode = b.mode as GenerationMode
+  const compose = mode === "compose"
+  const missing: PrefillMissing[] = []
+
+  const [character] =
+    compose && b.characterId
+      ? await db
+          .select({
+            id: characters.id,
+            hidden: characters.hidden,
+            createdBy: characters.createdBy,
+            assetId: characters.assetId,
+          })
+          .from(characters)
+          .where(eq(characters.id, b.characterId))
+          .limit(1)
+      : []
+
+  const photoId = compose ? b.productAssetId : b.sourceAssetId
+  const ids = [
+    photoId,
+    b.maskAssetId,
+    character?.hidden ? character.assetId : null,
+  ].filter((x): x is string => !!x)
+  const rows = ids.length
+    ? await db
+        .select({
+          id: assets.id,
+          kind: assets.kind,
+          width: assets.width,
+          height: assets.height,
+          ownerId: assets.ownerId,
+        })
+        .from(assets)
+        .where(and(inArray(assets.id, ids), isNull(assets.deletedAt)))
+    : []
+  // same rule as createBatch: uploads belong to their uploader, admins may reuse anything
+  const usable = (id: string | null, kinds: readonly string[]) => {
+    const r = id ? rows.find((x) => x.id === id) : undefined
+    if (!r || !kinds.includes(r.kind) || !r.width || !r.height) return null
+    if (viewer.role !== "admin" && r.ownerId !== viewer.id) return null
+    return r as typeof r & { width: number; height: number }
+  }
+
+  const photoRow = usable(photoId, ["source", "product"])
+  const image: PrefillImage | null = photoRow
+    ? {
+        assetId: photoRow.id,
+        width: photoRow.width,
+        height: photoRow.height,
+        url: mediaUrl(photoRow.id),
+      }
+    : null
+  if (photoId && !image) missing.push("photo")
+
+  const maskRow = image ? usable(b.maskAssetId, ["mask"]) : null
+  const mask =
+    maskRow &&
+    image &&
+    maskRow.width === image.width &&
+    maskRow.height === image.height
+      ? { assetId: maskRow.id, url: mediaUrl(maskRow.id) }
+      : null
+  if (b.maskAssetId && !mask && image) missing.push("mask")
+
+  let pickedCharacter: PrefillCharacter = null
+  if (compose && b.characterId) {
+    if (character && !character.hidden) {
+      if (data.characters.some((c) => c.id === character.id))
+        pickedCharacter = { kind: "library", id: character.id }
+    } else if (character) {
+      const row = usable(character.assetId, ["character"])
+      if (row)
+        pickedCharacter = {
+          kind: "upload",
+          image: {
+            assetId: row.id,
+            width: row.width,
+            height: row.height,
+            url: mediaUrl(row.id),
+          },
+        }
+    }
+    if (!pickedCharacter) missing.push("character")
+  } else if (compose) {
+    missing.push("character")
+  }
+
+  const tpl = b.templateId
+    ? data.templates.find((t) => t.id === b.templateId)
+    : undefined
+  // `data.templates` already holds only what this viewer may use (staff: active ones)
+  const templateId = tpl && tpl.mode === mode ? tpl.id : null
+  if (b.templateId && !templateId) missing.push("template")
+  if (!b.templateId && !compose) missing.push("template")
+
+  const logoPresetId =
+    b.logoPresetId && data.logos.some((l) => l.id === b.logoPresetId)
+      ? b.logoPresetId
+      : null
+  if (b.logoPresetId && !logoPresetId) missing.push("logo")
+
+  return {
+    batchId,
+    mode,
+    templateId,
+    count: b.count,
+    aspect: b.aspect as AspectRatio,
+    providerPref: b.providerPref as ProviderPref,
+    logoPresetId,
+    note: compose ? "" : (b.userNote ?? ""),
+    scene: compose ? (b.sceneText ?? "") : "",
+    image,
+    mask,
+    character: pickedCharacter,
+    missing,
   }
 }

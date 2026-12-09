@@ -1,11 +1,15 @@
 "use client"
 
 // MaskPainter ("Bút tô đồ vật", ugc-compose.md): paint the product area on a photo with a finger or a mouse.
-// - Works in IMAGE pixels: the mask canvas is exactly imageWidth x imageHeight, the view is a CSS transform on top.
+// - Works in IMAGE pixels: strokes are stored in image px; the painting canvas is a "proxy" capped at 4096 px / 16M px
+//   (iOS canvas memory limit) drawn through a scaled context, the view is a CSS transform on top. The exported PNG has
+//   the proxy size; the server resizes masks to the photo size (sanitizeMask).
 // - Pointer Events + touch-action:none: 1 pointer = draw (interpolated segments), 2 pointers = pinch zoom + pan (the
 //   half-drawn stroke is discarded), wheel / buttons zoom on desktop, hand tool pans with one pointer.
-// - Brush / eraser, 3 sizes + slider, undo / redo (30 steps), clear (undoable).
-// - Export: black/white PNG at image resolution (white = product) + the history, kept by the form as a draft.
+// - Brush / eraser, 3 sizes + slider, undo / redo (30 steps, Ctrl+Z / Ctrl+Shift+Z), clear (undoable).
+// - Export: black/white PNG (white = product) + the history, kept by the form as a draft; reopening replays the draft
+//   (the canvas is drawn as soon as it mounts). Closing with new strokes ("Huỷ", Escape) asks first.
+// - Temporary canvases are shrunk to 0 x 0 right after use (iOS frees canvas memory late).
 // Pure logic (coordinates, history, gestures) lives in ./mask-math.ts.
 import * as React from "react"
 import {
@@ -22,6 +26,7 @@ import {
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
 import { cn } from "cn"
 
+import { ConfirmDialog } from "@/components/app"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -45,6 +50,7 @@ import {
   historyLooksEmpty,
   nextGesture,
   pinchView,
+  proxySize,
   pushAction,
   redo as redoHistory,
   replayPlan,
@@ -150,7 +156,13 @@ function drawStroke(ctx: CanvasRenderingContext2D, s: Stroke, color: string) {
   ctx.stroke()
 }
 
-/** black/white mask (white = painted) -> colored layer with alpha, for a restored draft */
+/** Shrink a temporary canvas so its memory is released now (iOS Safari caps the total canvas memory). */
+function releaseCanvas(c: HTMLCanvasElement) {
+  c.width = 0
+  c.height = 0
+}
+
+/** black/white mask (white = painted) -> colored layer with alpha at the proxy size, for a restored draft */
 async function loadBaseLayer(
   url: string,
   width: number,
@@ -245,15 +257,23 @@ function IconButton({
 }
 
 export function MaskPainter(props: MaskPainterProps) {
+  /** set by the painter body: returns true when it took over the close (asks before discarding strokes) */
+  const closeGuardRef = React.useRef<(() => boolean) | null>(null)
   return (
-    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
+    <Dialog
+      open={props.open}
+      onOpenChange={(open) => {
+        if (!open && closeGuardRef.current?.()) return
+        props.onOpenChange(open)
+      }}
+    >
       <DialogContent
         showCloseButton={false}
         // phones: full screen; desktop: a large dialog
         className="inset-0 top-0 flex h-dvh max-h-none flex-col gap-0 overflow-hidden rounded-none p-0 pb-0 sm:inset-auto sm:top-1/2 sm:left-1/2 sm:h-[min(92dvh,960px)] sm:max-h-none sm:w-[calc(100vw-3rem)] sm:max-w-5xl sm:gap-0 sm:rounded-4xl sm:p-0"
         onPointerDownOutside={(e) => e.preventDefault()}
       >
-        {props.open && <PainterBody {...props} />}
+        {props.open && <PainterBody {...props} closeGuardRef={closeGuardRef} />}
       </DialogContent>
     </Dialog>
   )
@@ -266,13 +286,19 @@ function PainterBody({
   imageHeight,
   value,
   onDone,
-}: MaskPainterProps) {
+  closeGuardRef,
+}: MaskPainterProps & {
+  closeGuardRef: React.RefObject<(() => boolean) | null>
+}) {
   const image = React.useMemo(
     () => ({ width: imageWidth, height: imageHeight }),
     [imageWidth, imageHeight]
   )
+  /** painting canvas size + image px -> canvas px factor */
+  const proxy = React.useMemo(() => proxySize(image), [image])
   const stageRef = React.useRef<HTMLDivElement>(null)
-  const canvasRef = React.useRef<HTMLCanvasElement>(null)
+  const canvasRef = React.useRef<HTMLCanvasElement | null>(null)
+  const cursorRef = React.useRef<HTMLDivElement>(null)
   const baseRef = React.useRef<HTMLCanvasElement | null>(null)
   const colorRef = React.useRef("red")
   const [stage, setStage] = React.useState({ width: 0, height: 0 })
@@ -288,7 +314,10 @@ function PainterBody({
   const [baseReady, setBaseReady] = React.useState(!value?.baseUrl)
   const [hasBase, setHasBase] = React.useState(false)
   const [saving, setSaving] = React.useState(false)
-  const [cursor, setCursor] = React.useState<Point | null>(null)
+  const [confirmDiscard, setConfirmDiscard] = React.useState(false)
+  /** the history this opening started from: anything else means new strokes to protect */
+  const [initialHistory] = React.useState(history)
+  const dirty = history !== initialHistory
 
   const gesture = React.useRef<GestureState>({ kind: "idle" })
   const pointers = React.useRef(new Map<number, Point>())
@@ -299,6 +328,23 @@ function PainterBody({
   React.useEffect(() => {
     historyRef.current = history
   }, [history])
+
+  // "Huỷ", Escape, the dialog closing: ask before throwing away new strokes
+  const requestClose = React.useCallback(() => {
+    if (saving) return
+    if (dirty) setConfirmDiscard(true)
+    else onOpenChange(false)
+  }, [dirty, saving, onOpenChange])
+  React.useEffect(() => {
+    closeGuardRef.current = () => {
+      if (!dirty && !saving) return false
+      if (!saving) setConfirmDiscard(true)
+      return true
+    }
+    return () => {
+      closeGuardRef.current = null
+    }
+  }, [closeGuardRef, dirty, saving])
   const fit = React.useMemo(
     () => (stage.width > 0 ? fitView(image, stage, 12) : null),
     [image, stage]
@@ -324,16 +370,44 @@ function PainterBody({
     return () => ro.disconnect()
   }, [])
 
-  const render = React.useCallback(() => {
-    const canvas = canvasRef.current
-    const ctx = canvas?.getContext("2d")
-    if (!canvas || !ctx) return
-    ctx.globalCompositeOperation = "source-over"
-    ctx.clearRect(0, 0, canvas.width, canvas.height)
-    const plan = replayPlan(historyRef.current)
-    if (plan.useBase && baseRef.current) ctx.drawImage(baseRef.current, 0, 0)
-    for (const s of plan.actions) drawStroke(ctx, s, colorRef.current)
-    ctx.globalCompositeOperation = "source-over"
+  /** context of the painting canvas, scaled so that strokes are drawn in image px */
+  const paintContext = React.useCallback(
+    (canvas: HTMLCanvasElement | null) => {
+      const ctx = canvas?.getContext("2d")
+      if (!ctx) return null
+      ctx.setTransform(proxy.scale, 0, 0, proxy.scale, 0, 0)
+      return ctx
+    },
+    [proxy.scale]
+  )
+
+  /** Redraw `canvas` (default: the visible one) from the base layer + the history. */
+  const render = React.useCallback(
+    (target?: HTMLCanvasElement) => {
+      const canvas = target ?? canvasRef.current
+      const ctx = canvas?.getContext("2d")
+      if (!canvas || !ctx) return
+      ctx.setTransform(1, 0, 0, 1, 0, 0)
+      ctx.globalCompositeOperation = "source-over"
+      ctx.clearRect(0, 0, canvas.width, canvas.height)
+      const plan = replayPlan(historyRef.current)
+      if (plan.useBase && baseRef.current) ctx.drawImage(baseRef.current, 0, 0)
+      ctx.setTransform(proxy.scale, 0, 0, proxy.scale, 0, 0)
+      for (const s of plan.actions) drawStroke(ctx, s, colorRef.current)
+      ctx.globalCompositeOperation = "source-over"
+    },
+    [proxy.scale]
+  )
+  const renderRef = React.useRef(render)
+  React.useEffect(() => {
+    renderRef.current = render
+  }, [render])
+
+  // the canvas only exists once the stage is measured: draw the draft the moment it mounts (reopening the painter
+  // used to show a blank canvas until the next stroke)
+  const setCanvas = React.useCallback((el: HTMLCanvasElement | null) => {
+    canvasRef.current = el
+    if (el) renderRef.current()
   }, [])
 
   // restored draft: base layer from the saved mask
@@ -342,11 +416,14 @@ function PainterBody({
     if (!value?.baseUrl) return
     void loadBaseLayer(
       value.baseUrl,
-      imageWidth,
-      imageHeight,
+      proxy.width,
+      proxy.height,
       colorRef.current
     ).then((layer) => {
-      if (cancelled) return
+      if (cancelled) {
+        if (layer) releaseCanvas(layer)
+        return
+      }
       baseRef.current = layer
       setHasBase(!!layer)
       setBaseReady(true)
@@ -354,11 +431,37 @@ function PainterBody({
     return () => {
       cancelled = true
     }
-  }, [value?.baseUrl, imageWidth, imageHeight])
+  }, [value?.baseUrl, proxy.width, proxy.height])
+
+  // free the base layer when the painter closes
+  React.useEffect(
+    () => () => {
+      if (baseRef.current) releaseCanvas(baseRef.current)
+      baseRef.current = null
+    },
+    []
+  )
 
   React.useEffect(() => {
-    if (baseReady) render()
+    render()
   }, [baseReady, history, render])
+
+  // Ctrl+Z / Cmd+Z = undo, Ctrl+Shift+Z / Ctrl+Y = redo
+  React.useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || confirmDiscard) return
+      const k = e.key.toLowerCase()
+      if (k === "z" && !e.shiftKey) {
+        e.preventDefault()
+        setHistory(undoHistory)
+      } else if ((k === "z" && e.shiftKey) || k === "y") {
+        e.preventDefault()
+        setHistory(redoHistory)
+      }
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [confirmDiscard])
 
   // wheel zoom (non-passive so the page does not scroll)
   React.useEffect(() => {
@@ -418,7 +521,7 @@ function PainterBody({
         size: sizePx,
         points: [ip],
       }
-      const ctx = canvasRef.current?.getContext("2d")
+      const ctx = paintContext(canvasRef.current)
       if (ctx)
         drawSegment(ctx, current.current.mode, sizePx, colorRef.current, ip, ip)
     } else if (next.state.kind === "panning") {
@@ -429,9 +532,21 @@ function PainterBody({
     }
   }
 
+  /** brush outline under the mouse, moved without re-rendering the painter */
+  function moveCursor(p: Point | null) {
+    const el = cursorRef.current
+    if (!el) return
+    if (!p) {
+      el.style.display = "none"
+      return
+    }
+    el.style.display = "block"
+    el.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -50%)`
+  }
+
   function onPointerMove(e: React.PointerEvent<HTMLDivElement>) {
     const p = localPoint(e)
-    if (e.pointerType === "mouse") setCursor(p)
+    if (e.pointerType === "mouse") moveCursor(p)
     if (!pointers.current.has(e.pointerId) || !view || !fit) return
     pointers.current.set(e.pointerId, p)
     const g = gesture.current
@@ -440,7 +555,7 @@ function PainterBody({
       g.pointerId === e.pointerId &&
       current.current
     ) {
-      const ctx = canvasRef.current?.getContext("2d")
+      const ctx = paintContext(canvasRef.current)
       const events =
         typeof e.nativeEvent.getCoalescedEvents === "function"
           ? e.nativeEvent.getCoalescedEvents()
@@ -530,35 +645,37 @@ function PainterBody({
   }
 
   async function finish() {
-    const canvas = canvasRef.current
-    if (!canvas) return
     setSaving(true)
+    // a fresh canvas with the full replay: the result never depends on what the visible canvas happens to show
+    const work = document.createElement("canvas")
+    work.width = proxy.width
+    work.height = proxy.height
     try {
+      render(work)
       const empty =
-        historyLooksEmpty(history, hasBase) || !hasPaintedPixels(canvas)
+        historyLooksEmpty(history, hasBase) || !hasPaintedPixels(work)
       let blob: Blob | null = null
       if (!empty) {
-        const out = document.createElement("canvas")
-        out.width = imageWidth
-        out.height = imageHeight
-        const o = out.getContext("2d")!
-        o.drawImage(canvas, 0, 0)
+        const o = work.getContext("2d")!
+        o.setTransform(1, 0, 0, 1, 0, 0)
         o.globalCompositeOperation = "source-in"
         o.fillStyle = "white"
-        o.fillRect(0, 0, imageWidth, imageHeight)
+        o.fillRect(0, 0, work.width, work.height)
         o.globalCompositeOperation = "destination-over"
         o.fillStyle = "black"
-        o.fillRect(0, 0, imageWidth, imageHeight)
+        o.fillRect(0, 0, work.width, work.height)
         blob = await new Promise<Blob | null>((resolve) =>
-          out.toBlob(resolve, "image/png")
+          work.toBlob(resolve, "image/png")
         )
       }
+      releaseCanvas(work)
       await onDone({
         draft: { history, baseUrl: value?.baseUrl ?? null },
         blob,
         empty,
       })
     } finally {
+      releaseCanvas(work)
       setSaving(false)
     }
   }
@@ -569,6 +686,7 @@ function PainterBody({
     (k) => Math.abs(BRUSH_PRESETS[k] - brush) < 1e-6
   )
   const cursorSize = view ? sizePx * view.scale : 0
+  const showCursor = tool !== "pan" && cursorSize > 0
 
   return (
     <>
@@ -586,7 +704,7 @@ function PainterBody({
             type="button"
             variant="ghost"
             className="pointer-coarse:h-10"
-            onClick={() => onOpenChange(false)}
+            onClick={requestClose}
             disabled={saving}
           >
             {t.cancel}
@@ -616,7 +734,7 @@ function PainterBody({
         onPointerUp={onPointerEnd}
         onPointerCancel={onPointerEnd}
         onPointerLeave={(e) => {
-          if (e.pointerType === "mouse") setCursor(null)
+          if (e.pointerType === "mouse") moveCursor(null)
         }}
         onContextMenu={(e) => e.preventDefault()}
       >
@@ -637,9 +755,9 @@ function PainterBody({
               className="pointer-events-none absolute inset-0 size-full max-w-none"
             />
             <canvas
-              ref={canvasRef}
-              width={imageWidth}
-              height={imageHeight}
+              ref={setCanvas}
+              width={proxy.width}
+              height={proxy.height}
               className="pointer-events-none absolute inset-0 size-full opacity-55"
             />
           </div>
@@ -649,18 +767,15 @@ function PainterBody({
             <Spinner aria-hidden />
           </div>
         )}
-        {cursor && tool !== "pan" && cursorSize > 0 && (
-          <div
-            aria-hidden
-            className="pointer-events-none absolute rounded-full border-2 border-white shadow-[0_0_0_1px_rgb(0_0_0/0.5)]"
-            style={{
-              width: cursorSize,
-              height: cursorSize,
-              left: cursor.x - cursorSize / 2,
-              top: cursor.y - cursorSize / 2,
-            }}
-          />
-        )}
+        <div
+          ref={cursorRef}
+          aria-hidden
+          className={cn(
+            "pointer-events-none absolute top-0 left-0 hidden rounded-full border-2 border-white shadow-[0_0_0_1px_rgb(0_0_0/0.5)]",
+            !showCursor && "invisible"
+          )}
+          style={{ width: cursorSize, height: cursorSize }}
+        />
         <div className="pointer-events-none absolute top-3 right-3 rounded-full bg-background/80 px-2.5 py-1 text-xs font-medium tabular-nums shadow-sm">
           {zoomPct}%
         </div>
@@ -670,7 +785,7 @@ function PainterBody({
         <div className="flex items-center justify-between gap-1 sm:justify-start">
           <div
             role="group"
-            aria-label={t.brush}
+            aria-label={t.tools}
             className="flex items-center gap-1"
           >
             <ToolButton
@@ -695,13 +810,13 @@ function PainterBody({
           <div className="flex items-center gap-0.5 sm:ml-2">
             <IconButton
               icon={Undo02Icon}
-              label={t.undo}
+              label={t.undoShortcut}
               onClick={() => setHistory(undoHistory)}
               disabled={!canUndo(history)}
             />
             <IconButton
               icon={Redo02Icon}
-              label={t.redo}
+              label={t.redoShortcut}
               onClick={() => setHistory(redoHistory)}
               disabled={!canRedo(history)}
             />
@@ -772,6 +887,17 @@ function PainterBody({
           </div>
         </div>
       </footer>
+
+      <ConfirmDialog
+        open={confirmDiscard}
+        onOpenChange={setConfirmDiscard}
+        title={t.discardTitle}
+        description={t.discardDescription}
+        confirmLabel={t.discardConfirm}
+        cancelLabel={t.keepPainting}
+        destructive
+        onConfirm={() => onOpenChange(false)}
+      />
     </>
   )
 }
@@ -784,8 +910,10 @@ function hasPaintedPixels(canvas: HTMLCanvasElement): boolean {
   small.height = Math.max(1, Math.round(canvas.height * scale))
   const ctx = small.getContext("2d", { willReadFrequently: true })
   if (!ctx) return true
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.drawImage(canvas, 0, 0, small.width, small.height)
   const px = ctx.getImageData(0, 0, small.width, small.height).data
+  releaseCanvas(small)
   for (let i = 3; i < px.length; i += 4) if (px[i]! > 8) return true
   return false
 }

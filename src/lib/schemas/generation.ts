@@ -58,7 +58,11 @@ export const createBatchSchema = z
     characterAssetId: optionalId,
     /** one-off character: keep it in the Kho */
     saveCharacter: z.boolean().default(false),
-    characterName: z.string().trim().max(80).default(""),
+    characterName: z
+      .string()
+      .trim()
+      .max(80, { error: t.validation.characterNameTooLong })
+      .default(""),
   })
   .superRefine((v, ctx) => {
     const issue = (path: string, message: string) =>
@@ -78,7 +82,10 @@ export const createBatchSchema = z
 export type CreateBatchInput = z.input<typeof createBatchSchema>
 export type CreateBatchValues = z.output<typeof createBatchSchema>
 
-/** /studio query string pre-fill (team brief: mode, template, count, character) */
+/**
+ * /studio query string pre-fill: mode, template, count, character, and `from` = id of a batch whose settings and
+ * inputs are copied ("Tạo lại với cài đặt này").
+ */
 export function parseStudioPrefill(
   q: Record<string, string | string[] | undefined>
 ): {
@@ -86,6 +93,7 @@ export function parseStudioPrefill(
   templateId: string | null
   count: number | null
   characterId: string | null
+  fromBatchId: string | null
 } {
   const one = (k: string) => {
     const v = q[k]
@@ -102,5 +110,6 @@ export function parseStudioPrefill(
         ? n
         : null,
     characterId: uuid(one("character")),
+    fromBatchId: uuid(one("from")),
   }
 }
