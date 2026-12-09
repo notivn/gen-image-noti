@@ -1,14 +1,19 @@
 "use client"
 // Batch summary card: counters (+ a progress bar only while running, "you can leave" hint, or why the progress
-// stopped updating) and the batch details: facts (absolute creation time in APP_TIMEZONE), note / scene text, the
-// input images (each opens the shared lightbox) and the final prompt sent to the AI (collapsed).
+// stopped updating) and the batch details: facts (absolute creation time in APP_TIMEZONE), folder + tags (with
+// "Sửa thông tin lô" for managers), note / scene text, the input images (each opens the shared lightbox) and the
+// final prompt sent to the AI (collapsed).
 // Phones/tablets: the card sits above the grid and the details are collapsible. lg+: it is the sticky right column
 // next to the grid and the details are always shown (the toggle is only a phone affordance).
 import * as React from "react"
-import { ArrowDown01Icon } from "@hugeicons/core-free-icons"
+import { ArrowDown01Icon, PencilEdit02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { cn } from "cn"
 
+import {
+  BatchFolderLabel,
+  BatchTagChips,
+} from "@/components/library/batch-meta"
 import { mediaSrc, type ItemCounts } from "@/components/library/batch-poll"
 import type { BatchStatusLost } from "@/components/library/use-batch-status"
 import { ZoomableImage } from "@/components/media"
@@ -117,6 +122,7 @@ export function BatchSummary({
   lost,
   isOwner,
   timeZone,
+  onEditInfo,
 }: {
   batch: BatchDetail
   /** live items (merged with the poll) */
@@ -128,6 +134,8 @@ export function BatchSummary({
   lost: BatchStatusLost | null
   isOwner: boolean
   timeZone: string
+  /** opens "Sửa thông tin lô" (owner / admin only) */
+  onEditInfo?: () => void
 }) {
   const [open, setOpen] = React.useState(false)
   const detailsId = React.useId()
@@ -287,6 +295,51 @@ export function BatchSummary({
               <Fact label={t.batch.logo}>{batch.logoPresetName}</Fact>
             )}
           </dl>
+          <div className="flex flex-col gap-3">
+            <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
+              <Fact label={t.batch.folder}>
+                {batch.folderName ? (
+                  <BatchFolderLabel
+                    name={batch.folderName}
+                    className="text-sm font-medium text-foreground"
+                  />
+                ) : (
+                  <span className="font-normal text-muted-foreground">
+                    {t.list.noFolder}
+                  </span>
+                )}
+              </Fact>
+              <Fact label={t.batch.tags}>
+                {batch.tags.length > 0 ? (
+                  <BatchTagChips
+                    tags={batch.tags}
+                    max={10}
+                    className="pt-0.5"
+                  />
+                ) : (
+                  <span className="font-normal text-muted-foreground">
+                    {t.batch.noTags}
+                  </span>
+                )}
+              </Fact>
+            </dl>
+            {onEditInfo && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="self-start pointer-coarse:h-10"
+                onClick={onEditInfo}
+              >
+                <HugeiconsIcon
+                  icon={PencilEdit02Icon}
+                  strokeWidth={2}
+                  data-icon="inline-start"
+                  aria-hidden
+                />
+                {t.edit.action}
+              </Button>
+            )}
+          </div>
           {(batch.userNote || batch.sceneText) && (
             <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
               {batch.userNote && (

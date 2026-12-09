@@ -1,5 +1,6 @@
-// Thư viện (/library): batch cards newest first (product.md §4.4) with filters in the URL (mode, status, owner scope,
-// search by template / note) and keyset "Xem thêm" paging. Empty library: one action to create the first batch.
+// Thư viện (/library): batches newest first (product.md §4.4) as cards (Lưới) or rows (Danh sách, ?view=list) with
+// filters in the URL (mode, status, owner scope, folder, tags, search by name / template / note) and keyset
+// "Xem thêm" paging. "Thư mục" opens the shared folder manager. Empty library: one action to create the first batch.
 import type { Metadata } from "next"
 import Link from "next/link"
 import {
@@ -14,15 +15,27 @@ import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { library as t } from "@/lib/i18n/vi/library"
 import {
+  hasActiveFilters,
   libraryFiltersQuery,
   LIBRARY_PAGE_SIZE,
   parseLibraryFilters,
+  UNFILED_FOLDER,
 } from "@/lib/schemas/library"
 import {
   loadMoreBatchesAction,
   retryFailedAction,
 } from "@/server/actions/library"
+import {
+  createFolderAction,
+  deleteFolderAction,
+  renameFolderAction,
+} from "@/server/actions/library-organize"
 import { requireUser } from "@/server/auth/session"
+import { env } from "@/server/env"
+import {
+  listFolders,
+  listTagSuggestions,
+} from "@/server/services/batch-organize"
 import {
   canSeeTeam,
   defaultScope,
@@ -30,6 +43,7 @@ import {
 } from "@/server/services/library"
 
 import { BatchList } from "./batch-list"
+import { FoldersDialog } from "./folders-dialog"
 import { LibraryFiltersBar } from "./library-filters"
 
 export const metadata: Metadata = { title: t.metaTitle }
@@ -60,12 +74,22 @@ export default async function LibraryPage({
   const showScope = await canSeeTeam(user)
   // staff who may not see the team: "mine" is the only scope
   const scope = showScope ? (parsed.scope ?? defaultScope(user)) : "mine"
-  const filters = { ...parsed, scope }
+  const [folderList, tagOptions] = await Promise.all([
+    listFolders(user, { scope }),
+    listTagSuggestions(user),
+  ])
+  // a folder that no longer exists (deleted, old link) filters nothing
+  const folder =
+    parsed.folder === UNFILED_FOLDER ||
+    folderList.folders.some((f) => f.id === parsed.folder)
+      ? parsed.folder
+      : undefined
+  const filters = { ...parsed, scope, folder }
   const page = await listBatchPage(user, { filters, limit: LIBRARY_PAGE_SIZE })
-  const filtered =
-    filters.mode !== "all" || filters.status !== "all" || !!filters.q
-  const libraryEmpty = page.items.length === 0 && !filtered
-  const queryKey = libraryFiltersQuery(filters)
+  const libraryEmpty = page.items.length === 0 && !hasActiveFilters(filters)
+  // the list keeps its loaded pages when only the view (Lưới / Danh sách) changes
+  const queryKey = libraryFiltersQuery({ ...filters, view: undefined })
+  const timeZone = env().APP_TIMEZONE
 
   // exactly one brand button: in the header, or in the empty state when the library is empty.
   // While the filters load a new list, the old one is dimmed (the bar marks itself data-filters-pending).
@@ -74,6 +98,16 @@ export default async function LibraryPage({
       <PageHeader
         title={t.title}
         description={t.description}
+        actionsExtra={
+          <FoldersDialog
+            folders={folderList.folders}
+            actions={{
+              create: createFolderAction,
+              rename: renameFolderAction,
+              remove: deleteFolderAction,
+            }}
+          />
+        }
         primaryAction={
           libraryEmpty ? undefined : <NewBatchButton label={t.newBatch} />
         }
@@ -85,6 +119,9 @@ export default async function LibraryPage({
           filters={filters}
           scope={scope}
           showScope={showScope}
+          folders={folderList.folders}
+          unfiledCount={folderList.unfiledCount}
+          tagOptions={tagOptions}
         />
       )}
       <div data-batch-results="">
@@ -106,7 +143,7 @@ export default async function LibraryPage({
               action={
                 <Button variant="outline" className="h-10 md:h-9" asChild>
                   <Link
-                    href={`/library${libraryFiltersQuery({ scope: parsed.scope })}`}
+                    href={`/library${libraryFiltersQuery({ scope: parsed.scope, view: parsed.view })}`}
                   >
                     {t.noResults.action}
                   </Link>
@@ -122,6 +159,8 @@ export default async function LibraryPage({
             showOwner={scope === "all"}
             loadMore={loadMoreBatchesAction}
             retryFailed={retryFailedAction}
+            view={filters.view}
+            timeZone={timeZone}
           />
         )}
       </div>

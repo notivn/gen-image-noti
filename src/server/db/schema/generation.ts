@@ -1,5 +1,6 @@
 // Image generation: a batch of N items (1 item = 1 gateway request = 1 image, AGENTS.md rule 8) and the extra
-// versions of an output (logo applied later). architecture.md §4-§5.
+// versions of an output (logo applied later). architecture.md §4-§5. Library organisation: a batch may carry a custom
+// name, sit in one shared folder (batch_folders) and have up to 10 free-text tags (batch_tags).
 import { sql } from "drizzle-orm"
 import {
   boolean,
@@ -8,6 +9,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   uniqueIndex,
   uuid,
@@ -41,6 +43,29 @@ import { promptTemplates } from "./prompts"
 const countRange = (col: Parameters<typeof inList>[0]) =>
   sql`${col} between ${sql.raw(String(BATCH_COUNT_MIN))} and ${sql.raw(String(BATCH_COUNT_MAX))}`
 
+/** Folders of the library ("Thư mục"), shared by the whole team. Names are unique case-insensitively. */
+export const batchFolders = pgTable(
+  "batch_folders",
+  {
+    id: pkId(),
+    name: text("name").notNull(),
+    /** creator: may rename / delete it (admins too) */
+    createdBy: text("created_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check(
+      "batch_folders_name_chk",
+      sql`char_length(${t.name}) between 1 and 60`
+    ),
+    uniqueIndex("batch_folders_name_uq").on(sql`lower(${t.name})`),
+    index("batch_folders_created_by_idx").on(t.createdBy),
+  ]
+)
+
 export const generationBatches = pgTable(
   "generation_batches",
   {
@@ -50,6 +75,12 @@ export const generationBatches = pgTable(
       .notNull()
       .references(() => user.id),
     templateId: uuid("template_id").references(() => promptTemplates.id, {
+      onDelete: "set null",
+    }),
+    /** custom name ("Sửa thông tin lô"); null = the template name / "Lô ảnh" */
+    name: text("name"),
+    /** library folder; deleting the folder leaves the batch unfiled */
+    folderId: uuid("folder_id").references(() => batchFolders.id, {
       onDelete: "set null",
     }),
     /** "Ghi chú thêm" (feedback) */
@@ -94,6 +125,10 @@ export const generationBatches = pgTable(
     ),
     check("generation_batches_count_chk", countRange(t.count)),
     check(
+      "generation_batches_name_chk",
+      sql`${t.name} is null or char_length(${t.name}) between 1 and 120`
+    ),
+    check(
       "generation_batches_progress_chk",
       sql`${t.doneCount} >= 0 and ${t.failedCount} >= 0 and ${t.doneCount} + ${t.failedCount} <= ${t.count}`
     ),
@@ -108,6 +143,27 @@ export const generationBatches = pgTable(
     index("generation_batches_template_idx").on(t.templateId),
     index("generation_batches_logo_idx").on(t.logoPresetId),
     index("generation_batches_character_idx").on(t.characterId),
+    index("generation_batches_folder_idx").on(t.folderId),
+  ]
+)
+
+/** Free-text tags of a batch (max 10, compared case-insensitively, stored as first typed). */
+export const batchTags = pgTable(
+  "batch_tags",
+  {
+    batchId: uuid("batch_id")
+      .notNull()
+      .references(() => generationBatches.id, { onDelete: "cascade" }),
+    tag: text("tag").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.batchId, t.tag] }),
+    check("batch_tags_tag_chk", sql`char_length(${t.tag}) between 1 and 30`),
+    uniqueIndex("batch_tags_batch_lower_uq").on(
+      t.batchId,
+      sql`lower(${t.tag})`
+    ),
+    index("batch_tags_lower_idx").on(sql`lower(${t.tag})`),
   ]
 )
 

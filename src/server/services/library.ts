@@ -3,12 +3,15 @@
 // (delete batch / items) need the batch owner or an admin. Retry / cancel live in src/server/generation/batch-control.ts,
 // logo versions in ./output-versions.ts. The "current" output of an item is its newest output_versions row (kind
 // 'logo' = that row's files, kind 'plain' = back to the item's own files), or the item's own files when it has none.
+// Name / folder / tags of a batch (and the shared folders) are managed in ./batch-organize.ts; the list here filters
+// by them and returns them on every card.
 import {
   and,
   asc,
   count,
   desc,
   eq,
+  exists,
   gte,
   ilike,
   inArray,
@@ -23,6 +26,8 @@ import { db, withTx, type DbOrTx } from "@/server/db"
 import {
   aiAccounts,
   assets,
+  batchFolders,
+  batchTags,
   characters,
   generationBatches,
   generationItems,
@@ -41,6 +46,7 @@ import type {
 import {
   needsEditToRetry,
   WAITING_ACCOUNT_CODE,
+  UNFILED_FOLDER,
   type LibraryFilters,
   type LibraryScope,
 } from "@/lib/schemas/library"
@@ -69,7 +75,9 @@ export class LibraryError extends Error {
       | "no_master"
       | "preset_not_found"
       | "logo_missing"
-      | "render_failed",
+      | "render_failed"
+      | "folder_not_found"
+      | "folder_exists",
     message: string
   ) {
     super(message)
@@ -88,6 +96,12 @@ export interface BatchCard {
   ownerId: string | null
   ownerName: string | null
   templateName: string | null
+  /** custom name ("Sửa thông tin lô"); the UI shows name ?? templateName ?? "Lô ảnh" (src/lib/batch-title.ts) */
+  name: string | null
+  folderId: string | null
+  folderName: string | null
+  /** sorted case-insensitively */
+  tags: string[]
   /** thumb asset ids of the first (up to 4) finished images, by item order (current version) */
   thumbAssetIds: string[]
   /** the uploaded photo the batch started from (feedback: source, compose: product) */
@@ -408,6 +422,9 @@ const cardColumns = {
   ownerId: generationBatches.ownerId,
   ownerName: user.name,
   templateName: promptTemplates.name,
+  name: generationBatches.name,
+  folderId: generationBatches.folderId,
+  folderName: batchFolders.name,
   sourceAssetId: generationBatches.sourceAssetId,
   productAssetId: generationBatches.productAssetId,
   userNote: generationBatches.userNote,
@@ -425,6 +442,9 @@ type CardRow = {
   ownerId: string | null
   ownerName: string | null
   templateName: string | null
+  name: string | null
+  folderId: string | null
+  folderName: string | null
   sourceAssetId: string | null
   productAssetId: string | null
   userNote: string | null
@@ -435,6 +455,7 @@ function toCard(
   viewer: LibraryViewer,
   r: CardRow,
   thumbs: string[],
+  tags: string[],
   failure: BatchFailure | null = null
 ): BatchCard {
   return {
@@ -448,12 +469,36 @@ function toCard(
     ownerId: r.ownerId,
     ownerName: r.ownerName,
     templateName: r.templateName,
+    name: r.name,
+    folderId: r.folderId,
+    folderName: r.folderName,
+    tags,
     thumbAssetIds: thumbs,
     inputAssetId: r.sourceAssetId ?? r.productAssetId,
     note: r.userNote?.trim() || r.sceneText?.trim() || null,
     failure,
     canManage: canManageBatch(viewer, r.ownerId),
   }
+}
+
+/** Tags of each batch, sorted case-insensitively. */
+export async function tagsOfBatches(
+  batchIds: string[],
+  tx: DbOrTx = db
+): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>()
+  if (batchIds.length === 0) return out
+  const rows = await tx
+    .select({ batchId: batchTags.batchId, tag: batchTags.tag })
+    .from(batchTags)
+    .where(inArray(batchTags.batchId, batchIds))
+    .orderBy(asc(sql`lower(${batchTags.tag})`), asc(batchTags.tag))
+  for (const r of rows) {
+    const list = out.get(r.batchId) ?? []
+    list.push(r.tag)
+    out.set(r.batchId, list)
+  }
+  return out
 }
 
 /** First failed item (by order) of each batch that has failures: the reason a card shows. */
@@ -599,10 +644,30 @@ export async function listBatchPage(
     conds.push(inArray(generationBatches.status, STATUS_GROUPS[f.status]))
   const scope = f.scope ?? defaultScope(viewer)
   if (scope === "mine") conds.push(eq(generationBatches.ownerId, viewer.id))
+  if (f.folder === UNFILED_FOLDER)
+    conds.push(isNull(generationBatches.folderId))
+  else if (f.folder) conds.push(eq(generationBatches.folderId, f.folder))
+  // every selected tag must be on the batch (case-insensitive)
+  for (const tag of f.tags ?? []) {
+    conds.push(
+      exists(
+        tx
+          .select({ one: sql`1` })
+          .from(batchTags)
+          .where(
+            and(
+              eq(batchTags.batchId, generationBatches.id),
+              sql`lower(${batchTags.tag}) = lower(${tag})`
+            )
+          )
+      )
+    )
+  }
   if (f.q) {
     const like = `%${escapeLike(f.q)}%`
     conds.push(
       or(
+        ilike(generationBatches.name, like),
         ilike(promptTemplates.name, like),
         ilike(generationBatches.userNote, like),
         ilike(generationBatches.sceneText, like)
@@ -623,6 +688,7 @@ export async function listBatchPage(
       promptTemplates,
       eq(promptTemplates.id, generationBatches.templateId)
     )
+    .leftJoin(batchFolders, eq(batchFolders.id, generationBatches.folderId))
     .where(and(...conds))
     .orderBy(desc(generationBatches.createdAt), desc(generationBatches.id))
     .limit(limit + 1)
@@ -635,8 +701,18 @@ export async function listBatchPage(
     page.filter((r) => r.failedCount > 0).map((r) => r.id),
     tx
   )
+  const tags = await tagsOfBatches(
+    page.map((r) => r.id),
+    tx
+  )
   const items = page.map((r) =>
-    toCard(viewer, r, thumbs.get(r.id) ?? [], failures.get(r.id) ?? null)
+    toCard(
+      viewer,
+      r,
+      thumbs.get(r.id) ?? [],
+      tags.get(r.id) ?? [],
+      failures.get(r.id) ?? null
+    )
   )
   const last = page[page.length - 1]
   return {
@@ -686,6 +762,8 @@ export async function findVisibleBatch(
       createdAt: generationBatches.createdAt,
       finishedAt: generationBatches.finishedAt,
       templateName: promptTemplates.name,
+      name: generationBatches.name,
+      folderId: generationBatches.folderId,
     })
     .from(generationBatches)
     .leftJoin(
@@ -809,6 +887,7 @@ export async function getBatchDetail(
       promptTemplates,
       eq(promptTemplates.id, generationBatches.templateId)
     )
+    .leftJoin(batchFolders, eq(batchFolders.id, generationBatches.folderId))
     .where(
       and(
         eq(generationBatches.id, batchId),
@@ -881,11 +960,13 @@ export async function getBatchDetail(
     .slice(0, 4)
     .map((i) => i.thumbAssetId!)
   const firstFailed = views.find((v) => v.status === "failed")
+  const tags = (await tagsOfBatches([batchId], tx)).get(batchId) ?? []
   return {
     ...toCard(
       viewer,
       row,
       thumbs,
+      tags,
       firstFailed
         ? {
             errorCode: firstFailed.errorCode,
@@ -954,7 +1035,7 @@ export function slugify(s: string): string {
     .replace(/-+$/g, "")
 }
 
-/** "<template-slug>-YYYYMMDD-HHmm.zip" in APP_TIMEZONE. */
+/** "<slug of the batch name or template>-YYYYMMDD-HHmm.zip" in APP_TIMEZONE. */
 export function zipFileName(
   templateName: string | null,
   createdAt: Date,
@@ -1053,7 +1134,7 @@ export async function getDownloadEntries(
   }
   const unique = uniqueNames(names)
   return {
-    zipName: zipFileName(batch.templateName, batch.createdAt),
+    zipName: zipFileName(batch.name ?? batch.templateName, batch.createdAt),
     entries: picked.map((p, n) => ({ ...p, name: unique[n]! })),
   }
 }
@@ -1191,7 +1272,7 @@ export async function deleteBatch(
       target: {
         type: "generation_batch",
         id: batchId,
-        label: batch.templateName,
+        label: batch.name ?? batch.templateName,
       },
       metadata: {
         count: batch.count,

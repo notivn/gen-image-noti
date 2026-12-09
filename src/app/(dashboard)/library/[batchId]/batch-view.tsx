@@ -1,7 +1,7 @@
 "use client"
 // Client view of one batch: header actions, live progress (polling), the image grid, the shared lightbox over every
 // finished image (with an action bar: download / logo / recreate / delete), multi-select with a sticky action bar
-// (zip / share / logo / delete), logo + version dialogs and the confirmations. Server actions come in as props
+// (zip / share / logo / delete), logo + version dialogs, "Sửa thông tin lô" (name / folder / tags) and the confirmations. Server actions come in as props
 // (types.ts); after each mutation the page data is refreshed.
 // The one brand button follows the batch state: running -> "Tạo ảnh mới" (the batch keeps running in the
 // background), failures that a retry can fix -> "Thử lại N ảnh lỗi", refused content -> "Sửa mô tả và tạo lại",
@@ -16,6 +16,7 @@ import {
   Delete02Icon,
   Download04Icon,
   Edit02Icon,
+  PencilEdit02Icon,
   RefreshIcon,
   Share08Icon,
   Stamp01Icon,
@@ -57,9 +58,11 @@ import {
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import type { ActionResult } from "@/lib/action-result"
+import { batchTitle } from "@/lib/batch-title"
 import { common } from "@/lib/i18n/vi/common"
 import { library as t } from "@/lib/i18n/vi/library"
 
+import { BatchInfoDialog } from "./batch-info-dialog"
 import { BatchSummary } from "./batch-summary"
 import { ItemTile, type TileAction } from "./item-tile"
 import { LogoDialog } from "./logo-dialog"
@@ -68,6 +71,7 @@ import type {
   BatchDetail,
   BatchItemView,
   BatchStatusPayload,
+  FolderOption,
   LogoPresetOption,
 } from "./types"
 import { VersionsDialog } from "./versions-dialog"
@@ -130,6 +134,8 @@ export function BatchView({
   isAdmin,
   isOwner,
   timeZone,
+  folders,
+  tagSuggestions,
   actions,
 }: {
   batch: BatchDetail
@@ -138,6 +144,10 @@ export function BatchView({
   isOwner: boolean
   /** APP_TIMEZONE, for absolute date-times */
   timeZone: string
+  /** shared folders ("Sửa thông tin lô", managers only) */
+  folders: FolderOption[]
+  /** existing tags the viewer can see (managers only) */
+  tagSuggestions: string[]
   actions: BatchActions
 }) {
   const router = useRouter()
@@ -171,7 +181,7 @@ export function BatchView({
   const canShare = useCanShareFiles()
   const canManage = batch.canManage
   const aspect = batch.aspect.replace(":", " / ")
-  const title = batch.templateName ?? t.card.untitled
+  const title = batchTitle(batch)
   const recreateHref = studioPrefillHref({ id: batch.id, count: batch.count })
   const editHref = studioPrefillHref({
     id: batch.id,
@@ -225,6 +235,7 @@ export function BatchView({
   const [logoFor, setLogoFor] = React.useState<BatchItemView[] | null>(null)
   const [versionsFor, setVersionsFor] = React.useState<string | null>(null)
   const [versionsOpen, setVersionsOpen] = React.useState(false)
+  const [infoOpen, setInfoOpen] = React.useState(false)
   const [confirm, setConfirm] = React.useState<Confirm | null>(null)
   const [confirmOpen, setConfirmOpen] = React.useState(false)
   const ask = (c: Confirm) => {
@@ -440,6 +451,12 @@ export function BatchView({
   }
   if (canManage)
     secondary.push({
+      label: t.edit.action,
+      icon: PencilEdit02Icon,
+      onSelect: () => setInfoOpen(true),
+    })
+  if (canManage)
+    secondary.push({
       label: t.actions.delete,
       icon: Delete02Icon,
       destructive: true,
@@ -526,6 +543,7 @@ export function BatchView({
             lost={lost}
             isOwner={isOwner}
             timeZone={timeZone}
+            onEditInfo={canManage ? () => setInfoOpen(true) : undefined}
           />
         </aside>
 
@@ -718,6 +736,17 @@ export function BatchView({
               () => endSelect()
             )
           }
+        />
+      )}
+
+      {canManage && (
+        <BatchInfoDialog
+          batch={batch}
+          folders={folders}
+          tagSuggestions={tagSuggestions}
+          open={infoOpen}
+          onOpenChange={setInfoOpen}
+          actions={actions}
         />
       )}
 

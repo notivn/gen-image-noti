@@ -20,6 +20,7 @@ import { Card } from "@/components/ui/card"
 import { overview as t } from "@/lib/i18n/vi/overview"
 import { retryFailedAction } from "@/server/actions/library"
 import { requireUser } from "@/server/auth/session"
+import { env } from "@/server/env"
 import { ensurePromptTemplatesSeeded } from "@/server/seed/prompt-templates"
 import { listAiAccounts } from "@/server/services/ai-accounts"
 import { khoCounts } from "@/server/services/asset-library"
@@ -160,6 +161,7 @@ export default async function OverviewPage() {
                       batch={b}
                       showOwner={isAdmin}
                       retryFailed={retryFailedAction}
+                      timeZone={env().APP_TIMEZONE}
                     />
                   </li>
                 ))}

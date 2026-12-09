@@ -1,6 +1,7 @@
 // One batch in the Thư viện list / Tổng quan "Lô gần đây": up to 4 thumbnails (or the input photo while there is no
-// result yet), the input photo as a small inset, title (2 lines), mode, progress, status, the note / scene text, and
-// for failures the first reason + the next step ("Thử lại", or "Sửa mô tả và tạo lại" when the AI refused it).
+// result yet), the input photo as a small inset, title (custom name or template, 2 lines), mode, progress, status,
+// the note / scene text, folder + tags, the creation date-time (absolute + relative), and for failures the first
+// reason + the next step ("Thử lại", or "Sửa mô tả và tạo lại" when the AI refused it).
 // Server-safe (no client hooks; the retry button is a client island). The whole card opens the batch (stretched
 // link); the failure action sits above it. Thumbnails come from GET /api/media/[assetId] (access checked there).
 import Image from "next/image"
@@ -16,10 +17,12 @@ import { cn } from "cn"
 import { RelativeTime, StatusBadge } from "@/components/app"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
+import { batchTitle } from "@/lib/batch-title"
 import { library as t } from "@/lib/i18n/vi/library"
 import type { BatchCard as BatchCardData } from "@/server/services/library"
 
 import { BatchCardRetry, type RetryFailedAction } from "./batch-card-retry"
+import { BatchCreatedAt, BatchFolderLabel, BatchTagChips } from "./batch-meta"
 import { isTerminalBatch, studioPrefillHref } from "./batch-poll"
 
 export function mediaUrl(assetId: string) {
@@ -105,13 +108,16 @@ export function BatchCard({
   batch,
   showOwner,
   retryFailed,
+  timeZone,
 }: {
   batch: BatchCardData
   showOwner?: boolean
   /** server action for "Thử lại" on failed cards; without it the card links to the batch page instead */
   retryFailed?: RetryFailedAction
+  /** APP_TIMEZONE for the absolute creation time */
+  timeZone?: string
 }) {
-  const title = batch.templateName ?? t.card.untitled
+  const title = batchTitle(batch)
   const running = !isTerminalBatch(batch.status)
   const failure = !running ? batch.failure : null
   return (
@@ -230,9 +236,26 @@ export function BatchCard({
               ))}
           </div>
         )}
-        <p className="mt-auto truncate text-[13px] leading-5 text-muted-foreground">
+        {(batch.folderName || batch.tags.length > 0) && (
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            {batch.folderName && (
+              <BatchFolderLabel name={batch.folderName} className="max-w-48" />
+            )}
+            <BatchTagChips tags={batch.tags} />
+          </div>
+        )}
+        <p className="mt-auto flex flex-wrap items-center gap-x-1.5 text-[13px] leading-5 text-muted-foreground">
+          <BatchCreatedAt value={batch.createdAt} timeZone={timeZone} />
+          <span aria-hidden>·</span>
           <RelativeTime value={batch.createdAt} />
-          {showOwner && batch.ownerName && ` ${t.card.by(batch.ownerName)}`}
+          {showOwner && batch.ownerName && (
+            <>
+              <span aria-hidden>·</span>
+              <span className="min-w-0 truncate">
+                {t.card.by(batch.ownerName)}
+              </span>
+            </>
+          )}
         </p>
       </div>
     </div>

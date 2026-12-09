@@ -1,5 +1,6 @@
 // Lô ảnh (/library/[batchId]) - product.md §4.4: batch facts + live progress + image grid (lightbox, multi-select,
-// zip download, Web Share on phones, logo versions, retry / cancel / delete). The server renders the current state;
+// zip download, Web Share on phones, logo versions, retry / cancel / delete, "Sửa thông tin lô": name, folder, tags).
+// The server renders the current state;
 // the client view polls GET /api/batches/[id]/status while the batch runs.
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
@@ -15,8 +16,16 @@ import {
   selectVersionAction,
 } from "@/server/actions/library"
 import { applyLogoAction } from "@/server/actions/library-logo"
+import {
+  createFolderAction,
+  updateBatchInfoAction,
+} from "@/server/actions/library-organize"
 import { requireUser } from "@/server/auth/session"
 import { env, isGatewayFake } from "@/server/env"
+import {
+  listFolders,
+  listTagSuggestions,
+} from "@/server/services/batch-organize"
 import { getBatchDetail } from "@/server/services/library"
 import { listLogoPresetOptions } from "@/server/services/output-versions"
 
@@ -39,7 +48,13 @@ export default async function BatchPage({
   if (!UUID_RE.test(batchId)) notFound()
   const batch = await getBatchDetail(user, batchId.toLowerCase())
   if (!batch) notFound()
-  const presets = batch.canManage ? await listLogoPresetOptions() : []
+  const [presets, folderList, tagSuggestions] = batch.canManage
+    ? await Promise.all([
+        listLogoPresetOptions(),
+        listFolders(user, { scope: "all" }),
+        listTagSuggestions(user),
+      ])
+    : [[], null, []]
   return (
     <div className="flex w-full flex-col gap-4">
       {isGatewayFake() && <FakeModeNotice />}
@@ -49,6 +64,10 @@ export default async function BatchPage({
         isAdmin={user.role === "admin"}
         isOwner={batch.ownerId === user.id}
         timeZone={env().APP_TIMEZONE}
+        folders={
+          folderList?.folders.map((f) => ({ id: f.id, name: f.name })) ?? []
+        }
+        tagSuggestions={tagSuggestions}
         actions={{
           retryItems: retryItemsAction,
           retryFailed: retryFailedAction,
@@ -58,6 +77,8 @@ export default async function BatchPage({
           applyLogo: applyLogoAction,
           removeLogo: removeLogoAction,
           selectVersion: selectVersionAction,
+          updateInfo: updateBatchInfoAction,
+          createFolder: createFolderAction,
         }}
       />
     </div>

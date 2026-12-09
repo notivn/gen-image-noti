@@ -10,6 +10,12 @@ export type {
 } from "@/server/services/library"
 export type { LogoPresetOption } from "@/server/services/output-versions"
 
+/** folder choice of "Sửa thông tin lô" */
+export interface FolderOption {
+  id: string
+  name: string
+}
+
 export interface BatchActions {
   retryItems: (input: unknown) => Promise<ActionResult<{ retried: number }>>
   retryFailed: (input: unknown) => Promise<ActionResult<{ retried: number }>>
@@ -21,4 +27,12 @@ export interface BatchActions {
   applyLogo: (input: unknown) => Promise<ActionResult<{ applied: number }>>
   removeLogo: (input: unknown) => Promise<ActionResult<{ removed: number }>>
   selectVersion: (input: unknown) => Promise<ActionResult>
+  updateInfo: (
+    input: unknown
+  ) => Promise<
+    ActionResult<{ renamed: boolean; moved: boolean; retagged: boolean }>
+  >
+  createFolder: (
+    input: unknown
+  ) => Promise<ActionResult<{ id: string; name: string }>>
 }
