@@ -1,0 +1,32 @@
+# Build every image of docker-compose.yml locally instead of pulling the release images (testing a branch on a VPS
+# or a dev machine). Images keep the names of docker-compose.yml (${APP_IMAGE}*:${APP_VERSION}).
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml build
+#   APP_BUILD_VERSION=0.1.0 docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+# Local updater images have no cosign (UPDATER_COSIGN=0): they cannot verify signed releases, keep the updater
+# profile off or set UPDATER_VERIFY_SIGNATURE=0 on such a machine. Adapted from Ads-Agent-Simple (v0.19.0).
+x-build-app: &build-app
+  context: .
+  args:
+    APP_BUILD_VERSION: ${APP_BUILD_VERSION:-dev}
+
+services:
+  migrate:
+    build: *build-app
+  web:
+    build: *build-app
+  worker:
+    build: *build-app
+  updater:
+    build:
+      <<: *build-app
+      target: updater
+      args:
+        APP_BUILD_VERSION: ${APP_BUILD_VERSION:-dev}
+        UPDATER_COSIGN: "0"
+  gemini-gateway:
+    build:
+      context: ./gateway/gemini
+      target: runtime
+  chatgpt-gateway:
+    build:
+      context: ./gateway/chatgpt

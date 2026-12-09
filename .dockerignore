@@ -23,3 +23,21 @@ gateway/
 **/.venv/
 .DS_Store
 Thumbs.db
+# GEN-IMAGE (agent E, deploy): more things that never belong in the app image
+**/.env
+**/.env.*
+*.pem
+*.key
+.github
+.vscode
+.idea
+release-notes/
+docs/
+tests/
+deploy/
+Dockerfile
+docker-compose*.yml
+Caddyfile
+install.sh
+.next-*/
+*.log

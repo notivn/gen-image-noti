@@ -1,0 +1,237 @@
+#!/usr/bin/env bash
+# gen-image - host CLI of Gen Image by noti.vn (installed by install.sh to /usr/local/bin/gen-image, run with sudo).
+# Thin wrapper around `docker compose` in the install dir (default /opt/gen-image, override with GEN_IMAGE_DIR).
+# Usage and the matching docs: docs/cai-dat.md, docs/cap-nhat.md, docs/sao-luu.md. Never prints .env values.
+set -euo pipefail
+
+# install.sh rewrites this line when installing into another directory
+DEFAULT_DIR="/opt/gen-image"
+DIR="${GEN_IMAGE_DIR:-$DEFAULT_DIR}"
+PROJECT="gen-image"
+DB_USER="genimage"
+DB_NAME="genimage"
+MEDIA_VOLUME="${PROJECT}_media"
+
+die() { printf 'Lỗi: %s\n' "$*" >&2; exit 1; }
+say() { printf '%s\n' "$*"; }
+
+usage() {
+	cat <<'USAGE'
+Gen Image - lệnh quản trị trên máy chủ (chạy bằng sudo)
+  gen-image status                      Trạng thái các dịch vụ
+  gen-image logs [dịch-vụ]              Xem nhật ký (web, worker, updater, caddy, db, backup, chatgpt-gateway, gemini-gateway)
+  gen-image restart                     Khởi động lại ứng dụng (web, worker và các dịch vụ đang bật)
+  gen-image version                     Phiên bản đang chạy
+  gen-image update-status               Trạng thái bộ cập nhật và các lần cập nhật gần nhất
+  gen-image update X.Y.Z                Cập nhật bằng tay lên phiên bản X.Y.Z (sao lưu trước)
+  gen-image backup                      Sao lưu ngay (cơ sở dữ liệu + ảnh nếu BACKUP_MEDIA bật)
+  gen-image backups                     Liệt kê bản sao lưu, mới nhất trước
+  gen-image restore <file.dump> [media.tar.gz]   Khôi phục (hỏi gõ KHOI PHUC)
+  gen-image unlock <email>              Mở khoá đăng nhập (nhập sai mật khẩu nhiều lần)
+  gen-image reset-password <email>      In mật khẩu tạm, đăng xuất mọi thiết bị
+  gen-image gateway enable|disable chatgpt|gemini   Bật / tắt gateway AI
+  gen-image config                      Sửa .env bằng nano, lưu xong tự khởi động lại
+USAGE
+}
+
+need_root() { [ "$(id -u)" -eq 0 ] || die "cần chạy bằng sudo: sudo gen-image $*"; }
+
+in_dir() {
+	[ -f "$DIR/docker-compose.yml" ] || die "không thấy $DIR/docker-compose.yml (đặt GEN_IMAGE_DIR nếu cài ở thư mục khác)"
+	[ -f "$DIR/.env" ] || die "không thấy $DIR/.env"
+	cd "$DIR"
+}
+
+dc() { docker compose -p "$PROJECT" "$@"; }
+
+env_get() { sed -n "s/^$1=//p" "$DIR/.env" | tail -n 1 | tr -d '\r' | sed 's/^"\(.*\)"$/\1/'; }
+
+# set KEY=VALUE in .env (atomic, keeps mode 600); VALUE limited to safe characters
+env_set() {
+	local key="$1" value="$2" tmp
+	[[ "$value" =~ ^[A-Za-z0-9._,:/=-]*$ ]] || die "giá trị không hợp lệ cho $key"
+	tmp="$(mktemp "$DIR/.env.XXXXXX")"
+	if grep -q "^$key=" "$DIR/.env"; then
+		sed "s|^$key=.*|$key=$value|" "$DIR/.env" >"$tmp"
+	else
+		cat "$DIR/.env" >"$tmp"
+		printf '%s=%s\n' "$key" "$value" >>"$tmp"
+	fi
+	chmod 600 "$tmp"
+	mv "$tmp" "$DIR/.env"
+}
+
+is_semver() { [[ "$1" =~ ^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$ ]]; }
+
+web_running() { [ -n "$(dc ps --status running -q web 2>/dev/null)" ]; }
+
+app_cli() {
+	if web_running; then
+		dc exec -T web node dist/cli.mjs "$@"
+	else
+		dc run --rm --no-deps -T web node dist/cli.mjs "$@"
+	fi
+}
+
+wait_healthy() {
+	local svc="$1" timeout="${2:-300}" waited=0 cid state
+	while [ "$waited" -lt "$timeout" ]; do
+		cid="$(dc ps -q "$svc" 2>/dev/null || true)"
+		if [ -n "$cid" ]; then
+			state="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$cid" 2>/dev/null || true)"
+			[ "$state" = "healthy" ] && return 0
+		fi
+		sleep 5
+		waited=$((waited + 5))
+	done
+	return 1
+}
+
+dump_db() {
+	# $1 = file name inside backups/
+	local out="$DIR/backups/$1"
+	mkdir -p "$DIR/backups"
+	chmod 700 "$DIR/backups"
+	umask 077
+	if dc exec -T db pg_dump -U "$DB_USER" -d "$DB_NAME" -Fc -Z 6 >"$out.partial" && [ -s "$out.partial" ]; then
+		mv "$out.partial" "$out"
+		say "Đã sao lưu: backups/$1 ($(du -h "$out" | cut -f1))"
+	else
+		rm -f "$out.partial"
+		die "sao lưu cơ sở dữ liệu thất bại"
+	fi
+}
+
+cmd_update() {
+	local target="${1:-}" current stamp
+	is_semver "$target" || die "cần phiên bản dạng X.Y.Z, ví dụ: sudo gen-image update 0.2.0"
+	current="$(env_get APP_VERSION)"
+	[ "$current" != "$target" ] || die "đang chạy $target rồi"
+	say "Cập nhật $current -> $target"
+	stamp="$(date +%Y%m%d-%H%M%S)"
+	say "1/5 Sao lưu cơ sở dữ liệu"
+	dump_db "pre-update-$stamp.dump"
+	cp -p "$DIR/.env" "$DIR/.env.bak"
+	env_set APP_VERSION "$target"
+	say "2/5 Tải bản mới"
+	if ! dc pull --quiet; then
+		env_set APP_VERSION "$current"
+		die "không tải được image $target (kiểm tra phiên bản, mạng, đăng nhập registry: docs/cap-nhat.md). Đã giữ bản $current."
+	fi
+	say "3/5 Cập nhật cơ sở dữ liệu"
+	if ! dc run --rm -T migrate; then
+		env_set APP_VERSION "$current"
+		dc up -d --remove-orphans >/dev/null 2>&1 || true
+		die "migration thất bại, đã quay về $current. Bản sao lưu: backups/pre-update-$stamp.dump (sudo gen-image restore)."
+	fi
+	say "4/5 Khởi động lại"
+	dc up -d --remove-orphans
+	say "5/5 Kiểm tra hoạt động"
+	if ! wait_healthy web 300; then
+		env_set APP_VERSION "$current"
+		dc up -d --remove-orphans || true
+		die "bản $target không khởi động được, đã quay về $current. Nếu cơ sở dữ liệu đã đổi: sudo gen-image restore $DIR/backups/pre-update-$stamp.dump"
+	fi
+	say "Xong: đang chạy $target."
+}
+
+cmd_backups() {
+	[ -d "$DIR/backups" ] || { say "Chưa có bản sao lưu."; return 0; }
+	# newest first, with size
+	find "$DIR/backups" -maxdepth 1 -type f \( -name '*.dump' -o -name '*.tar.gz' \) -printf '%T@ %s %p\n' |
+		sort -rn | awk '{ printf "%-60s %8.1f MB\n", $3, $2 / 1048576 }'
+}
+
+cmd_restore() {
+	local dump="${1:-}" media="${2:-}" answer stamp img
+	[ -n "$dump" ] || die "cần đường dẫn file .dump, xem: sudo gen-image backups"
+	[ -f "$dump" ] || die "không thấy file $dump"
+	case "$dump" in *.dump) ;; *) die "file cơ sở dữ liệu phải là .dump" ;; esac
+	if [ -n "$media" ]; then
+		[ -f "$media" ] || die "không thấy file $media"
+		case "$media" in *.tar.gz) ;; *) die "file ảnh phải là .tar.gz" ;; esac
+		gzip -t "$media" || die "file ảnh $media bị hỏng"
+	fi
+	say "Sẽ khôi phục cơ sở dữ liệu từ: $dump"
+	[ -n "$media" ] && say "và thư mục ảnh từ: $media (ảnh hiện tại bị thay thế)"
+	say "Dữ liệu tạo sau thời điểm sao lưu sẽ mất. Web ngừng phục vụ vài phút."
+	printf 'Gõ KHOI PHUC để tiếp tục: '
+	read -r answer
+	[ "$answer" = "KHOI PHUC" ] || die "đã huỷ"
+	stamp="$(date +%Y%m%d-%H%M%S)"
+	say "Sao lưu dữ liệu hiện tại trước (để còn đường quay lại)"
+	dump_db "pre-restore-$stamp.dump"
+	say "Dừng web, worker, updater, backup"
+	dc stop web worker updater backup >/dev/null 2>&1 || true
+	say "Khôi phục cơ sở dữ liệu"
+	dc exec -T db pg_restore -U "$DB_USER" -d "$DB_NAME" --clean --if-exists --no-owner --single-transaction <"$dump" ||
+		die "pg_restore thất bại; dữ liệu cũ vẫn còn (khôi phục chạy trong một giao dịch). Chạy lại: sudo gen-image restart"
+	if [ -n "$media" ]; then
+		say "Khôi phục ảnh"
+		img="$(sed -n 's/^[[:space:]]*image:[[:space:]]*\(postgres:[^[:space:]]*alpine[^[:space:]]*\)[[:space:]]*$/\1/p' "$DIR/docker-compose.yml" | head -n 1)"
+		[ -n "$img" ] || die "không tìm thấy image của dịch vụ backup trong docker-compose.yml"
+		docker run --rm --network none -v "$MEDIA_VOLUME:/data/media" -v "$(realpath "$media"):/restore.tar.gz:ro" \
+			--entrypoint sh "$img" -c 'set -e; find /data/media -mindepth 1 -delete; tar -xzf /restore.tar.gz -C /data/media; chown -R 1000:1000 /data/media'
+	fi
+	say "Khởi động lại (chạy migration nếu bản sao lưu cũ hơn)"
+	dc up -d --remove-orphans
+	wait_healthy web 300 || die "web chưa khởi động lại được, xem: sudo gen-image logs web"
+	say "Xong. Bản an toàn trước khi khôi phục: backups/pre-restore-$stamp.dump"
+}
+
+cmd_gateway() {
+	local action="${1:-}" name="${2:-}" profile profiles new
+	case "$name" in chatgpt | gemini) profile="$name-gateway" ;; *) die "chỉ có gateway chatgpt hoặc gemini" ;; esac
+	profiles="$(env_get COMPOSE_PROFILES)"
+	new="$(printf '%s' "$profiles" | tr ',' '\n' | grep -v -x -e "$profile" -e '' | paste -sd, - || true)"
+	case "$action" in
+	enable)
+		new="${new:+$new,}$profile"
+		env_set COMPOSE_PROFILES "$new"
+		dc up -d --remove-orphans
+		say "Đã bật $profile."
+		;;
+	disable)
+		env_set COMPOSE_PROFILES "$new"
+		dc --profile "$profile" rm -sf "$profile" >/dev/null
+		dc up -d --remove-orphans
+		say "Đã tắt $profile (tài khoản đã thêm vẫn giữ trong volume)."
+		;;
+	*) die "dùng: sudo gen-image gateway enable|disable chatgpt|gemini" ;;
+	esac
+}
+
+main() {
+	local cmd="${1:-help}"
+	shift || true
+	case "$cmd" in
+	help | -h | --help) usage; return 0 ;;
+	esac
+	need_root "$cmd"
+	in_dir
+	case "$cmd" in
+	status) dc ps ;;
+	logs) dc logs -f --tail 200 "$@" ;;
+	restart) dc up -d --remove-orphans && dc restart web worker ;;
+	version) say "Phiên bản: $(env_get APP_VERSION)" ;;
+	update-status) app_cli update-status ;;
+	update) cmd_update "$@" ;;
+	backup) dc exec -T backup /bin/sh /usr/local/bin/gen-image-backup once ;;
+	backups) cmd_backups ;;
+	restore) cmd_restore "$@" ;;
+	unlock | reset-password)
+		[ -n "${1:-}" ] || die "cần email: sudo gen-image $cmd ten@congty.vn"
+		app_cli "$cmd" "$1"
+		;;
+	gateway) cmd_gateway "$@" ;;
+	config)
+		cp -p .env .env.bak
+		"${EDITOR:-nano}" .env
+		chmod 600 .env
+		dc up -d --remove-orphans
+		;;
+	*) usage; return 2 ;;
+	esac
+}
+
+main "$@"

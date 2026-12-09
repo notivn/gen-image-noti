@@ -1,0 +1,338 @@
+# Gen Image by noti.vn - production stack (architecture.md §2, docs/cai-dat.md). Install dir /opt/gen-image, values in
+# .env next to this file (written by install.sh, root only). Never put secrets in this file.
+#   db        Postgres 18 (volume pgdata)
+#   migrate   one-shot schema migration before web / worker
+#   web       Next.js (port 3000, only behind caddy)
+#   worker    pg-boss jobs: image generation, post-processing, update-check (6 h), media-cleanup (daily)
+#   caddy     HTTPS for APP_DOMAIN; /api/extension/* -> gemini-gateway only, everything else -> web
+#   backup    daily pg_dump + media archive into ./backups (deploy/backup.sh), BACKUP_KEEP_DAYS rotation
+#   updater          (profile "updater")          one-tap updates: the ONLY service with docker.sock
+#   chatgpt-gateway  (profile "chatgpt-gateway")  ChatGPT web gateway (AGPL-3.0, gateway/chatgpt)
+#   gemini-gateway   (profile "gemini-gateway")   Gemini web gateway (AGPL-3.0, gateway/gemini), 1 Google account
+# Enable profiles in .env: COMPOSE_PROFILES=updater,chatgpt-gateway,gemini-gateway (sudo gen-image gateway enable ...).
+# Images: ${APP_IMAGE}:${APP_VERSION} (web/worker/migrate), ${APP_IMAGE}-updater, ${APP_IMAGE}-gateway-chatgpt,
+# ${APP_IMAGE}-gateway-gemini - all with the same tag; the updater only changes APP_VERSION in .env.
+# APP_IMAGE / UPDATE_REPO have no default here: open question #2 (repo / image names) is not decided yet.
+# Optional profile variables use `${VAR:-}`, never `${VAR:?}` (compose interpolates the whole file before filtering
+# profiles). Adapted from Ads-Agent-Simple docker-compose.yml (v0.19.0) + docker-compose.gateways.yml of this repo.
+name: gen-image
+
+x-env-runtime:
+  &env-runtime # web + worker (no GitHub token: worker + updater only)
+  DATABASE_URL: "${DATABASE_URL:-postgres://genimage:${POSTGRES_PASSWORD:-}@db:5432/genimage}"
+  ENCRYPTION_KEYS: "${ENCRYPTION_KEYS:-}"
+  APP_DOMAIN: "${APP_DOMAIN:-}"
+  APP_TIMEZONE: "${APP_TIMEZONE:-Asia/Ho_Chi_Minh}"
+  MEDIA_DIR: /data/media
+  GATEWAY_FAKE: "${GATEWAY_FAKE:-0}"
+  CHATGPT_GATEWAY_URL: "${CHATGPT_GATEWAY_URL:-http://chatgpt-gateway:80}"
+  CHATGPT_GATEWAY_AUTH_KEY: "${CHATGPT_GATEWAY_AUTH_KEY:-}"
+  GEMINI_GATEWAYS: "${GEMINI_GATEWAYS:-gemini-1=http://gemini-gateway:22222}"
+  GEMINI_GATEWAY_API_KEY: "${GEMINI_GATEWAY_API_KEY:-}"
+  GEMINI_GATEWAY_ADMIN_EMAIL: "${GEMINI_GATEWAY_ADMIN_EMAIL:-admin@noti.vn}"
+  GEMINI_GATEWAY_ADMIN_PASSWORD: "${GEMINI_GATEWAY_ADMIN_PASSWORD:-}"
+  GEMINI_GATEWAY_PUBLIC_URL: "${GEMINI_GATEWAY_PUBLIC_URL:-https://${APP_DOMAIN:-localhost}}"
+  UPDATE_REPO: "${UPDATE_REPO:-}"
+  APP_IMAGE: "${APP_IMAGE:-}"
+  APP_VERSION: "${APP_VERSION:-}"
+  BACKUP_KEEP_DAYS: "${BACKUP_KEEP_DAYS:-14}"
+  DB_POOL_MAX: "${DB_POOL_MAX:-}"
+  TZ: "${APP_TIMEZONE:-Asia/Ho_Chi_Minh}"
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "20m", max-file: "5" }
+
+x-app: &app
+  <<: *hardening
+  image: "${APP_IMAGE:?Thiếu APP_IMAGE trong .env (vd ghcr.io/chu-so-huu/ten-repo)}:${APP_VERSION:?Thiếu APP_VERSION trong .env (vd APP_VERSION=0.1.0, không có chữ v)}"
+  restart: unless-stopped
+  init: true
+  tmpfs: ["/tmp:size=256m"]
+  logging: *logging
+
+x-gateway: &gateway
+  restart: unless-stopped
+  init: true
+  stop_grace_period: 30s
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+  db:
+    image: postgres:18.6-trixie@sha256:5a5a84b19854a9ffaa54082c166ff4ec27473a361e496e5ea167f298f2da9722
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 60s
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      POSTGRES_USER: genimage
+      POSTGRES_DB: genimage
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Thiếu POSTGRES_PASSWORD trong .env}"
+    # never write bind parameters (emails, prompts) into the Postgres log
+    command:
+      - postgres
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - max_wal_size=2GB
+      - -c
+      - log_min_duration_statement=500ms
+      - -c
+      - log_parameter_max_length=0
+      - -c
+      - log_parameter_max_length_on_error=0
+    volumes: ["pgdata:/var/lib/postgresql"]
+    shm_size: 256mb
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "pg_isready",
+          "-h",
+          "127.0.0.1",
+          "-U",
+          "genimage",
+          "-d",
+          "genimage",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+    logging: *logging
+
+  migrate:
+    <<: *app
+    command: ["node", "dist/migrate.mjs"]
+    restart: "no"
+    environment:
+      DATABASE_URL: "${DATABASE_URL:-postgres://genimage:${POSTGRES_PASSWORD:-}@db:5432/genimage}"
+    mem_limit: 768m
+    pids_limit: 128
+    depends_on:
+      db: { condition: service_healthy }
+
+  web:
+    <<: *app
+    environment:
+      <<: *env-runtime
+      BETTER_AUTH_URL: "${BETTER_AUTH_URL:-https://${APP_DOMAIN:-localhost}}"
+      BETTER_AUTH_SECRET: "${BETTER_AUTH_SECRET:-}"
+      BETTER_AUTH_TRUSTED_ORIGINS: "${BETTER_AUTH_TRUSTED_ORIGINS:-}"
+      SETUP_TOKEN: "${SETUP_TOKEN:-}"
+      APP_PROCESS_NAME: web
+    tmpfs:
+      - "/tmp:size=256m"
+      - "/app/.next/cache:size=128m,uid=1000,gid=1000,mode=0750"
+    volumes: ["media:/data/media"]
+    mem_limit: ${WEB_MEM_LIMIT:-1g}
+    pids_limit: 512
+    networks: [default, edge, ai]
+    expose: ["3000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  worker:
+    <<: *app
+    command: ["node", "dist/worker.mjs"]
+    environment:
+      <<: *env-runtime
+      UPDATE_GITHUB_TOKEN: "${UPDATE_GITHUB_TOKEN:-}"
+      APP_PROCESS_NAME: worker
+    volumes: ["media:/data/media"]
+    # a generation in flight finishes (or is retried) - pg-boss stops gracefully
+    stop_grace_period: 60s
+    mem_limit: ${WORKER_MEM_LIMIT:-1536m}
+    pids_limit: 256
+    networks: [default, ai]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  chatgpt-gateway:
+    <<: *gateway
+    profiles: ["chatgpt-gateway"]
+    image: "${APP_IMAGE:-}-gateway-chatgpt:${APP_VERSION:-}"
+    environment:
+      TZ: "${APP_TIMEZONE:-Asia/Ho_Chi_Minh}"
+      # Bearer key for /v1/* AND the gateway console login; empty -> chatgpt2api refuses to start (fail closed)
+      CHATGPT2API_AUTH_KEY: "${CHATGPT_GATEWAY_AUTH_KEY:-}"
+      CHATGPT2API_BASE_URL: "${CHATGPT_GATEWAY_URL:-http://chatgpt-gateway:80}"
+      DATABASE_URL: sqlite:////app/data/chatgpt2api.db
+      CHATGPT2API_THREAD_TOKENS: "120"
+    # ONLY /app/data is a volume (the entrypoint seeds /app from the image)
+    volumes: ["chatgpt_gateway_data:/app/data"]
+    ports: ["127.0.0.1:${CHATGPT_GATEWAY_HOST_PORT:-33343}:80"]
+    networks: [ai]
+    pids_limit: 512
+    # mandatory: chatgpt2api leaks memory while generating images (upstream issue #22)
+    mem_limit: ${CHATGPT_GATEWAY_MEM_LIMIT:-2g}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python3",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:80/version', timeout=5)",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
+
+  gemini-gateway:
+    <<: *gateway
+    profiles: ["gemini-gateway"]
+    image: "${APP_IMAGE:-}-gateway-gemini:${APP_VERSION:-}"
+    environment:
+      TZ: "${APP_TIMEZONE:-Asia/Ho_Chi_Minh}"
+      ADMIN_EMAIL: "${GEMINI_GATEWAY_ADMIN_EMAIL:-admin@noti.vn}"
+      ADMIN_PASSWORD: "${GEMINI_GATEWAY_ADMIN_PASSWORD:-}"
+      API_KEYS: "${GEMINI_GATEWAY_API_KEY:-}"
+      DEFAULT_MODEL: "${GEMINI_GATEWAY_DEFAULT_MODEL:-gemini-flash}"
+      # public URL shown for the browser extension (Caddy forwards /api/extension/* here)
+      PUBLIC_BASE_URL: "${GEMINI_GATEWAY_PUBLIC_URL:-https://${APP_DOMAIN:-localhost}}"
+      GEMINI_IMAGE_CONCURRENCY: "1"
+      GEMINI_WATCHDOG_TIMEOUT: "120"
+      GEMINI_IMAGE_TEMPORARY: "${GEMINI_IMAGE_TEMPORARY:-true}"
+      GEMINI_IMAGE_DELETE_CHAT: "${GEMINI_IMAGE_DELETE_CHAT:-true}"
+      DATABASE_ENABLED: "false"
+      GEMINI_COOKIE_PATH: /app/data/cookies
+    volumes: ["gemini_gateway_data:/app/data"]
+    read_only: true
+    tmpfs: ["/tmp:size=128m"]
+    cap_drop: [ALL]
+    ports: ["127.0.0.1:${GEMINI_GATEWAY_HOST_PORT:-22242}:22222"]
+    networks: [ai, extension]
+    pids_limit: 256
+    mem_limit: ${GEMINI_GATEWAY_MEM_LIMIT:-512m}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:22222/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+  updater:
+    profiles: ["updater"]
+    image: "${APP_IMAGE:-}-updater:${APP_VERSION:-}"
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 30s
+    environment:
+      HOST_PROJECT_DIR: "${HOST_PROJECT_DIR:-/opt/gen-image}"
+      APP_IMAGE: "${APP_IMAGE:-}"
+      COMPOSE_PROJECT_NAME: gen-image
+      DOCKER_CONFIG: /root/.docker
+      DATABASE_URL: "${DATABASE_URL:-postgres://genimage:${POSTGRES_PASSWORD:-}@db:5432/genimage}"
+      TZ: "${APP_TIMEZONE:-Asia/Ho_Chi_Minh}"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      # same absolute path inside and outside: compose resolves ./backups, ./Caddyfile... on the host
+      - "${HOST_PROJECT_DIR:-/opt/gen-image}:${HOST_PROJECT_DIR:-/opt/gen-image}"
+      # registry login for private images (install.sh: docker --config /root/.docker-gen-image login ghcr.io)
+      - "${UPDATER_DOCKER_CONFIG:-/root/.docker-gen-image}:/root/.docker:ro"
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    pids_limit: 256
+    depends_on:
+      db: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  caddy:
+    image: caddy:2.11-alpine@sha256:d44355d3c2149dc580ce2cac735955d1c08d3d00882c30489c241aa51a5c10d9
+    restart: unless-stopped
+    read_only: true
+    tmpfs: ["/tmp:size=16m"]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    pids_limit: 256
+    networks: [edge, extension]
+    ports:
+      - "${CADDY_HTTP_PORT_BIND:-80}:80"
+      - "${CADDY_HTTPS_PORT_BIND:-443}:443"
+      - "${CADDY_HTTPS_PORT_BIND:-443}:443/udp"
+    environment:
+      APP_DOMAIN: "${APP_DOMAIN:?Thiếu APP_DOMAIN trong .env}"
+      ACME_EMAIL: "${ACME_EMAIL:-}"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      web: { condition: service_healthy }
+    logging: *logging
+
+  backup:
+    image: postgres:18.6-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+    restart: unless-stopped
+    <<: *hardening
+    tmpfs: ["/tmp:size=16m"]
+    # root inside, reads the media volume (files of uid 1000) and writes ./backups (root only, umask 077)
+    cap_add: [DAC_OVERRIDE]
+    pids_limit: 64
+    mem_limit: 256m
+    environment:
+      PGHOST: db
+      PGUSER: genimage
+      PGDATABASE: genimage
+      PGPASSWORD: "${POSTGRES_PASSWORD:?Thiếu POSTGRES_PASSWORD trong .env}"
+      BACKUP_KEEP_DAYS: "${BACKUP_KEEP_DAYS:-14}"
+      BACKUP_INTERVAL_SECONDS: "${BACKUP_INTERVAL_SECONDS:-86400}"
+      BACKUP_MEDIA: "${BACKUP_MEDIA:-1}"
+      TZ: "${APP_TIMEZONE:-Asia/Ho_Chi_Minh}"
+    volumes:
+      - ./backups:/backups
+      - ./deploy/backup.sh:/usr/local/bin/gen-image-backup:ro
+      - media:/data/media:ro
+    entrypoint: ["/bin/sh", "/usr/local/bin/gen-image-backup"]
+    command: ["loop"]
+    depends_on:
+      db: { condition: service_healthy }
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "3" }
+
+volumes:
+  pgdata: {}
+  media: {}
+  caddy_data: {}
+  caddy_config: {}
+  chatgpt_gateway_data: {}
+  gemini_gateway_data: {}
+
+networks:
+  # caddy <-> web
+  edge: {}
+  # web / worker <-> gateways (not internal: the gateways must reach Google / OpenAI)
+  ai: {}
+  # caddy <-> gemini-gateway, for /api/extension/* only
+  extension: {}

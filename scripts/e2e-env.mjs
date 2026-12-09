@@ -48,7 +48,11 @@ function assertPortFree(port) {
   return new Promise((resolve, reject) => {
     const s = net.createServer()
     s.once("error", () =>
-      reject(new Error(`cổng ${port} đang bận - tắt tiến trình đang dùng cổng này rồi chạy lại`))
+      reject(
+        new Error(
+          `cổng ${port} đang bận - tắt tiến trình đang dùng cổng này rồi chạy lại`
+        )
+      )
     )
     s.listen(port, HOST, () => s.close(() => resolve()))
   })
@@ -131,7 +135,9 @@ function startChild(name, args, env, readyRe) {
           )
         )
       else if (!stopping) {
-        log(`${name} đã dừng bất ngờ (code ${code ?? sig}) - xem tmp/e2e/logs/${name}.log`)
+        log(
+          `${name} đã dừng bất ngờ (code ${code ?? sig}) - xem tmp/e2e/logs/${name}.log`
+        )
         void stop(1)
       }
     })
@@ -159,7 +165,10 @@ function newestMtime(dir) {
   let newest = 0
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name)
-    newest = Math.max(newest, e.isDirectory() ? newestMtime(p) : statSync(p).mtimeMs)
+    newest = Math.max(
+      newest,
+      e.isDirectory() ? newestMtime(p) : statSync(p).mtimeMs
+    )
   }
   return newest
 }

@@ -31,6 +31,7 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar"
+import { UpdateBanner } from "@/components/updates/update-banner"
 import { common } from "@/lib/i18n/vi/common"
 
 import { SidebarVersion } from "./app-version"
@@ -236,6 +237,8 @@ export function AppShell({
             tabIndex={-1}
             className="flex min-w-0 flex-1 flex-col pt-4 outline-none max-md:px-4 max-md:pb-[calc(var(--app-bottom-offset,0px)+1.5rem)] max-md:[--page-gutter:1rem] md:pt-6 md:pr-6 md:pb-[calc(3rem+env(safe-area-inset-bottom))] md:pl-4 lg:pr-5 lg:pl-6"
           >
+            {/* GEN-IMAGE: "Có bản cập nhật" banner (admins only, hidden on /settings/updates) */}
+            <UpdateBanner />
             {children}
           </main>
         </div>

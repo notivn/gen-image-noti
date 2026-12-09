@@ -1,0 +1,84 @@
+# Cập nhật Gen Image
+
+> **Dành cho:** Quản trị viên (cập nhật bằng nút) và người vận hành máy chủ (cập nhật bằng tay khi cần).
+> **Bạn nhận được:** Gen Image lên bản mới bằng một nút, có sao lưu tự động trước khi đổi và tự quay về bản cũ nếu lỗi.
+
+Mục **Lên bản X.Y.Z** cuối bài ghi việc cần làm thêm cho từng phiên bản. Bạn đang ở bản cũ thì đọc mọi mục từ bản của bạn trở lên.
+
+## Kiểm tra bản mới
+
+- Tiến trình nền (`worker`) tự hỏi GitHub Releases của repo `<chu-so-huu>/<ten-repo>` mỗi 6 giờ. Tên repo do đội noti.vn cấp, nằm ở biến `UPDATE_REPO` trong `.env`.
+- Chỉ nhận bản phát hành chính thức dạng `vX.Y.Z`, không nhận bản thử (`-rc`).
+- Trang web không gọi GitHub; nó đọc kết quả đã lưu trong cơ sở dữ liệu.
+- Muốn kiểm ngay: vào **Quản trị** → **Cập nhật** (`/settings/updates`), bấm **Kiểm tra ngay** (chờ tối đa khoảng 15 giây).
+
+Có bản mới, quản trị viên thấy:
+
+1. Chấm đỏ và nhãn **Có bản mới** ở khối **Phiên bản** cuối thanh bên (điện thoại: trong **Menu**).
+2. Thẻ **Có bản cập nhật** ở đầu mọi trang (trừ chính trang Cập nhật): số phiên bản, tối đa 3 dòng đầu ghi chú phát hành, nút **Để sau** (ẩn thẻ cho bản đó trên trình duyệt này) và **Cập nhật ngay** (mở trang Cập nhật).
+3. Trang **Cập nhật**: phiên bản đang chạy, bản mới nhất, ghi chú phát hành đầy đủ, trạng thái bộ cập nhật, lịch sử 10 lần cập nhật gần nhất.
+
+Nhân viên chỉ thấy phiên bản đang chạy, không thấy nút cập nhật.
+
+## Cập nhật một chạm
+
+1. Chọn lúc ít người tạo ảnh. Ảnh đang tạo dở được chạy cho xong (tối đa 5 phút), ảnh chưa bắt đầu chờ tới sau khi cập nhật.
+2. Mở trang **Cập nhật** (hoặc bấm **Cập nhật ngay** trên thẻ), bấm **Cập nhật lên vX.Y.Z**.
+3. Nhập lại mật khẩu quản trị viên, và mã xác thực 2 bước nếu đã bật.
+4. Theo dõi các bước hiện trực tiếp trên trang. Thường mất 2-5 phút. Có thể đóng trang, cập nhật vẫn chạy.
+5. Xong, trang tự tải lại; khối **Phiên bản** ghi bản mới.
+
+| Bước trên màn hình     | Hệ thống làm gì                                                                                                  |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Tạm dừng tạo ảnh mới   | Ngừng nhận ảnh mới, chờ ảnh đang tạo xong (tối đa 5 phút).                                                       |
+| Sao lưu cơ sở dữ liệu  | Ghi `backups/pre-update-YYYYMMDD-HHMMSS.dump` (giữ 3 bản gần nhất). Ảnh không bị đụng tới nên không sao lưu lại. |
+| Tải bản mới            | Tải image phiên bản mới và kiểm tra chữ ký số (cosign). Sai chữ ký thì dừng.                                     |
+| Cập nhật cơ sở dữ liệu | Chạy migration của bản mới.                                                                                      |
+| Khởi động lại ứng dụng | Đổi `APP_VERSION` trong `.env` (giữ `.env.bak`), khởi động lại `web`, `worker` và các gateway đang bật.          |
+| Kiểm tra hoạt động     | Chờ web và các gateway trả lời bình thường.                                                                      |
+| Quay về bản cũ         | Chỉ hiện khi bước kiểm tra lỗi, xem dưới.                                                                        |
+
+## Khi cập nhật lỗi
+
+- **Lỗi trước bước Khởi động lại** (không tải được image, sai chữ ký, migration lỗi): trang báo lỗi và ghi "Phiên bản đang chạy không bị ảnh hưởng." Bản cũ vẫn chạy, ảnh mới tiếp tục được tạo.
+- **Lỗi sau khi khởi động lại**: hệ thống tự **Quay về bản cũ** (trả `APP_VERSION` cũ, khởi động lại, kiểm tra lại). Lịch sử ghi trạng thái đã quay về.
+- **Quay về cũng lỗi** (hiếm): trang ghi tên file sao lưu trước cập nhật. Người vận hành khôi phục bằng tay:
+
+```bash
+sudo gen-image backups
+sudo gen-image restore /opt/gen-image/backups/pre-update-YYYYMMDD-HHMMSS.dump
+```
+
+Xem thêm [Sao lưu & khôi phục](sao-luu.md). Gửi nhật ký cho noti.vn: `sudo gen-image logs updater` (chỉ gửi đoạn lỗi, không gửi `.env`).
+
+## Cập nhật bằng tay
+
+Dùng khi trang Cập nhật báo **dịch vụ cập nhật không hoạt động** (updater offline), hoặc khi không vào được web. Trang sẽ hiện sẵn lệnh cần chạy.
+
+```bash
+sudo gen-image update-status   # xem bản đang chạy, bản mới nhất
+sudo gen-image update 0.2.0    # thay bằng phiên bản muốn lên
+```
+
+Lệnh làm các bước chính như nút: sao lưu cơ sở dữ liệu, tải image, chạy migration, khởi động lại, chờ web chạy (lỗi thì trả `APP_VERSION` cũ). Khác nút: không tạm dừng tạo ảnh trước và không kiểm tra chữ ký số image, nên chỉ dùng khi updater không chạy. Kiểm tra lại bằng `sudo gen-image version` và `sudo gen-image status`.
+
+Updater tắt hẳn thì bật lại: `sudo gen-image config`, thêm `updater` vào `COMPOSE_PROFILES`, lưu.
+
+## Repo riêng tư và token
+
+- Repo hoặc image riêng tư cần token GitHub classic (`repo` + `read:packages`). Token nằm ở `UPDATE_GITHUB_TOKEN` trong `.env` (chỉ tiến trình nền dùng) và thông tin đăng nhập Docker trong `/root/.docker-gen-image`.
+- Token hết hạn: trang Cập nhật báo không kiểm tra được bản mới. Tạo token mới, sửa `UPDATE_GITHUB_TOKEN` bằng `sudo gen-image config`, rồi đăng nhập lại registry:
+
+```bash
+read -rs GH_TOKEN
+echo "$GH_TOKEN" | sudo docker --config /root/.docker-gen-image login ghcr.io -u <tên GitHub> --password-stdin
+unset GH_TOKEN
+```
+
+## Lên bản 0.1.0 (2026-12-09)
+
+- Bản phát hành đầu tiên, chưa có bản cũ để cập nhật lên. Cài mới bằng trình cài, xem [Cài đặt](cai-dat.md).
+- `.env` do trình cài tạo, không cần thêm biến nào.
+- Migration `0000` (tạo toàn bộ cơ sở dữ liệu) chạy tự động lúc cài.
+- Không có bản cũ để quay về.
+- Image: app (kèm worker), `-updater`, `-gateway-chatgpt`, `-gateway-gemini` của repo `<chu-so-huu>/<ten-repo>`, phiên bản 0.1.0.
