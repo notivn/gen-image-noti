@@ -1,0 +1,30 @@
+# secrets & local
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+secrets/
+
+# runtime data
+data/
+backups/
+media/
+
+# build
+node_modules/
+.next/
+dist/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+
+# python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# os
+.DS_Store
+Thumbs.db
