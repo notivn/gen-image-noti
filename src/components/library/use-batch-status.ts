@@ -75,16 +75,17 @@ export function useBatchStatus(
     let cancelled = false
     let timer: ReturnType<typeof setTimeout> | undefined
     let failures = 0
-    let controller: AbortController | undefined
 
+    // No AbortController on purpose: aborting the in-flight poll on cleanup surfaced as an unhandled
+    // "AbortError" in the Next dev overlay right when a batch finished. The request is tiny; a late answer is
+    // simply ignored through `cancelled`.
     const tick = async () => {
-      controller = new AbortController()
       try {
         const res = await fetch(statusUrl(batchId), {
           cache: "no-store",
-          signal: controller.signal,
           headers: { Accept: "application/json" },
         })
+        if (cancelled) return
         if (res.status === 404 || res.status === 401) {
           // deleted / signed out: stop polling and say so (the grid would otherwise freeze silently)
           cancelled = true
@@ -106,9 +107,8 @@ export function useBatchStatus(
           optsRef.current.onFinished?.(next)
           return
         }
-      } catch (e) {
-        if (cancelled || (e instanceof DOMException && e.name === "AbortError"))
-          return
+      } catch {
+        if (cancelled) return
         failures++
         setState((s) => (s.stale ? s : { ...s, stale: true }))
       }
@@ -122,7 +122,6 @@ export function useBatchStatus(
     return () => {
       cancelled = true
       if (timer) clearTimeout(timer)
-      controller?.abort()
     }
   }, [batchId, status, hidden])
 
