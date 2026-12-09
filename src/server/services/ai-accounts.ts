@@ -14,8 +14,11 @@ import {
   asc,
   eq,
   inArray,
+  isNull,
+  lt,
   lte,
   notInArray,
+  or,
   sql,
   type SQL,
 } from "drizzle-orm"
@@ -73,8 +76,8 @@ function tz(): string {
   return env().APP_TIMEZONE
 }
 
-/** `images_today` as of now: the stored value if the row was updated today (local), else 0. */
-function imagesTodayRead(): SQL<number> {
+/** `images_today` as of now: the stored value if the row was updated today (local), else 0. Use it for every read. */
+export function imagesTodayRead(): SQL<number> {
   return sql<number>`case when (${aiAccounts.updatedAt} at time zone ${tz()})::date = (now() at time zone ${tz()})::date then ${aiAccounts.imagesToday} else 0 end`
 }
 
@@ -220,6 +223,50 @@ export async function incrementImagesToday(
     .where(eq(aiAccounts.id, id))
     .returning({ imagesToday: aiAccounts.imagesToday })
   return row?.imagesToday ?? 0
+}
+
+/**
+ * Short cool-down (worker): `usage_limited` until `until` for the given accounts (or every account of a provider),
+ * so the scheduler leaves them alone for a few minutes (gateway unreachable, ChatGPT pool exhausted). Only touches
+ * enabled rows that are `active` or limited for a SHORTER time: a longer limit and auth problems are kept.
+ * Returns how many rows changed.
+ */
+export async function coolDownAccounts(
+  target: { ids: readonly string[] } | { provider: AiProvider },
+  until: Date,
+  lastError: string | null,
+  tx: DbOrTx = db
+): Promise<number> {
+  if ("ids" in target && target.ids.length === 0) return 0
+  const rows = await tx
+    .update(aiAccounts)
+    .set({
+      status: "usage_limited",
+      limitedUntil: until,
+      lastError: cleanError(lastError),
+      lastCheckedAt: new Date(),
+      imagesToday: rolloverImagesToday(),
+    })
+    .where(
+      and(
+        "ids" in target
+          ? inArray(aiAccounts.id, [...target.ids])
+          : eq(aiAccounts.provider, target.provider),
+        eq(aiAccounts.enabled, true),
+        or(
+          eq(aiAccounts.status, "active"),
+          and(
+            eq(aiAccounts.status, "usage_limited"),
+            or(
+              isNull(aiAccounts.limitedUntil),
+              lt(aiAccounts.limitedUntil, until)
+            )
+          )
+        )
+      )
+    )
+    .returning({ id: aiAccounts.id })
+  return rows.length
 }
 
 /** usage_limited accounts whose limitedUntil has passed -> active again. Returns how many. */

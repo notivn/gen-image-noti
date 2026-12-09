@@ -1,55 +1,50 @@
-// Worker drain during an update (DB): no flag -> null; flag -> postponed, acknowledged only when nothing is in flight.
-import { eq, inArray } from "drizzle-orm"
-import { afterEach, describe, expect, it } from "vitest"
+// Worker drain during an update: no flag -> null; flag -> postponed, acknowledged only when nothing is in flight.
+// The drain flag store (src/server/updates/check.ts) is mocked: its keys are shared with updates-db.test.ts, which
+// runs in parallel on the same test database.
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
-import { db } from "@/server/db"
-import { appSettings } from "@/server/db/schema"
-import { isTestDbReady } from "@/server/db/test-utils"
-import { UPDATE_DRAIN_KEY, WORKER_DRAINED_KEY } from "@/server/updates/check"
+const state = vi.hoisted(() => ({
+  drain: null as { requestId: string; at: string } | null,
+  acked: [] as string[],
+}))
 
-import { checkDrain } from "./drain"
+vi.mock("@/server/updates/check", () => ({
+  readDrainFlag: async () => state.drain,
+  acknowledgeDrain: async (requestId: string) => {
+    state.acked.push(requestId)
+  },
+}))
 
-const hasDb = isTestDbReady()
-const KEYS = [UPDATE_DRAIN_KEY, WORKER_DRAINED_KEY]
+const { checkDrain } = await import("./drain")
 
-async function setDrain(requestId: string) {
-  const value = { requestId, at: new Date().toISOString() }
-  await db
-    .insert(appSettings)
-    .values({ key: UPDATE_DRAIN_KEY, value, updatedBy: null })
-    .onConflictDoUpdate({ target: appSettings.key, set: { value } })
-}
-
-async function drainedAck(): Promise<unknown> {
-  const [row] = await db
-    .select({ value: appSettings.value })
-    .from(appSettings)
-    .where(eq(appSettings.key, WORKER_DRAINED_KEY))
-  return row?.value ?? null
-}
-
-describe.skipIf(!hasDb)("checkDrain (DB)", () => {
-  afterEach(async () => {
-    await db.delete(appSettings).where(inArray(appSettings.key, KEYS))
+describe("checkDrain", () => {
+  beforeEach(() => {
+    state.drain = null
+    state.acked = []
   })
 
   it("không có cờ: trả null, không ghi xác nhận", async () => {
-    await db.delete(appSettings).where(inArray(appSettings.key, KEYS))
     expect(await checkDrain({ inFlight: async () => 0 })).toBeNull()
-    expect(await drainedAck()).toBeNull()
+    expect(state.acked).toEqual([])
   })
 
   it("còn ảnh đang chạy: hoãn nhưng chưa xác nhận", async () => {
-    await setDrain("req-1")
+    state.drain = { requestId: "req-1", at: new Date().toISOString() }
     expect(await checkDrain({ inFlight: async () => 2 })).toEqual({
       requestId: "req-1",
     })
-    expect(await drainedAck()).toBeNull()
+    expect(state.acked).toEqual([])
   })
 
   it("không còn ảnh đang chạy: xác nhận đúng request", async () => {
-    await setDrain("req-2")
+    state.drain = { requestId: "req-2", at: new Date().toISOString() }
     await checkDrain({ inFlight: async () => 0 })
-    expect(await drainedAck()).toMatchObject({ requestId: "req-2" })
+    expect(state.acked).toEqual(["req-2"])
+  })
+
+  it("acknowledge=false: chỉ đọc cờ", async () => {
+    state.drain = { requestId: "req-3", at: new Date().toISOString() }
+    await checkDrain({ acknowledge: false, inFlight: async () => 0 })
+    expect(state.acked).toEqual([])
   })
 })

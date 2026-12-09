@@ -39,12 +39,18 @@ describe.skipIf(!hasDb)("runGenerateItem (DB, GATEWAY_FAKE=1)", () => {
   const requeued: { data: GenerateItemJobData; after?: number }[] = []
   let only: string[] = []
 
+  let syncRequests = 0
   const deps: RunnerDeps = {
     ...defaultRunnerDeps,
     pickSlot: (pref, opts) => pickSlot(pref, { ...opts, onlyAccountIds: only }),
     enqueue: async (data, after) => {
       requeued.push({ data, after })
     },
+    // never the real gateway sync / provider-wide pause in tests: they would rewrite other test files' rows
+    syncAccounts: () => {
+      syncRequests++
+    },
+    coolDownProvider: async () => {},
   }
 
   beforeAll(async () => {
@@ -228,9 +234,31 @@ describe.skipIf(!hasDb)("runGenerateItem (DB, GATEWAY_FAKE=1)", () => {
       .where(eq(aiAccounts.id, gemini))
   })
 
-  it("auth_failed: account marked, item re-queued", async () => {
+  it("auth_failed on Gemini: that instance marked, item re-queued", async () => {
+    only = [gemini]
+    requeued.length = 0
+    const res = await feedbackBatch(
+      "gemini",
+      "[[fake:delay=1]] [fail:auth_failed]"
+    )
+    expect(
+      (await runGenerateItem({ itemId: res.itemIds[0]! }, ctx, deps)).result
+    ).toBe("requeued")
+    const [acc] = await db
+      .select()
+      .from(aiAccounts)
+      .where(eq(aiAccounts.id, gemini))
+    expect(acc!.status).toBe("auth_failed")
+    await db
+      .update(aiAccounts)
+      .set({ status: "active" })
+      .where(eq(aiAccounts.id, gemini))
+  })
+
+  it("auth_failed on ChatGPT: the app row is NOT marked (the gateway picked the pool account), a sync is requested", async () => {
     only = [chatgpt]
     requeued.length = 0
+    syncRequests = 0
     const res = await feedbackBatch(
       "chatgpt",
       "[[fake:delay=1]] [fail:auth_failed]"
@@ -242,11 +270,8 @@ describe.skipIf(!hasDb)("runGenerateItem (DB, GATEWAY_FAKE=1)", () => {
       .select()
       .from(aiAccounts)
       .where(eq(aiAccounts.id, chatgpt))
-    expect(acc!.status).toBe("auth_failed")
-    await db
-      .update(aiAccounts)
-      .set({ status: "active" })
-      .where(eq(aiAccounts.id, chatgpt))
+    expect(acc!.status).toBe("active")
+    expect(syncRequests).toBe(1)
   })
 
   it("no_image / content_policy: failed with a Vietnamese reason, no retry", async () => {
@@ -304,7 +329,7 @@ describe.skipIf(!hasDb)("runGenerateItem (DB, GATEWAY_FAKE=1)", () => {
     })
   })
 
-  it("GATEWAY_UNAVAILABLE: back to queued as waiting, job re-sent", async () => {
+  it("GATEWAY_UNAVAILABLE: back to queued as waiting, job re-sent, hop not counted", async () => {
     only = [gemini]
     requeued.length = 0
     const res = await feedbackBatch(
@@ -318,8 +343,19 @@ describe.skipIf(!hasDb)("runGenerateItem (DB, GATEWAY_FAKE=1)", () => {
       status: "queued",
       errorCode: WAITING_ACCOUNT,
       errorMessage: studio.worker.waitingGateway,
+      attempts: 0,
     })
     expect(requeued).toHaveLength(1)
+    // the instance is paused for a few minutes; restore it for the next cases
+    const [acc] = await db
+      .select()
+      .from(aiAccounts)
+      .where(eq(aiAccounts.id, gemini))
+    expect(acc!.status).toBe("usage_limited")
+    await db
+      .update(aiAccounts)
+      .set({ status: "active", limitedUntil: null, lastError: null })
+      .where(eq(aiAccounts.id, gemini))
   })
 
   it("cancelled item is skipped", async () => {

@@ -1,7 +1,7 @@
 // Starter prompt templates: content rules (honest, no placeholders left dangling, both modes) and the idempotent
 // seed. The DB part runs inside a transaction that is rolled back, so it can empty the table without touching other
 // test files that share the database.
-import { count, eq, like } from "drizzle-orm"
+import { count, eq, like, sql } from "drizzle-orm"
 import { describe, expect, it } from "vitest"
 
 import { db, type Tx } from "@/server/db"
@@ -73,6 +73,8 @@ async function inRolledBackTx(fn: (tx: Tx) => Promise<void>) {
 describe.skipIf(!hasDb)("seedPromptTemplatesInTx (DB, rolled back)", () => {
   it("seeds an empty install once: templates + one revision each + an activity row each; then no-op", async () => {
     await inRolledBackTx(async (tx) => {
+      // other test files insert templates concurrently: hold them off until this transaction rolls back
+      await tx.execute(sql`lock table prompt_templates in exclusive mode`)
       await tx.delete(promptTemplates)
       await tx
         .delete(activityLog)
@@ -102,6 +104,8 @@ describe.skipIf(!hasDb)("seedPromptTemplatesInTx (DB, rolled back)", () => {
 
   it("does not re-seed after an admin deleted every template (activity history exists)", async () => {
     await inRolledBackTx(async (tx) => {
+      // other test files insert templates concurrently: hold them off until this transaction rolls back
+      await tx.execute(sql`lock table prompt_templates in exclusive mode`)
       await tx.delete(promptTemplates)
       await tx
         .delete(activityLog)

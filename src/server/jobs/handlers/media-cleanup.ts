@@ -5,7 +5,10 @@
 //      more than N days ago are soft-deleted (like "Xoá" in the library).
 //   2. Batches soft-deleted more than GRACE_DAYS ago are removed for good: the batch row (items and output versions
 //      cascade) and every asset it used that nothing else references; then their files.
-//   3. Assets soft-deleted more than GRACE_DAYS ago (deleted characters, logos, single images...): the file is
+//   3. Hidden characters (one-off people of a compose batch, or deleted-but-used ones) last changed more than
+//      GRACE_DAYS ago that no live batch uses any more: the row goes (generation_batches.character_id of soft-deleted
+//      batches is ON DELETE SET NULL) and its photo is soft-deleted (file removed by step 4 after the grace period).
+//   4. Assets soft-deleted more than GRACE_DAYS ago (deleted characters, logos, single images...): the file is
 //      removed; the row too when no other row references it (a referenced row stays, its file is gone).
 // Files are removed AFTER the transaction that deleted their rows committed (a crash leaves at worst an orphan file,
 // never a row pointing at a missing file of a live asset). Framework-free (bundled into dist/worker.mjs).
@@ -15,6 +18,7 @@ import { logActivity, SYSTEM_ACTOR } from "@/server/audit/activity"
 import { db, type DbOrTx } from "@/server/db"
 import {
   assets,
+  characters,
   generationBatches,
   generationItems,
   outputVersions,
@@ -37,6 +41,7 @@ export interface MediaCleanupResult {
   orphanUploadsSoftDeleted: number
   retentionSoftDeleted: number
   batchesPurged: number
+  hiddenCharactersPurged: number
   assetsPurged: number
   filesRemoved: number
   fileErrors: number
@@ -202,7 +207,43 @@ export async function purgeDeletedBatches(
   return { batches: batches.length, assets: purgedAssets, paths }
 }
 
-/** Step 3: soft-deleted assets past the grace period: rows (when unreferenced) + files. */
+/**
+ * Step 3: hidden characters (not in the Kho) unchanged since before `cutoff` and used by no live batch: row deleted,
+ * photo soft-deleted (`now`) unless another character still uses the same asset. Returns how many rows went.
+ */
+export async function purgeHiddenCharacters(
+  cutoff: Date,
+  now: Date
+): Promise<number> {
+  return db.transaction(async (tx) => {
+    const gone = await tx
+      .delete(characters)
+      .where(
+        and(
+          eq(characters.hidden, true),
+          lt(characters.updatedAt, cutoff),
+          sql`not exists (select 1 from generation_batches b
+            where b.character_id = ${characters.id} and b.deleted_at is null)`,
+          sql`${characters.id} in (select c2.id from characters c2
+            where c2.hidden and c2.updated_at < ${cutoff} limit ${MAX_ASSETS_PER_RUN})`
+        )
+      )
+      .returning({ assetId: characters.assetId })
+    const assetIds = [...new Set(gone.map((g) => g.assetId))]
+    if (assetIds.length)
+      await tx.execute(sql`
+        update assets a set deleted_at = ${now}
+        where a.id in (${sql.join(
+          assetIds.map((id) => sql`${id}::uuid`),
+          sql`, `
+        )})
+          and a.deleted_at is null
+          and not exists (select 1 from characters c where c.asset_id = a.id)`)
+    return gone.length
+  })
+}
+
+/** Step 4: soft-deleted assets past the grace period: rows (when unreferenced) + files. */
 export async function purgeDeletedAssets(
   cutoff: Date
 ): Promise<{ assets: number; paths: string[] }> {
@@ -231,6 +272,7 @@ export async function runMediaCleanup(
   const retentionSoftDeleted = await applyRetention(now, retentionDays)
   const cutoff = new Date(now.getTime() - MEDIA_CLEANUP_GRACE_DAYS * DAY_MS)
   const fromBatches = await purgeDeletedBatches(cutoff)
+  const hiddenCharactersPurged = await purgeHiddenCharacters(cutoff, now)
   const fromAssets = opts.signal?.aborted
     ? { assets: 0, paths: [] }
     : await purgeDeletedAssets(cutoff)
@@ -250,6 +292,7 @@ export async function runMediaCleanup(
     orphanUploadsSoftDeleted,
     retentionSoftDeleted,
     batchesPurged: fromBatches.batches,
+    hiddenCharactersPurged,
     assetsPurged: fromBatches.assets + fromAssets.assets,
     filesRemoved,
     fileErrors,

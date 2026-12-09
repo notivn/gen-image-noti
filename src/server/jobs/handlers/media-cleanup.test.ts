@@ -29,6 +29,7 @@ import { isTestDbReady } from "@/server/db/test-utils"
 
 import {
   MEDIA_CLEANUP_GRACE_DAYS,
+  purgeHiddenCharacters,
   runMediaCleanup,
   softDeleteOrphanUploads,
 } from "./media-cleanup"
@@ -325,5 +326,67 @@ describe.skipIf(!hasDb)("media-cleanup (DB)", () => {
     const later = new Date(NOW.getTime() + 60_000)
     await softDeleteOrphanUploads(later)
     expect(await state()).toEqual(s1)
+  })
+
+  it("purges hidden characters past the grace period that no live batch uses; keeps the rest", async () => {
+    const char = async (hidden: boolean, updatedAt: Date) => {
+      const a = await asset({ kind: "character", createdAt: updatedAt })
+      const [row] = await db
+        .insert(characters)
+        .values({
+          name: "mc",
+          assetId: a.id,
+          createdBy: userId,
+          hidden,
+          createdAt: updatedAt,
+          updatedAt,
+        })
+        .returning()
+      createdCharacters.push(row!.id)
+      return { ...row!, asset: a }
+    }
+    const useIn = async (characterId: string, deletedAt: Date | null) => {
+      const b = await batch({ createdAt: ago(20), deletedAt })
+      await db
+        .update(generationBatches)
+        .set({ characterId })
+        .where(eq(generationBatches.id, b.id))
+      return b
+    }
+    const gone = await char(true, ago(10))
+    const deletedBatch = await useIn(gone.id, ago(2))
+    const usedLive = await char(true, ago(10))
+    await useIn(usedLive.id, null)
+    const recent = await char(true, ago(1))
+    const visible = await char(false, ago(10))
+
+    expect(
+      await purgeHiddenCharacters(ago(MEDIA_CLEANUP_GRACE_DAYS), NOW)
+    ).toBeGreaterThanOrEqual(1)
+    const left = (
+      await db
+        .select({ id: characters.id })
+        .from(characters)
+        .where(
+          inArray(characters.id, [gone.id, usedLive.id, recent.id, visible.id])
+        )
+    ).map((r) => r.id)
+    expect(left.sort()).toEqual([usedLive.id, recent.id, visible.id].sort())
+    // the FK of the soft-deleted batch is cleared, its photo soft-deleted (file goes after the grace period)
+    const [b] = await db
+      .select({ characterId: generationBatches.characterId })
+      .from(generationBatches)
+      .where(eq(generationBatches.id, deletedBatch.id))
+    expect(b!.characterId).toBeNull()
+    const [a] = await db
+      .select({ deletedAt: assets.deletedAt })
+      .from(assets)
+      .where(eq(assets.id, gone.asset.id))
+    expect(a!.deletedAt).not.toBeNull()
+    const [kept] = await db
+      .select({ deletedAt: assets.deletedAt })
+      .from(assets)
+      .where(eq(assets.id, usedLive.asset.id))
+    expect(kept!.deletedAt).toBeNull()
   })
 })

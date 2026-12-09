@@ -1,14 +1,19 @@
 // Builds the reference images sent with a UGC compose request (see
-// .agents/references/ugc-compose.md): `product_highlight.png` (object outlined
+// .agents/references/ugc-compose.md): `product_highlight.jpg` (object outlined
 // in thick red + 25% red tint, outside slightly darkened and blurred) and
-// `product_crop.png` (mask bounding box + 10% margin, original pixels).
-import sharp from "sharp"
+// `product_crop.jpg` (mask bounding box + 10% margin, original pixels).
+// Both are JPEG q90 (no alpha) with the long edge capped at REF_MAX_EDGE: a
+// full-resolution PNG of a phone photo can pass the gateways' 10 MB/image
+// limit (Gemini answers 413 and the item fails for good).
+import sharp, { type Sharp } from "sharp"
 
 import { sanitizeMask } from "./upload"
 
 export type ProductRefs = {
   highlight: Buffer
   crop: Buffer
+  /** encoding of `highlight` and `crop` */
+  mime: "image/jpeg"
   /** Bounding box of the mask in product pixels (before the margin). */
   bbox: { left: number; top: number; width: number; height: number }
 }
@@ -17,6 +22,21 @@ const RED: readonly [number, number, number] = [235, 28, 36]
 const TINT = 0.25
 const OUTSIDE_DARKEN = 0.65
 const MAX_INPUT_PIXELS = 268_402_689
+/** long edge of the reference images sent to the AI (more is never needed for a reference) */
+export const REF_MAX_EDGE = 2048
+const REF_JPEG_QUALITY = 90
+
+function encodeRef(img: Sharp): Promise<Buffer> {
+  return img
+    .resize({
+      width: REF_MAX_EDGE,
+      height: REF_MAX_EDGE,
+      fit: "inside",
+      withoutEnlargement: true,
+    })
+    .jpeg({ quality: REF_JPEG_QUALITY, chromaSubsampling: "4:4:4" })
+    .toBuffer()
+}
 
 type MaskData = { data: Buffer; width: number; height: number }
 
@@ -153,9 +173,9 @@ export async function buildProductRefs(
       out[i + c] = Math.round(v)
     }
   }
-  const highlight = await sharp(out, { raw: { width, height, channels: 3 } })
-    .png({ compressionLevel: 6 })
-    .toBuffer()
+  const highlight = await encodeRef(
+    sharp(out, { raw: { width, height, channels: 3 } })
+  )
 
   const marginX = Math.round(bbox.width * 0.1)
   const marginY = Math.round(bbox.height * 0.1)
@@ -163,10 +183,22 @@ export async function buildProductRefs(
   const top = Math.max(0, bbox.top - marginY)
   const right = Math.min(width, bbox.left + bbox.width + marginX)
   const bottom = Math.min(height, bbox.top + bbox.height + marginY)
-  const crop = await sharp(base.data, { raw: { width, height, channels: 3 } })
+  // extract first (its own pipeline), then resize: sharp applies resize before extract in one pipeline
+  const cropRaw = await sharp(base.data, {
+    raw: { width, height, channels: 3 },
+  })
     .extract({ left, top, width: right - left, height: bottom - top })
-    .png({ compressionLevel: 6 })
-    .toBuffer()
+    .raw()
+    .toBuffer({ resolveWithObject: true })
+  const crop = await encodeRef(
+    sharp(cropRaw.data, {
+      raw: {
+        width: cropRaw.info.width,
+        height: cropRaw.info.height,
+        channels: 3,
+      },
+    })
+  )
 
-  return { highlight, crop, bbox }
+  return { highlight, crop, mime: "image/jpeg", bbox }
 }

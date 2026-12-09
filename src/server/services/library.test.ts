@@ -10,7 +10,11 @@ import {
   generationItems,
   user,
 } from "@/server/db/schema"
-import { isTestDbReady } from "@/server/db/test-utils"
+import {
+  holdTestLock,
+  isTestDbReady,
+  TEAM_SETTING_TEST_LOCK,
+} from "@/server/db/test-utils"
 import { setSetting } from "@/server/settings/app-settings"
 
 import {
@@ -39,7 +43,10 @@ let aliceBatch = ""
 let bobBatch = ""
 
 describe.skipIf(!hasDb)("library read models (DB)", () => {
+  // team_can_view is one global row: files that change it must not overlap
+  let releaseTeamLock: () => Promise<void> = async () => {}
   beforeAll(async () => {
+    releaseTeamLock = await holdTestLock(TEAM_SETTING_TEST_LOCK)
     await db.insert(user).values(
       [alice, bob, admin].map((u) => ({
         id: u.id,
@@ -71,6 +78,7 @@ describe.skipIf(!hasDb)("library read models (DB)", () => {
       .where(inArray(generationBatches.id, [aliceBatch, bobBatch]))
     await db.delete(user).where(inArray(user.id, [alice.id, bob.id, admin.id]))
     await db.delete(appSettings).where(eq(appSettings.key, "team_can_view"))
+    await releaseTeamLock()
   })
 
   it("team_can_view off: staff see only their own batch, admins see both", async () => {

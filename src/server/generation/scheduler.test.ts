@@ -1,6 +1,6 @@
 // scheduler: which accounts are usable, ordering, and the advisory-lock slots (Gemini 1, ChatGPT 2 per account).
 import { randomUUID } from "node:crypto"
-import { inArray } from "drizzle-orm"
+import { inArray, sql } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
 import { db } from "@/server/db"
@@ -13,6 +13,7 @@ import {
   orderCandidates,
   pickSlot,
   providersFor,
+  SLOT_LOCK_NAMESPACE,
   type Slot,
 } from "./scheduler"
 
@@ -104,6 +105,15 @@ describe.skipIf(!hasDb)("scheduler (DB)", () => {
           limitedUntil: past,
           imagesToday: 40,
         },
+        {
+          // busy YESTERDAY: the counter rolls over lazily, so it reads 0 today
+          provider: "gemini",
+          label: "g-yesterday",
+          gatewayRef: `sch-g-yday-${tag}`,
+          priority: 30,
+          imagesToday: 99,
+          updatedAt: new Date(Date.now() - 2 * 24 * 3600_000),
+        },
       ])
       .returning({ id: aiAccounts.id, label: aiAccounts.label })
     for (const r of rows) ids[r.label] = r.id
@@ -124,11 +134,17 @@ describe.skipIf(!hasDb)("scheduler (DB)", () => {
       .filter((a) => mine().includes(a.id))
       .map((a) => a.label)
       .sort()
-    expect(usable).toEqual(["c-limit-over", "c-ok", "g-ok", "g-ok2"])
+    expect(usable).toEqual([
+      "c-limit-over",
+      "c-ok",
+      "g-ok",
+      "g-ok2",
+      "g-yesterday",
+    ])
     const gem = (await listUsableAccounts("gemini"))
       .filter((a) => mine().includes(a.id))
       .map((a) => a.label)
-    expect(gem).toEqual(["g-ok", "g-ok2"])
+    expect(gem).toEqual(["g-ok", "g-ok2", "g-yesterday"])
   })
 
   it("Gemini: one image per instance at a time, next instance when busy", async () => {
@@ -185,5 +201,48 @@ describe.skipIf(!hasDb)("scheduler (DB)", () => {
     } finally {
       await s?.release()
     }
+  })
+
+  it("images_today of a row last updated on an earlier day reads 0 (lazy daily rollover)", async () => {
+    const acc = (await listUsableAccounts("gemini")).find(
+      (a) => a.id === ids["g-yesterday"]
+    )
+    expect(acc?.imagesToday).toBe(0)
+    // auto spreads by load: yesterday's 99 images do not push it behind a busier account today
+    const s = await pickSlot("auto", {
+      onlyAccountIds: [ids["c-limit-over"]!, ids["g-yesterday"]!],
+    })
+    try {
+      expect(s?.account.label).toBe("g-yesterday")
+    } finally {
+      await s?.release()
+    }
+  })
+
+  it("a held slot whose connection is killed does not crash the process; release() still resolves", async () => {
+    const uncaught: unknown[] = []
+    const onUncaught = (e: unknown) => uncaught.push(e)
+    process.on("uncaughtException", onUncaught)
+    try {
+      const slot = await pickSlot("gemini", { onlyAccountIds: [ids["g-ok"]!] })
+      expect(slot).not.toBeNull()
+      // kill exactly the backend holding this slot's advisory lock
+      const key = `${ids["g-ok"]}:0`
+      const killed = await db.execute<{ pid: number }>(sql`
+        select pg_terminate_backend(l.pid) as ok, l.pid from pg_locks l
+        where l.locktype = 'advisory' and l.classid = ${SLOT_LOCK_NAMESPACE}
+          and l.objsubid = 2
+          and l.objid::bigint = (hashtext(${key})::bigint & 4294967295)`)
+      expect(killed.rows).toHaveLength(1)
+      await new Promise((r) => setTimeout(r, 500))
+      await expect(slot!.release()).resolves.toBeUndefined()
+      // the slot is free again (the lock died with the connection)
+      const again = await pickSlot("gemini", { onlyAccountIds: [ids["g-ok"]!] })
+      expect(again).not.toBeNull()
+      await again!.release()
+    } finally {
+      process.off("uncaughtException", onUncaught)
+    }
+    expect(uncaught).toEqual([])
   })
 })

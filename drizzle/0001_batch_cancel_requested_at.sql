@@ -1,0 +1,1 @@
+ALTER TABLE "generation_batches" ADD COLUMN "cancel_requested_at" timestamp with time zone;

@@ -33,7 +33,10 @@ import {
   removeLogo,
   selectVersion,
 } from "./output-versions"
-import { applyLogo } from "./output-versions-render"
+import { chooseExif } from "@/server/image/pipeline"
+import { PHONE_DEVICE_OPTIONS } from "@/server/image/exif/camera-profiles"
+
+import { applyLogo, exifOptionsFor } from "./output-versions-render"
 
 describe("presetPlacement", () => {
   it("maps a preset row to a pipeline placement (padding capped at 0.4)", () => {
@@ -223,5 +226,35 @@ describe.skipIf(!hasDb)("output versions (DB + pipeline)", () => {
     ).rejects.toMatchObject({
       code: "preset_not_found",
     })
+  })
+})
+
+describe.skipIf(!hasDb)("exifOptionsFor (re-render EXIF)", () => {
+  const base = {
+    batchId: "00000000-0000-4000-8000-0000000000aa",
+    idx: 3,
+    batchCreatedAt: new Date("2026-06-01T08:00:00Z"),
+  }
+
+  it("uses the phone and capture time stored on the item, whatever the current settings say", async () => {
+    // a device the settings may not even allow any more, a time outside any exifDaysBack window
+    const model = PHONE_DEVICE_OPTIONS.at(-1)!.id
+    const takenAt = "2025-01-02T03:04:05.000Z"
+    const { exif } = await exifOptionsFor({
+      ...base,
+      exif: { model, make: "x", takenAt },
+    })
+    expect(exif.devices).toEqual([model])
+    expect(exif.takenAt?.toISOString()).toBe(takenAt)
+    const chosen = chooseExif(exif)
+    expect(chosen.profile.model).toBe(model)
+    expect(chosen.takenAt.toISOString()).toBe(takenAt)
+  })
+
+  it("falls back to the current settings when the item has no stored EXIF", async () => {
+    const { exif } = await exifOptionsFor({ ...base, exif: null })
+    expect(exif.takenAt).toBeUndefined()
+    expect(exif.seed).toBeTypeOf("number")
+    expect(exif.sequence).toBe(3)
   })
 })

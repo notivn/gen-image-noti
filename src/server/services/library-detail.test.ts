@@ -2,7 +2,7 @@
 // temporary MEDIA_DIR).
 import { rmSync } from "node:fs"
 import { randomUUID } from "node:crypto"
-import { eq, inArray } from "drizzle-orm"
+import { eq, inArray, sql } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 
 vi.hoisted(() => {
@@ -18,7 +18,11 @@ import {
   generationBatches,
   generationItems,
 } from "@/server/db/schema"
-import { isTestDbReady } from "@/server/db/test-utils"
+import {
+  holdTestLock,
+  isTestDbReady,
+  TEAM_SETTING_TEST_LOCK,
+} from "@/server/db/test-utils"
 import { setSetting } from "@/server/settings/app-settings"
 
 import {
@@ -97,7 +101,10 @@ let aliceItems: string[] = []
 let bobBatch = ""
 
 describe.skipIf(!hasDb)("library detail (DB)", () => {
+  // team_can_view is one global row: files that change it must not overlap
+  let releaseTeamLock: () => Promise<void> = async () => {}
   beforeAll(async () => {
+    releaseTeamLock = await holdTestLock(TEAM_SETTING_TEST_LOCK)
     ;[alice, bob, admin] = await makeUsers(tag, ["staff", "staff", "admin"])
     const a = await makeBatch(alice.id, [
       { status: "done" },
@@ -124,6 +131,7 @@ describe.skipIf(!hasDb)("library detail (DB)", () => {
     await removeUsers([alice.id, bob.id, admin.id])
     await db.delete(appSettings).where(eq(appSettings.key, "team_can_view"))
     rmSync(process.env.MEDIA_DIR!, { recursive: true, force: true })
+    await releaseTeamLock()
   })
 
   it("status payload: contract shape, waiting reason, no files for unfinished items", async () => {
@@ -273,6 +281,68 @@ describe.skipIf(!hasDb)("library detail (DB)", () => {
       .from(assets)
       .where(eq(assets.id, item!.out!))
     expect(asset!.deletedAt).not.toBeNull()
+  })
+
+  it("delete items: the batch status is recomputed (partial -> done once the failed image is gone)", async () => {
+    const b = await makeBatch(alice.id, [
+      { status: "done", files: false },
+      { status: "failed", errorCode: "no_image" },
+    ])
+    expect(b.batch.status).toBe("partial")
+    await deleteItems(alice, [b.itemIds[1]!])
+    const [row] = await db
+      .select()
+      .from(generationBatches)
+      .where(eq(generationBatches.id, b.batch.id))
+    expect(row).toMatchObject({
+      status: "done",
+      count: 1,
+      doneCount: 1,
+      failedCount: 0,
+    })
+  })
+
+  it("keyset cursor keeps microseconds: two batches in the same millisecond are both listed", async () => {
+    const note = `cursor-${tag}`
+    const early = await makeBatch(
+      alice.id,
+      [{ status: "done", files: false }],
+      {
+        userNote: note,
+      }
+    )
+    const late = await makeBatch(alice.id, [{ status: "done", files: false }], {
+      userNote: note,
+    })
+    // same millisecond, different microseconds
+    await db
+      .update(generationBatches)
+      .set({ createdAt: sql`'2020-01-01T00:00:00.123456Z'::timestamptz` })
+      .where(eq(generationBatches.id, early.batch.id))
+    await db
+      .update(generationBatches)
+      .set({ createdAt: sql`'2020-01-01T00:00:00.123789Z'::timestamptz` })
+      .where(eq(generationBatches.id, late.batch.id))
+    const first = await listBatchPage(admin, {
+      filters: { scope: "all", q: note },
+      limit: 1,
+    })
+    expect(first.items.map((b) => b.id)).toEqual([late.batch.id])
+    expect(first.nextCursor).toContain("2020-01-01T00:00:00.123789Z")
+    const second = await listBatchPage(admin, {
+      filters: { scope: "all", q: note },
+      limit: 1,
+      cursor: first.nextCursor,
+    })
+    expect(second.items.map((b) => b.id)).toEqual([early.batch.id])
+    expect(second.nextCursor).toBeNull()
+    // a malformed cursor is ignored (first page again)
+    const bad = await listBatchPage(admin, {
+      filters: { scope: "all", q: note },
+      limit: 1,
+      cursor: "not-a-date|" + early.batch.id,
+    })
+    expect(bad.items.map((b) => b.id)).toEqual([late.batch.id])
   })
 
   it("delete batch: soft delete + generated files soft deleted; gone from every read", async () => {

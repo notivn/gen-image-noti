@@ -76,6 +76,11 @@ export const generationBatches = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     finishedAt: tz("finished_at"),
+    /**
+     * last "Huỷ lô": items queued BEFORE this moment must not run again (a running item that would be re-queued after
+     * the cancel is cancelled instead); items retried after it are not affected
+     */
+    cancelRequestedAt: tz("cancel_requested_at"),
     /** soft delete from the library (files cleaned by the media-cleanup job) */
     deletedAt: deletedAt(),
   },

@@ -1,14 +1,26 @@
 // ChatGPT pool admin helpers: OAuth callback normalisation (only platform.openai.com, only code + state), account row
 // parsing (no token fields survive), e-mail masking, JWT exp.
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { isGatewayAdminError } from "./admin-error"
 import {
   decodeJwtExp,
+  listChatgptGatewayAccounts,
   maskEmail,
   normalizeOAuthCallback,
   toAccount,
 } from "./chatgpt-accounts"
+
+vi.mock("../config", async (importOriginal) => {
+  const orig = await importOriginal<typeof import("../config")>()
+  return {
+    ...orig,
+    chatgptGatewayConfig: () => ({
+      url: "http://chatgpt.test",
+      authKey: "test-chatgpt-key-0123456789abcdef0123456789",
+    }),
+  }
+})
 
 const SESSION = "sess_abcdefgh"
 const CODE = "ac_0123456789abcdef"
@@ -119,5 +131,39 @@ describe("maskEmail / decodeJwtExp", () => {
       1_900_000_000
     )
     expect(decodeJwtExp("garbage")).toBeNull()
+  })
+})
+
+describe("listChatgptGatewayAccounts", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+  const reply = (body: unknown) =>
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify(body), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          })
+      )
+    )
+
+  it("a 200 without an items array is an error, never an empty pool (a sync would delete every ChatGPT row)", async () => {
+    reply({ detail: "maintenance" })
+    const err = await listChatgptGatewayAccounts().catch((e: unknown) => e)
+    expect(isGatewayAdminError(err)).toBe(true)
+    reply(["not", "an", "object"])
+    expect(
+      isGatewayAdminError(
+        await listChatgptGatewayAccounts().catch((e: unknown) => e)
+      )
+    ).toBe(true)
+  })
+
+  it("an empty items array is a real empty pool", async () => {
+    reply({ items: [], total: 0 })
+    expect(await listChatgptGatewayAccounts()).toEqual([])
   })
 })

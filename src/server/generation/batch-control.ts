@@ -1,9 +1,12 @@
 // Retry failed items / cancel a batch (team brief contract; the library actions call these).
-// - retryItems: failed -> queued (attempts kept, error cleared), one new generate-item job each, batch back to running.
-// - cancelBatch: queued items -> cancelled; items already generating/processing finish normally.
+// - retryItems: failed -> queued (attempts reset: a user retry is a fresh start, error cleared), one new generate-item
+//   job each, batch back to running.
+// - cancelBatch: queued items -> cancelled and the batch remembers the cancel (cancel_requested_at); items already
+//   generating/processing finish normally, but one that would go back to the queue (error, worker restart) is
+//   cancelled instead (runner.ts / reaper.ts check itemCancelRequested).
 // Both check ownership (staff: own batches only; admin: all), write the activity log in the same transaction and
 // recompute the batch counters. Framework-free (web actions + tests).
-import { and, eq, inArray, isNull } from "drizzle-orm"
+import { and, eq, inArray, isNull, sql } from "drizzle-orm"
 
 import { common } from "@/lib/i18n/vi/common"
 import { actorOf, logActivity } from "@/server/audit/activity"
@@ -78,11 +81,14 @@ export async function retryItems(
       .update(generationItems)
       .set({
         status: "queued",
+        // MAX_ATTEMPTS counts the tries of ONE run; a user retry must not fail at once with too_many_attempts
+        attempts: 0,
         errorCode: null,
         errorMessage: null,
         startedAt: null,
         finishedAt: null,
-        queuedAt: new Date(),
+        // DB clock, like cancel_requested_at: a retry after a cancel must compare as "after"
+        queuedAt: sql`now()`,
       })
       .where(
         and(
@@ -145,6 +151,11 @@ export async function cancelBatch(
       .for("update")
     if (!batch || !canAccessOwned(actor, batch.ownerId))
       throw new BatchAccessError()
+    // remembered so a running item is not re-queued after the cancel (batch-state.ts itemCancelRequested)
+    await tx
+      .update(generationBatches)
+      .set({ cancelRequestedAt: sql`now()` })
+      .where(eq(generationBatches.id, batchId))
     const cancelled = await tx
       .update(generationItems)
       .set({ status: "cancelled", finishedAt: new Date() })

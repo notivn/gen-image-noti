@@ -12,6 +12,7 @@ import { Pool, type PoolClient } from "pg"
 import { db, type DbOrTx } from "@/server/db"
 import type { AiProvider, ProviderPref } from "@/server/db/enums"
 import { aiAccounts } from "@/server/db/schema"
+import { imagesTodayRead } from "@/server/services/ai-accounts"
 
 /** first int of the two-int advisory lock key (MIGRATION_LOCK_ID 7373801 and the test lock are different) */
 export const SLOT_LOCK_NAMESPACE = 7373850
@@ -61,6 +62,13 @@ function slotPool(): Pool {
       idleTimeoutMillis: 30_000,
       connectionTimeoutMillis: 5_000,
       application_name: "gen-image-slots",
+    })
+    // a held slot connection killed by the server (restart, idle timeout, admin kill) must not crash the worker:
+    // its advisory locks are gone with it, release() then just discards the client
+    p.on("connect", (client) => {
+      client.on("error", (e) =>
+        console.error(`[scheduler] slot connection ended: ${e.message}`)
+      )
     })
     p.on("error", (e) =>
       console.error(`[scheduler] slot connection lost: ${e.message}`)
@@ -116,7 +124,8 @@ export async function listUsableAccounts(
       gatewayRef: aiAccounts.gatewayRef,
       defaultModel: aiAccounts.defaultModel,
       priority: aiAccounts.priority,
-      imagesToday: aiAccounts.imagesToday,
+      // lazy daily rollover: a row not touched today counts 0 (ai-accounts.ts header)
+      imagesToday: imagesTodayRead(),
     })
     .from(aiAccounts)
     .where(
@@ -133,7 +142,11 @@ export async function listUsableAccounts(
       )
     )
   return orderCandidates(
-    rows.map((r) => ({ ...r, provider: r.provider as AiProvider })),
+    rows.map((r) => ({
+      ...r,
+      provider: r.provider as AiProvider,
+      imagesToday: Number(r.imagesToday) || 0,
+    })),
     pref
   )
 }
@@ -212,8 +225,12 @@ export async function pickSlot(
               )
               client.release()
             } catch {
-              // destroying the connection drops its locks
-              client.release(true)
+              // dead connection or failed unlock: destroying the connection drops its locks
+              try {
+                client.release(true)
+              } catch {
+                /* already released / destroyed */
+              }
             }
           },
         }

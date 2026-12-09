@@ -40,6 +40,7 @@ import type {
 } from "@/server/db/enums"
 import type { LibraryFilters, LibraryScope } from "@/lib/schemas/library"
 import { library as t } from "@/lib/i18n/vi/library"
+import { recomputeBatch } from "@/server/generation/batch-state"
 import { getSetting } from "@/server/settings/app-settings"
 import { deleteAsset } from "@/server/storage/media-store"
 
@@ -457,19 +458,29 @@ const STATUS_GROUPS: Record<
   cancelled: ["cancelled"],
 }
 
-/** Opaque keyset cursor: "<createdAt ISO>|<id>". */
+/**
+ * Opaque keyset cursor: "<createdAt>|<id>". createdAt keeps the database's MICROSECOND precision (cursorTimeSql):
+ * a millisecond ISO string would sort before the row it came from and repeat / skip rows at a page boundary.
+ */
 export function encodeCursor(card: { createdAt: string; id: string }): string {
   return `${card.createdAt}|${card.id}`
 }
 
+/** UTC ISO timestamp with microseconds, e.g. 2026-12-09T10:11:12.123456Z */
+const CURSOR_TIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$/
+
 export function decodeCursor(
   cursor: string
-): { createdAt: Date; id: string } | null {
-  const [iso, id] = cursor.split("|")
-  if (!iso || !id || !/^[0-9a-f-]{36}$/i.test(id)) return null
-  const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? null : { createdAt: d, id }
+): { createdAt: string; id: string } | null {
+  const [ts, id] = cursor.split("|")
+  if (!ts || !id || !/^[0-9a-f-]{36}$/i.test(id)) return null
+  if (!CURSOR_TIME_RE.test(ts) || Number.isNaN(new Date(ts).getTime()))
+    return null
+  return { createdAt: ts, id }
 }
+
+/** created_at of a batch as a full-precision UTC string for the cursor */
+const cursorTimeSql = sql<string>`to_char(${generationBatches.createdAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`
 
 function escapeLike(s: string): string {
   return s.replace(/[\\%_]/g, (c) => `\\${c}`)
@@ -517,11 +528,11 @@ export async function listBatchPage(
   const cur = opts.cursor ? decodeCursor(opts.cursor) : null
   if (cur) {
     conds.push(
-      sql`(${generationBatches.createdAt}, ${generationBatches.id}) < (${cur.createdAt.toISOString()}::timestamptz, ${cur.id}::uuid)`
+      sql`(${generationBatches.createdAt}, ${generationBatches.id}) < (${cur.createdAt}::timestamptz, ${cur.id}::uuid)`
     )
   }
   const rows = await tx
-    .select(cardColumns)
+    .select({ ...cardColumns, cursorTime: cursorTimeSql })
     .from(generationBatches)
     .leftJoin(user, eq(user.id, generationBatches.ownerId))
     .leftJoin(
@@ -537,10 +548,13 @@ export async function listBatchPage(
     tx
   )
   const items = page.map((r) => toCard(r, thumbs.get(r.id) ?? []))
-  const last = items[items.length - 1]
+  const last = page[page.length - 1]
   return {
     items,
-    nextCursor: rows.length > limit && last ? encodeCursor(last) : null,
+    nextCursor:
+      rows.length > limit && last
+        ? encodeCursor({ createdAt: last.cursorTime, id: last.id })
+        : null,
   }
 }
 
@@ -983,6 +997,7 @@ export async function requireManagedItems(
       masterAssetId: generationItems.masterAssetId,
       rawAssetId: generationItems.rawAssetId,
       batchCreatedAt: generationBatches.createdAt,
+      exif: generationItems.exif,
     })
     .from(generationItems)
     .innerJoin(
@@ -1115,6 +1130,12 @@ export async function deleteItems(
     const batchIds = [...new Set(rows.map((r) => r.batchId))]
     const deletedBatchIds: string[] = []
     for (const batchId of batchIds) {
+      // row lock before counting (same lock recomputeBatch takes): the runner cannot change the batch meanwhile
+      await tx
+        .select({ id: generationBatches.id })
+        .from(generationBatches)
+        .where(eq(generationBatches.id, batchId))
+        .for("update")
       const [left] = await tx
         .select({
           total: count(),
@@ -1144,6 +1165,8 @@ export async function deleteItems(
             failedCount: left!.failed,
           })
           .where(eq(generationBatches.id, batchId))
+        // status too (e.g. partial -> done once the failed images are gone)
+        await recomputeBatch(tx, batchId)
       }
     }
     await logActivity(tx, {

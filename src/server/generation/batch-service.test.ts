@@ -221,7 +221,8 @@ describe.skipIf(!hasDb)("createBatch / retry / cancel (DB)", () => {
         status: "failed",
         errorCode: "no_image",
         errorMessage: "x",
-        attempts: 1,
+        // a run that used up its attempts: a user retry starts again from 0
+        attempts: 8,
       })
       .where(eq(generationItems.id, first!))
     await db
@@ -242,7 +243,7 @@ describe.skipIf(!hasDb)("createBatch / retry / cancel (DB)", () => {
       status: "queued",
       errorCode: null,
       errorMessage: null,
-      attempts: 1,
+      attempts: 0,
     })
     const [batch] = await db
       .select()

@@ -268,3 +268,20 @@ export async function truncateAll(db?: TestDb): Promise<void> {
     client.release()
   }
 }
+
+/** advisory lock id of test files that change the global setting team_can_view (they must not overlap) */
+export const TEAM_SETTING_TEST_LOCK = 7373901
+
+/**
+ * Hold a Postgres advisory lock on the test database until the returned release() runs (beforeAll / afterAll), so
+ * test files that change the same global row (an app setting) run one after the other while the rest stays parallel.
+ */
+export async function holdTestLock(id: number): Promise<() => Promise<void>> {
+  const client = new pg.Client({ connectionString: testDatabaseUrl() })
+  await client.connect()
+  await client.query("select pg_advisory_lock($1)", [id])
+  // closing the session releases the lock
+  return async () => {
+    await client.end().catch(() => {})
+  }
+}

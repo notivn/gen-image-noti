@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest"
 import { aiAccounts as t } from "@/lib/i18n/vi/ai-accounts"
 
 import {
+  isChatgptPoolExhausted,
   ACCOUNT_ERROR_STATUS,
   GATEWAY_ERROR_CODES,
   GatewayError,
@@ -184,5 +185,28 @@ describe("gatewayErrorFromNetwork", () => {
     expect(e.code).toBe("GATEWAY_UNAVAILABLE")
     expect(e.retryable).toBe(false)
     expect(e.detail).toBe("ECONNREFUSED")
+  })
+})
+
+describe("isChatgptPoolExhausted", () => {
+  it("no_available_account (code or message) = the whole ChatGPT pool is out", () => {
+    const byCode = gatewayErrorFromHttp("chatgpt", 429, {
+      error: { message: "busy", code: "no_available_account" },
+    })
+    expect(byCode.code).toBe("usage_limit")
+    expect(byCode.upstreamCode).toBe("no_available_account")
+    expect(isChatgptPoolExhausted(byCode)).toBe(true)
+    const byText = gatewayErrorFromHttp("chatgpt", 503, {
+      detail: { error: "没有可用账号" },
+    })
+    expect(isChatgptPoolExhausted(byText)).toBe(true)
+  })
+
+  it("one account's quota is not pool exhaustion", () => {
+    const quota = gatewayErrorFromHttp("chatgpt", 429, {
+      error: { message: "quota", code: "image_quota_exhausted" },
+    })
+    expect(quota.code).toBe("usage_limit")
+    expect(isChatgptPoolExhausted(quota)).toBe(false)
   })
 })

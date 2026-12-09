@@ -16,6 +16,7 @@ import {
   applyChatgptPool,
   applyGeminiInstances,
   chatgptRowState,
+  coolDownAccounts,
   DEFAULT_LIMIT_MINUTES,
   getAiAccount,
   incrementImagesToday,
@@ -328,5 +329,60 @@ describe.skipIf(!isTestDbReady())("ai-accounts service (DB)", () => {
     expect(usable).toContain(expired)
     expect(usable).not.toContain(running)
     expect(usable).not.toContain(off)
+  })
+
+  it("coolDownAccounts: short pause of active rows; longer limits, auth problems and disabled rows are kept", async () => {
+    const until = new Date(Date.now() + 3 * 60_000)
+    const active = await insertRow({ provider: "gemini" })
+    const shorter = await insertRow({
+      provider: "gemini",
+      status: "usage_limited",
+      limitedUntil: new Date(Date.now() + 60_000),
+    })
+    const longerUntil = new Date(Date.now() + 3600_000)
+    const longer = await insertRow({
+      provider: "gemini",
+      status: "usage_limited",
+      limitedUntil: longerUntil,
+    })
+    const auth = await insertRow({ provider: "gemini", status: "auth_failed" })
+    const off = await insertRow({ provider: "gemini", enabled: false })
+    expect(
+      await coolDownAccounts(
+        { ids: [active, shorter, longer, auth, off] },
+        until,
+        "gateway down"
+      )
+    ).toBe(2)
+    for (const id of [active, shorter]) {
+      const row = (await getAiAccount(id))!
+      expect(row.status).toBe("usage_limited")
+      expect(Date.parse(row.limitedUntil!)).toBe(until.getTime())
+      expect(row.lastError).toBe("gateway down")
+    }
+    expect(Date.parse((await getAiAccount(longer))!.limitedUntil!)).toBe(
+      longerUntil.getTime()
+    )
+    expect((await getAiAccount(auth))!.status).toBe("auth_failed")
+    expect((await getAiAccount(off))!.status).toBe("active")
+    expect(await coolDownAccounts({ ids: [] }, until, null)).toBe(0)
+  })
+
+  it("coolDownAccounts by provider pauses every usable row of that provider only (rolled back)", async () => {
+    const gpt = await insertRow({ provider: "chatgpt" })
+    const gem = await insertRow({ provider: "gemini" })
+    await inRollback(async (tx) => {
+      const until = new Date(Date.now() + 2 * 60_000)
+      expect(
+        await coolDownAccounts({ provider: "chatgpt" }, until, null, tx)
+      ).toBeGreaterThanOrEqual(1)
+      const rows = await tx
+        .select({ id: aiAccounts.id, status: aiAccounts.status })
+        .from(aiAccounts)
+        .where(inArray(aiAccounts.id, [gpt, gem]))
+      const byId = Object.fromEntries(rows.map((r) => [r.id, r.status]))
+      expect(byId[gpt]).toBe("usage_limited")
+      expect(byId[gem]).toBe("active")
+    })
   })
 })

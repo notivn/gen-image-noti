@@ -3,20 +3,30 @@
 //   queued --claim--> generating --gateway ok--> processing --pipeline + assets saved--> done
 //                         |                                   \--> failed (processing error)
 //                         \--> error policy (architecture.md §5):
-//     usage_limit           account -> usage_limited (until retry-after / 1 h), item re-queued on another account
-//     auth_failed           account -> auth_failed, item re-queued on another account
+//     usage_limit           Gemini: account -> usage_limited (until retry-after / 1 h). ChatGPT: the gateway picks the
+//                           pool account itself, so the app row is NOT marked; an account sync is requested and an
+//                           exhausted pool (no_available_account) pauses every ChatGPT row for a few minutes.
+//                           Item re-queued, preferring another account.
+//     auth_failed           Gemini: account -> auth_failed. ChatGPT: account sync requested (row untouched). Re-queued.
 //     no_image / content_policy / bad_request   item failed with a Vietnamese reason (no retry)
 //     timeout / busy / internal                 retry max 2 times with backoff, then failed
-//     GATEWAY_UNAVAILABLE / no free slot        item stays queued, errorCode "waiting_account", job re-sent later
+//     GATEWAY_UNAVAILABLE   that Gemini instance (ChatGPT: the whole provider, one gateway) paused for a few minutes,
+//                           item back to queued as "waiting" preferring another account; the hop is not counted in
+//                           MAX_ATTEMPTS
+//     no free slot          item stays queued, errorCode "waiting_account", job re-sent later (15 s, slower after
+//                           5 min of waiting, max 5 min)
+// `exclude` (accounts that just failed this item) is a preference: when nothing else is free the pick runs without it.
+// A batch cancelled while the item ran: the item is cancelled instead of re-queued (batch-state.ts
+// itemCancelRequested). Items abandoned by a dead worker are recovered by reaper.ts.
 //
 // Idempotent: a job that runs twice finds the item already claimed / finished and does nothing; counters are always
 // recomputed from the items (batch-state.ts). Never holds a DB transaction across the gateway call.
 // Framework-free (worker).
-import { and, eq, inArray, lt, or, sql } from "drizzle-orm"
+import { and, eq, inArray, lt, not, or, sql } from "drizzle-orm"
 
 import { studio as tStudio } from "@/lib/i18n/vi/studio"
 import { safeErrorForLog } from "@/server/audit/safe-error"
-import { db, withTx } from "@/server/db"
+import { db, withTx, type DbOrTx } from "@/server/db"
 import type {
   AiProvider,
   AspectRatio,
@@ -31,28 +41,37 @@ import {
   promptTemplates,
 } from "@/server/db/schema"
 import { generateImage } from "@/server/gateways"
+import { isChatgptPoolExhausted } from "@/server/gateways/errors"
 import type {
   GatewayImage,
   GenerateImageInput,
   GenerateImageResult,
 } from "@/server/gateways/types"
 import { buildProductRefs } from "@/server/image/compose-refs"
+import { fitImageBytes } from "@/server/image/fit-bytes"
 import { processGeneratedImage } from "@/server/image/pipeline"
 import type { JobContext } from "@/server/jobs/types"
 import { getSetting } from "@/server/settings/app-settings"
 import {
   getAsset,
   readAssetBuffer,
+  removeAssetFile,
   saveAsset,
+  type Asset,
 } from "@/server/storage/media-store"
 import { isStoredMime } from "@/server/storage/paths"
 
+import { aiAccounts as tAi } from "@/lib/i18n/vi/ai-accounts"
+
 import {
+  coolDown,
   DEFAULT_LIMIT_COOLDOWN_SEC,
   markAccount,
   recordImageSuccess,
+  requestAccountSync,
+  SHORT_COOLDOWN_SEC,
 } from "./account-health"
-import { recomputeBatch } from "./batch-state"
+import { itemCancelRequested, recomputeBatch } from "./batch-state"
 import {
   enqueueItem,
   exifSeedFor,
@@ -77,7 +96,20 @@ export const MAX_WAIT_MS = 24 * 60 * 60_000
 /** re-check delays (seconds) */
 export const WAIT_BUSY_SEC = 15
 export const WAIT_NO_ACCOUNT_SEC = 60
-export const WAIT_GATEWAY_SEC = 60
+/** re-try after GATEWAY_UNAVAILABLE: short, the dead gateway is paused (SHORT_COOLDOWN_SEC) so the next pick avoids it */
+export const WAIT_GATEWAY_SEC = 10
+/** waiting re-checks keep their base delay this long, then the delay doubles every WAIT_BACKOFF_STEP_MS ... */
+export const WAIT_BACKOFF_AFTER_MS = 5 * 60_000
+const WAIT_BACKOFF_STEP_MS = 5 * 60_000
+/** ... up to this (pg-boss job volume of items waiting for hours) */
+export const WAIT_MAX_SEC = 5 * 60
+
+/** Delay of the next "waiting for an account" re-check: `base` first, then doubling, capped at WAIT_MAX_SEC. */
+export function waitDelaySec(baseSec: number, waitedMs: number): number {
+  if (waitedMs <= WAIT_BACKOFF_AFTER_MS) return baseSec
+  const steps = (waitedMs - WAIT_BACKOFF_AFTER_MS) / WAIT_BACKOFF_STEP_MS
+  return Math.min(WAIT_MAX_SEC, Math.round(baseSec * 2 ** steps))
+}
 
 /** codes of GatewayError (team brief [A]) */
 export type GatewayErrorCode =
@@ -95,6 +127,9 @@ interface GatewayErrorLike {
   code: GatewayErrorCode
   retryAfterSec?: number
   userMessage?: string
+  /** gateway machine code (chatgpt2api error.code) */
+  upstreamCode?: string
+  detail?: string
 }
 
 /** Duck-typed check so the runner does not depend on the class identity (bundles, test fakes). */
@@ -114,6 +149,14 @@ export interface RunnerDeps {
   ) => Promise<Slot | null>
   enqueue: (data: GenerateItemJobData, startAfterSec?: number) => Promise<void>
   now: () => Date
+  /** ask for a (throttled, background) refresh of ai_accounts from the gateways; never throws */
+  syncAccounts: () => void
+  /** pause EVERY account of a provider for `seconds` (ChatGPT: one gateway, one pool) */
+  coolDownProvider: (
+    provider: AiProvider,
+    seconds: number,
+    lastError: string | null
+  ) => Promise<void>
 }
 
 export const defaultRunnerDeps: RunnerDeps = {
@@ -121,6 +164,11 @@ export const defaultRunnerDeps: RunnerDeps = {
   pickSlot: (pref, opts) => pickSlot(pref, opts),
   enqueue: enqueueItem,
   now: () => new Date(),
+  syncAccounts: () => {
+    requestAccountSync()
+  },
+  coolDownProvider: (provider, seconds, lastError) =>
+    coolDown({ provider }, seconds, lastError),
 }
 
 export type RunOutcome =
@@ -155,6 +203,8 @@ interface ItemContext {
   productMaskAssetId: string | null
   characterId: string | null
   batchDeleted: boolean
+  /** the batch was cancelled after this item was queued: it must not (re)start */
+  cancelRequested: boolean
 }
 
 async function loadItem(itemId: string): Promise<ItemContext | null> {
@@ -183,6 +233,7 @@ async function loadItem(itemId: string): Promise<ItemContext | null> {
       productMaskAssetId: generationBatches.productMaskAssetId,
       characterId: generationBatches.characterId,
       deletedAt: generationBatches.deletedAt,
+      cancelRequested: itemCancelRequested(),
     })
     .from(generationItems)
     .innerJoin(
@@ -198,7 +249,28 @@ async function loadItem(itemId: string): Promise<ItemContext | null> {
     aspect: rest.aspect as AspectRatio,
     providerPref: rest.providerPref as ProviderPref,
     batchDeleted: deletedAt !== null,
+    cancelRequested: rest.cancelRequested === true,
   }
+}
+
+/** queued / abandoned item of a cancelled (or deleted) batch -> cancelled (+ batch recount). */
+async function cancelItem(item: ItemContext, now: Date): Promise<void> {
+  await withTx(async (tx) => {
+    await tx
+      .update(generationItems)
+      .set({ status: "cancelled", finishedAt: now })
+      .where(
+        and(
+          eq(generationItems.id, item.id),
+          inArray(generationItems.status, [
+            "queued",
+            "generating",
+            "processing",
+          ])
+        )
+      )
+    await recomputeBatch(tx, item.batchId)
+  })
 }
 
 /** Terminal failure of the item (+ batch recount). Only from a non-final state. */
@@ -231,34 +303,62 @@ async function failItem(
   return { itemId: item.id, result: "failed", code }
 }
 
-/** Back to the queue (claimed item that must run again later), then a new job. */
+/**
+ * Back to the queue (claimed item that must run again later), then a new job. When the batch was cancelled meanwhile
+ * the item is cancelled instead (no new job). `refundAttempt`: the hop was not the item's fault (gateway down, worker
+ * stopping) and does not count toward MAX_ATTEMPTS.
+ */
 async function requeueItem(
   item: ItemContext,
   deps: RunnerDeps,
   next: GenerateItemJobData,
   delaySec: number,
   code: string,
-  waiting?: { code: string; message: string }
+  opts: {
+    waiting?: { code: string; message: string }
+    refundAttempt?: boolean
+  } = {}
 ): Promise<RunOutcome> {
-  await withTx(async (tx) => {
+  const { waiting, refundAttempt } = opts
+  const cancelled = await withTx(async (tx) => {
+    // batch row first (same lock order as cancelBatch): a concurrent cancel is either seen here or sees this item queued
     await tx
+      .select({ id: generationBatches.id })
+      .from(generationBatches)
+      .where(eq(generationBatches.id, item.batchId))
+      .for("update")
+    const running = and(
+      eq(generationItems.id, item.id),
+      inArray(generationItems.status, ["generating", "processing"])
+    )
+    const stopped = await tx
       .update(generationItems)
-      .set({
-        status: "queued",
-        startedAt: null,
-        errorCode: waiting?.code ?? null,
-        errorMessage: waiting?.message ?? null,
-      })
-      .where(
-        and(
-          eq(generationItems.id, item.id),
-          inArray(generationItems.status, ["generating", "processing"])
-        )
-      )
+      .set({ status: "cancelled", finishedAt: new Date() })
+      .where(and(running, itemCancelRequested()))
+      .returning({ id: generationItems.id })
+    if (stopped.length === 0)
+      await tx
+        .update(generationItems)
+        .set({
+          status: "queued",
+          startedAt: null,
+          errorCode: waiting?.code ?? null,
+          errorMessage: waiting?.message ?? null,
+          ...(refundAttempt
+            ? { attempts: sql`greatest(${generationItems.attempts} - 1, 0)` }
+            : {}),
+        })
+        .where(running)
     await recomputeBatch(tx, item.batchId)
+    return stopped.length > 0
   })
+  if (cancelled)
+    return { itemId: item.id, result: "skipped", reason: "cancelled" }
+  // the item ran, so a previous wait is over (waitSince restarts with the next wait)
+  const data: GenerateItemJobData = { ...next }
+  delete data.waitSince
   try {
-    await deps.enqueue(next, delaySec)
+    await deps.enqueue(data, delaySec)
   } catch (e) {
     console.error(
       `[generate-item] re-enqueue ${item.id} failed: ${safeErrorForLog(e)}`
@@ -269,13 +369,16 @@ async function requeueItem(
   return { itemId: item.id, result: "requeued", code }
 }
 
-/** Item stays queued with a neutral "waiting" reason; the job is sent again after `delaySec`. */
+/**
+ * Item stays queued with a neutral "waiting" reason; the job is sent again after `baseDelaySec` (growing after
+ * WAIT_BACKOFF_AFTER_MS of waiting). The exclude list is dropped: after the wait every account is welcome again.
+ */
 async function waitForAccount(
   item: ItemContext,
   deps: RunnerDeps,
   data: GenerateItemJobData,
   message: string,
-  delaySec: number
+  baseDelaySec: number
 ): Promise<RunOutcome> {
   await db
     .update(generationItems)
@@ -283,7 +386,25 @@ async function waitForAccount(
     .where(
       and(eq(generationItems.id, item.id), eq(generationItems.status, "queued"))
     )
-  await deps.enqueue(data, delaySec)
+  const now = deps.now().getTime()
+  const waitSince =
+    typeof data.waitSince === "number" && data.waitSince <= now
+      ? data.waitSince
+      : now
+  const next: GenerateItemJobData = {
+    itemId: data.itemId,
+    ...(data.retry ? { retry: data.retry } : {}),
+    waitSince,
+  }
+  try {
+    await deps.enqueue(next, waitDelaySec(baseDelaySec, now - waitSince))
+  } catch (e) {
+    console.error(
+      `[generate-item] re-enqueue ${item.id} failed: ${safeErrorForLog(e)}`
+    )
+    await markEnqueueFailed(item.batchId, [item.id])
+    return { itemId: item.id, result: "failed", code: "enqueue_failed" }
+  }
   return { itemId: item.id, result: "waiting", reason: message }
 }
 
@@ -315,7 +436,8 @@ async function claimItem(
               inArray(generationItems.status, ["generating", "processing"]),
               lt(generationItems.startedAt, staleBefore)
             )
-          )
+          ),
+          not(itemCancelRequested())
         )
       )
       .returning({ id: generationItems.id })
@@ -361,13 +483,13 @@ async function loadReferenceImages(item: ItemContext): Promise<
       hasMask = true
       images.product_highlight = {
         buffer: refs.highlight,
-        mime: "image/png",
-        fileName: "product_highlight.png",
+        mime: refs.mime,
+        fileName: `product_highlight.${extOf(refs.mime)}`,
       }
       images.product_crop = {
         buffer: refs.crop,
-        mime: "image/png",
-        fileName: "product_crop.png",
+        mime: refs.mime,
+        fileName: `product_crop.${extOf(refs.mime)}`,
       }
     }
   }
@@ -475,6 +597,11 @@ export async function runGenerateItem(
     now.getTime() - item.startedAt.getTime() < STALE_AFTER_MS
   )
     return { itemId, result: "skipped", reason: "running" }
+  // "Huỷ lô" after this item was queued (e.g. an abandoned item of a cancelled batch): never start it again
+  if (item.cancelRequested) {
+    await cancelItem(item, now)
+    return { itemId, result: "skipped", reason: "cancelled" }
+  }
 
   if (item.attempts >= MAX_ATTEMPTS)
     return failItem(item, "too_many_attempts", t.tooManyAttempts)
@@ -485,8 +612,10 @@ export async function runGenerateItem(
   )
     return failItem(item, "waiting_timeout", t.waitingTooLong)
 
-  // 1. account slot
-  const slot = await deps.pickSlot(item.providerPref, { exclude: data.exclude })
+  // 1. account slot; `exclude` is only a preference (an account that failed this item may be the only one left)
+  let slot = await deps.pickSlot(item.providerPref, { exclude: data.exclude })
+  if (!slot && data.exclude?.length)
+    slot = await deps.pickSlot(item.providerPref, {})
   if (!slot) {
     const configured = await countAccounts(item.providerPref)
     return configured === 0
@@ -534,9 +663,12 @@ export async function runGenerateItem(
       .set({ promptFinal: built.prompt })
       .where(eq(generationItems.id, item.id))
 
-    const images = built.imageRoles
-      .map((role) => refs.images[role])
-      .filter((img): img is GatewayImage => !!img)
+    const images = await fitForGateway(
+      built.imageRoles
+        .map((role) => refs.images[role])
+        .filter((img): img is GatewayImage => !!img),
+      (msg) => ctx.log(`item ${item.id}: ${msg}`)
+    )
     ctx.log(
       `item ${item.id} -> ${provider} account ${slot.account.id} (${images.length} refs)`
     )
@@ -597,10 +729,20 @@ export async function runGenerateItem(
       jpgQuality: settings.jpgQuality,
     })
 
+    // files written for this tx; removed again when it rolls back (its asset rows never existed)
+    const written: Asset[] = []
+    const saveTracked = async (
+      input: Parameters<typeof saveAsset>[0],
+      tx: DbOrTx
+    ): Promise<Asset> => {
+      const a = await saveAsset(input, tx)
+      written.push(a)
+      return a
+    }
     const finished = await withTx(async (tx) => {
       const owner = item.ownerId
       const raw = isStoredMime(generated.mime)
-        ? await saveAsset(
+        ? await saveTracked(
             {
               buffer: generated.buffer,
               kind: "raw",
@@ -611,7 +753,7 @@ export async function runGenerateItem(
           )
         : null
       const master = settings.keepMaster
-        ? await saveAsset(
+        ? await saveTracked(
             {
               buffer: processed.master.buffer,
               kind: "master",
@@ -623,7 +765,7 @@ export async function runGenerateItem(
             tx
           )
         : null
-      const output = await saveAsset(
+      const output = await saveTracked(
         {
           buffer: processed.jpg.buffer,
           kind: "output",
@@ -635,7 +777,7 @@ export async function runGenerateItem(
         },
         tx
       )
-      const thumb = await saveAsset(
+      const thumb = await saveTracked(
         {
           buffer: processed.thumb.buffer,
           kind: "thumb",
@@ -671,9 +813,14 @@ export async function runGenerateItem(
           )
         )
         .returning({ id: generationItems.id })
-      if (updated.length === 0) return false
+      // the item left "processing" meanwhile (reaper / another job): roll back the asset rows of this run
+      if (updated.length === 0) throw new StateChangedError()
       await recomputeBatch(tx, item.batchId)
       return true
+    }).catch(async (e: unknown) => {
+      await removeFiles(written)
+      if (e instanceof StateChangedError) return false
+      throw e
     })
     if (!finished) return { itemId, result: "skipped", reason: "state_changed" }
     ctx.log(
@@ -695,8 +842,9 @@ async function handleGenerationError(
   ctx: Pick<JobContext, "signal" | "log">
 ): Promise<RunOutcome> {
   const account = slot.account
-  // worker shutting down: give the item back, it runs again after the restart
-  if (ctx.signal.aborted) return requeueItem(item, deps, data, 5, "aborted")
+  // worker shutting down: give the item back, it runs again after the restart (not the item's fault)
+  if (ctx.signal.aborted)
+    return requeueItem(item, deps, data, 5, "aborted", { refundAttempt: true })
 
   const gw = asGatewayError(e)
   if (!gw) {
@@ -705,22 +853,37 @@ async function handleGenerationError(
   }
   ctx.log(`item ${item.id} gateway error ${gw.code} on account ${account.id}`)
   const exclude = [...new Set([...(data.exclude ?? []), account.id])].slice(-10)
+  // ChatGPT: ONE gateway that picks the pool account itself - the row the app picked says nothing about which pool
+  // account failed, so it is never marked; the gateway's own view is synced instead. Gemini: one instance per row.
+  const pooled = account.provider === "chatgpt"
   switch (gw.code) {
     case "usage_limit": {
       const sec =
         gw.retryAfterSec && gw.retryAfterSec > 0
           ? gw.retryAfterSec
           : DEFAULT_LIMIT_COOLDOWN_SEC
-      await markAccount(account.id, "usage_limited", {
-        limitedUntil: new Date(deps.now().getTime() + sec * 1000),
-        lastError: gw.userMessage ?? null,
-      })
+      if (pooled) {
+        deps.syncAccounts()
+        if (isChatgptPoolExhausted(gw))
+          await deps.coolDownProvider(
+            "chatgpt",
+            Math.min(sec, SHORT_COOLDOWN_SEC),
+            gw.userMessage ?? tAi.errors.usage_limit
+          )
+      } else {
+        await markAccount(account.id, "usage_limited", {
+          limitedUntil: new Date(deps.now().getTime() + sec * 1000),
+          lastError: gw.userMessage ?? null,
+        })
+      }
       return requeueItem(item, deps, { ...data, exclude }, 2, gw.code)
     }
     case "auth_failed":
-      await markAccount(account.id, "auth_failed", {
-        lastError: gw.userMessage ?? null,
-      })
+      if (pooled) deps.syncAccounts()
+      else
+        await markAccount(account.id, "auth_failed", {
+          lastError: gw.userMessage ?? null,
+        })
       return requeueItem(item, deps, { ...data, exclude }, 2, gw.code)
     case "no_image":
       return failItem(item, gw.code, t.noImage)
@@ -747,11 +910,69 @@ async function handleGenerationError(
       )
     }
     case "GATEWAY_UNAVAILABLE":
-      return requeueItem(item, deps, data, WAIT_GATEWAY_SEC, gw.code, {
-        code: WAITING_ACCOUNT,
-        message: t.waitingGateway,
-      })
+      // the gateway (one Gemini instance / the ChatGPT gateway) cannot be reached: pause it for a few minutes so
+      // other items stop picking it, prefer another account for this one, and do not count the hop as an attempt
+      if (pooled)
+        await deps.coolDownProvider(
+          "chatgpt",
+          SHORT_COOLDOWN_SEC,
+          tAi.errors.GATEWAY_UNAVAILABLE
+        )
+      else
+        await coolDown(
+          { ids: [account.id] },
+          SHORT_COOLDOWN_SEC,
+          tAi.errors.GATEWAY_UNAVAILABLE
+        )
+      return requeueItem(
+        item,
+        deps,
+        { ...data, exclude },
+        WAIT_GATEWAY_SEC,
+        gw.code,
+        {
+          waiting: { code: WAITING_ACCOUNT, message: t.waitingGateway },
+          refundAttempt: true,
+        }
+      )
     default:
       return failItem(item, "internal", t.internal)
   }
+}
+
+/** a final UPDATE found the item in another state: roll the run's rows back (files removed by the caller) */
+class StateChangedError extends Error {
+  constructor() {
+    super("generation item changed state while it was being saved")
+    this.name = "StateChangedError"
+  }
+}
+
+/** Remove files whose asset rows were rolled back (best effort). */
+async function removeFiles(written: readonly Asset[]): Promise<void> {
+  await Promise.all(written.map((a) => removeAssetFile(a).catch(() => {})))
+}
+
+/** Every reference image under the gateway per-image byte limit (fit-bytes.ts); renamed .jpg when re-encoded. */
+async function fitForGateway(
+  images: GatewayImage[],
+  log: (msg: string) => void
+): Promise<GatewayImage[]> {
+  const out: GatewayImage[] = []
+  for (const img of images) {
+    const fitted = await fitImageBytes(img)
+    if (!fitted.changed) {
+      out.push(img)
+      continue
+    }
+    log(
+      `reference ${img.fileName} ${img.buffer.length} B -> ${fitted.buffer.length} B (jpeg)`
+    )
+    out.push({
+      buffer: fitted.buffer,
+      mime: fitted.mime,
+      fileName: `${(img.fileName ?? "image").replace(/\.[a-z0-9]+$/i, "")}.jpg`,
+    })
+  }
+  return out
 }

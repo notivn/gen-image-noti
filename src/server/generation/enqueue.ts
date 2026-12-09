@@ -4,7 +4,7 @@ import { and, eq, inArray } from "drizzle-orm"
 
 import { studio as t } from "@/lib/i18n/vi/studio"
 import { safeErrorForLog } from "@/server/audit/safe-error"
-import { withTx } from "@/server/db"
+import { db, withTx } from "@/server/db"
 import { generationItems } from "@/server/db/schema"
 import { seedFromString } from "@/server/image/rng"
 import { sendJob } from "@/server/jobs/boss"
@@ -17,8 +17,13 @@ export interface GenerateItemJobData {
   itemId: string
   /** transient-error retries already spent (timeout / busy / internal), max MAX_TRANSIENT_RETRIES */
   retry?: number
-  /** accounts that failed this item recently (auth / usage limit) - skipped on the next pick */
+  /**
+   * accounts that failed this item recently (auth / usage limit / unreachable) - a PREFERENCE of the next pick: when no
+   * other account is free they are used anyway (their health in ai_accounts decides). Dropped while waiting.
+   */
   exclude?: string[]
+  /** epoch ms of the first "waiting for an account" hop of the current wait (re-check backoff, runner.ts) */
+  waitSince?: number
 }
 
 /**
@@ -85,4 +90,19 @@ export async function markEnqueueFailed(
       )
     await recomputeBatch(tx, batchId)
   })
+}
+
+/** markEnqueueFailed for items of any batches (callers that only know the item ids, e.g. the drain path). */
+export async function markItemsEnqueueFailed(
+  itemIds: readonly string[]
+): Promise<void> {
+  if (itemIds.length === 0) return
+  const rows = await db
+    .select({ id: generationItems.id, batchId: generationItems.batchId })
+    .from(generationItems)
+    .where(inArray(generationItems.id, [...itemIds]))
+  const byBatch = new Map<string, string[]>()
+  for (const r of rows)
+    byBatch.set(r.batchId, [...(byBatch.get(r.batchId) ?? []), r.id])
+  for (const [batchId, ids] of byBatch) await markEnqueueFailed(batchId, ids)
 }

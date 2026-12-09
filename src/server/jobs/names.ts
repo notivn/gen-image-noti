@@ -6,6 +6,8 @@ export const JOB_NAMES = {
   updateCheck: "update-check",
   /** remove files of soft-deleted assets / old temp files (cron) */
   mediaCleanup: "media-cleanup",
+  /** re-queue generation items abandoned by a dead worker / a lost job (cron + worker start) */
+  generationReaper: "generation-reaper",
 } as const
 
 export type JobName = (typeof JOB_NAMES)[keyof typeof JOB_NAMES]

@@ -5,7 +5,7 @@ import { JOB_NAMES } from "./names"
 import { assertUniqueJobNames } from "./registry"
 
 describe("job registry", () => {
-  it("mỗi hàng đợi có đúng 1 handler và đủ 3 job nền tảng", () => {
+  it("mỗi hàng đợi có đúng 1 handler và đủ các job nền tảng", () => {
     expect(() => assertUniqueJobNames(JOBS)).not.toThrow()
     expect(JOBS.map((j) => j.name).sort()).toEqual(
       Object.values(JOB_NAMES).sort()

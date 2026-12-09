@@ -20,7 +20,11 @@ vi.mock("@/server/auth/session", () => ({
 
 import { db, withTx } from "@/server/db"
 import { appSettings } from "@/server/db/schema"
-import { isTestDbReady } from "@/server/db/test-utils"
+import {
+  holdTestLock,
+  isTestDbReady,
+  TEAM_SETTING_TEST_LOCK,
+} from "@/server/db/test-utils"
 import {
   makeBatch,
   makeUsers,
@@ -72,7 +76,10 @@ let batchId = ""
 let itemIds: string[] = []
 
 describe.skipIf(!hasDb)("batch routes", () => {
+  // team_can_view is one global row: files that change it must not overlap
+  let releaseTeamLock: () => Promise<void> = async () => {}
   beforeAll(async () => {
+    releaseTeamLock = await holdTestLock(TEAM_SETTING_TEST_LOCK)
     ;[owner, stranger] = await makeUsers(tag, ["staff", "staff"])
     const b = await makeBatch(
       owner.id,
@@ -97,6 +104,7 @@ describe.skipIf(!hasDb)("batch routes", () => {
     await removeUsers([owner.id, stranger.id])
     await db.delete(appSettings).where(eq(appSettings.key, "team_can_view"))
     rmSync(process.env.MEDIA_DIR!, { recursive: true, force: true })
+    await releaseTeamLock()
   })
 
   it("401 signed out, 404 for invalid / invisible batches, all no-store", async () => {

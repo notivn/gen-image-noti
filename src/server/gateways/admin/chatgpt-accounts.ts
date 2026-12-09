@@ -364,7 +364,10 @@ export async function listChatgptGatewayAccounts(
     )
     if (!res.ok) throw await adminError(res, a.readAccountsFailed)
     const json = await jsonObject(res)
-    const items: unknown[] = Array.isArray(json?.items) ? json.items : []
+    // a 200 without an `items` array is NOT an empty pool: syncing it would delete every ChatGPT row
+    if (!Array.isArray(json?.items))
+      throw new GatewayAdminError(a.readAccountsFailed, "unavailable")
+    const items: unknown[] = json.items
     for (const it of items) {
       const acc = toAccount(it)
       if (acc) out.push(acc)

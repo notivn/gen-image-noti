@@ -73,6 +73,8 @@ export interface GatewayErrorInit {
   userMessage?: string
   /** redacted technical detail for logs (never shown raw to staff) */
   detail?: string
+  /** machine code of the gateway body (chatgpt2api `error.code`, lower case), when it sent one */
+  upstreamCode?: string
   retryable?: boolean
   cause?: unknown
 }
@@ -86,6 +88,7 @@ export class GatewayError extends Error {
   readonly provider?: AiProvider
   readonly status?: number
   readonly detail?: string
+  readonly upstreamCode?: string
 
   constructor(init: GatewayErrorInit) {
     const detail = init.detail ? redactSecrets(init.detail) : undefined
@@ -102,7 +105,26 @@ export class GatewayError extends Error {
     this.provider = init.provider
     this.status = init.status
     this.detail = detail
+    if (init.upstreamCode) this.upstreamCode = init.upstreamCode
   }
+}
+
+const POOL_EMPTY_RE = /没有可用|无可用账号|账号池为空|no available account/i
+
+/**
+ * ChatGPT gateway refused because NO pool account can take the request right now (chatgpt2api
+ * `no_available_account`, or its message): the whole provider is out, not just one account.
+ */
+export function isChatgptPoolExhausted(e: {
+  code: string
+  upstreamCode?: string
+  detail?: string
+}): boolean {
+  return (
+    e.code === "usage_limit" &&
+    (e.upstreamCode === "no_available_account" ||
+      POOL_EMPTY_RE.test(e.detail ?? ""))
+  )
 }
 
 export function isGatewayError(e: unknown): e is GatewayError {
@@ -274,6 +296,7 @@ export function gatewayErrorFromHttp(
     status,
     userMessage,
     detail: parsed.message || parsed.code || undefined,
+    ...(parsed.code ? { upstreamCode: parsed.code } : {}),
     retryAfterSec: parseRetryAfter(retryAfterHeader),
   })
 }

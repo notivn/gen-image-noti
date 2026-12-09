@@ -2,7 +2,7 @@
 // a cancel can never make done_count / failed_count drift. Call recomputeBatch in the same transaction as the item
 // change. State machine (team brief): batch queued -> running -> done | partial | failed | cancelled.
 // Framework-free (worker + web).
-import { eq, sql } from "drizzle-orm"
+import { eq, sql, type SQL } from "drizzle-orm"
 
 import type { DbOrTx } from "@/server/db"
 import type { BatchStatus } from "@/server/db/enums"
@@ -28,6 +28,15 @@ const TERMINAL: ReadonlySet<BatchStatus> = new Set([
 
 export function isTerminalBatch(status: string): boolean {
   return TERMINAL.has(status as BatchStatus)
+}
+
+/**
+ * SQL condition on a generation_items row: its batch was cancelled ("Huỷ lô") AFTER the item was queued, so the item
+ * must not start / run again (cancel_requested_at, batch-control.ts cancelBatch). Items retried after the cancel have
+ * a later queued_at and are not affected. Usable in WHERE of a select / update on generation_items.
+ */
+export function itemCancelRequested(): SQL<boolean> {
+  return sql<boolean>`exists (select 1 from generation_batches cb where cb.id = ${generationItems.batchId} and cb.cancel_requested_at >= ${generationItems.queuedAt})`
 }
 
 /** Pure: the batch status for these item counts. */

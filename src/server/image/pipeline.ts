@@ -52,6 +52,11 @@ export type ExifOptions = {
   sequence: number
   /** "Now" for deterministic tests. */
   now?: Date
+  /**
+   * Fixed capture time (re-render of an image that already has EXIF): replaces the time drawn from seed + daysBack,
+   * so a later change of the exifDaysBack setting does not move it.
+   */
+  takenAt?: Date
   /** IANA zone for wall-clock EXIF times. Default APP_TIMEZONE or VN. */
   timeZone?: string
   /** Embed a 160 px JPEG thumbnail in IFD1 like real phones (default true). */
@@ -223,12 +228,15 @@ export function chooseExif(opts: ExifOptions): ChosenExif {
     createRng(mixSeed(opts.seed, sequence, 0x0e1f)),
     opts.devices
   )
-  const takenAt = randomTakenAt(
-    createRng(mixSeed(opts.seed, 0x7a6e)),
-    Math.max(0, opts.daysBack),
-    sequence,
-    { now, utcOffsetMinutes }
-  )
+  const takenAt =
+    opts.takenAt && !Number.isNaN(opts.takenAt.getTime())
+      ? opts.takenAt
+      : randomTakenAt(
+          createRng(mixSeed(opts.seed, 0x7a6e)),
+          Math.max(0, opts.daysBack),
+          sequence,
+          { now, utcOffsetMinutes }
+        )
   return { profile, takenAt, utcOffsetMinutes }
 }
 

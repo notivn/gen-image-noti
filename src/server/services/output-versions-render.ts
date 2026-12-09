@@ -13,7 +13,12 @@ import { logoPresets, outputVersions } from "@/server/db/schema"
 import { exifSeedFor } from "@/server/generation/enqueue"
 import { renderFromMaster, type ExifOptions } from "@/server/image/pipeline"
 import { getSetting } from "@/server/settings/app-settings"
-import { readAssetBuffer, saveAsset } from "@/server/storage/media-store"
+import {
+  readAssetBuffer,
+  removeAssetFile,
+  saveAsset,
+  type Asset,
+} from "@/server/storage/media-store"
 
 import {
   LibraryError,
@@ -25,19 +30,31 @@ import { presetPlacement } from "./output-versions"
 
 /**
  * EXIF options of a re-render: the batch seed of the generation package (exifSeedFor) + item index + "now" = batch
- * creation, so every version of an item gets the same phone and capture time.
+ * creation, so every version of an item gets the same phone and capture time. The phone and the capture time come
+ * from the EXIF stored on the item when the image was generated (generation_items.exif, an ExifSummary), so changing
+ * the phoneDevices / exifDaysBack settings later does not change the EXIF of new versions; only items without a stored
+ * EXIF fall back to the current settings.
  */
 export async function exifOptionsFor(
-  item: { batchId: string; idx: number; batchCreatedAt: Date },
+  item: {
+    batchId: string
+    idx: number
+    batchCreatedAt: Date
+    exif?: Record<string, unknown> | null
+  },
   tx: DbOrTx = db
 ): Promise<{ exif: ExifOptions; jpgQuality: number }> {
   const ip = await getSetting("image_processing", tx)
+  const stored = storedExif(item.exif)
   return {
     exif: {
-      ...(ip.phoneDevices && ip.phoneDevices.length > 0
-        ? { devices: ip.phoneDevices }
-        : {}),
+      ...(stored?.model
+        ? { devices: [stored.model] }
+        : ip.phoneDevices && ip.phoneDevices.length > 0
+          ? { devices: ip.phoneDevices }
+          : {}),
       daysBack: ip.exifDaysBack,
+      ...(stored?.takenAt ? { takenAt: stored.takenAt } : {}),
       seed: exifSeedFor(item.batchId),
       sequence: item.idx,
       now: item.batchCreatedAt,
@@ -45,6 +62,17 @@ export async function exifOptionsFor(
     },
     jpgQuality: ip.jpgQuality,
   }
+}
+
+/** phone model + capture time of a stored ExifSummary (null when absent / malformed) */
+function storedExif(
+  exif: Record<string, unknown> | null | undefined
+): { model: string | null; takenAt: Date | null } | null {
+  if (!exif || typeof exif !== "object") return null
+  const model = typeof exif.model === "string" && exif.model ? exif.model : null
+  const at = typeof exif.takenAt === "string" ? new Date(exif.takenAt) : null
+  const takenAt = at && !Number.isNaN(at.getTime()) ? at : null
+  return model || takenAt ? { model, takenAt } : null
 }
 
 /**
@@ -113,11 +141,21 @@ export async function applyLogo(
     }
   }
 
+  // files written inside the transaction: removed again if it rolls back (their asset rows never existed)
+  const written: Asset[] = []
+  const saveTracked = async (
+    input: Parameters<typeof saveAsset>[0],
+    tx: DbOrTx
+  ): Promise<Asset> => {
+    const a = await saveAsset(input, tx)
+    written.push(a)
+    return a
+  }
   return withTx(async (tx) => {
     const versionIds: string[] = []
     for (const r of rendered) {
       const ownerId = r.item.ownerId
-      const jpg = await saveAsset(
+      const jpg = await saveTracked(
         {
           buffer: r.jpg,
           kind: "output",
@@ -129,7 +167,7 @@ export async function applyLogo(
         },
         tx
       )
-      const thumb = await saveAsset(
+      const thumb = await saveTracked(
         { buffer: r.thumb, kind: "thumb", mime: "image/webp", ownerId },
         tx
       )
@@ -162,5 +200,8 @@ export async function applyLogo(
       },
     })
     return { applied: rendered.length, versionIds }
+  }).catch(async (e: unknown) => {
+    await Promise.all(written.map((a) => removeAssetFile(a).catch(() => {})))
+    throw e
   })
 }

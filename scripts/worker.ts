@@ -11,6 +11,7 @@ import { closeDb } from "@/server/db"
 import { env, isGatewayFake } from "@/server/env"
 import { PGBOSS_SCHEMA, setJobSender } from "@/server/jobs/boss"
 import { checkDrain } from "@/server/generation/drain"
+import { reapGenerationItems } from "@/server/generation/reaper"
 import { registerAllJobs } from "@/server/jobs/registry"
 import {
   ensureChatgptHideImageChats,
@@ -74,6 +75,14 @@ async function main() {
   await ensureChatgptHideImageChats().catch((err) =>
     console.error(`[worker] hide-image-chats push failed: ${errText(err)}`)
   )
+  // items abandoned by the previous worker (killed, OOM, stop timed out) or whose job was lost: back in the queue now
+  // instead of at the next 5-minute "generation-reaper" run
+  try {
+    const reaped = await reapGenerationItems(undefined, log)
+    log(`generation reaper at start: ${JSON.stringify(reaped)}`)
+  } catch (err) {
+    console.error(`[worker] generation reaper failed: ${errText(err)}`)
+  }
   const syncTimer = setInterval(
     () => void syncAccounts(),
     ACCOUNT_SYNC_INTERVAL_MS
