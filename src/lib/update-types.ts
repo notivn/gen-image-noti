@@ -65,6 +65,8 @@ export interface LatestRelease {
 export interface UpdateCheckFailure {
   at: string
   message: string
+  /** machine code of the failure (e.g. "no_release"); absent on rows stored before it existed */
+  code?: string
 }
 
 export interface UpdateRequestView {

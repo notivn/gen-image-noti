@@ -367,7 +367,11 @@ export function latestFromState(s: UpdateState): LatestRelease | null {
 
 export function checkErrorFromState(s: UpdateState): UpdateCheckFailure | null {
   return s.checkError
-    ? { at: s.checkError.at, message: s.checkError.message }
+    ? {
+        at: s.checkError.at,
+        message: s.checkError.message,
+        code: s.checkError.code,
+      }
     : null
 }
 
@@ -394,6 +398,7 @@ export function nextUpdateState(
     checkError: {
       at: now.toISOString(),
       message: result.message.slice(0, 500),
+      code: result.code,
     },
   })
 }

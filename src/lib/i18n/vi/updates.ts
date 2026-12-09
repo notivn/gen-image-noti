@@ -14,7 +14,8 @@ export const updates = {
     sidebarLabel: "Phiên bản",
     current: "Hiện tại",
     latest: "Mới nhất",
-    notChecked: "Chưa kiểm tra",
+    /** sidebar "Mới nhất" when no release is known (never checked, check failed or no release yet) */
+    notChecked: "Chưa rõ",
     badgeNew: "Có bản mới",
     badgeUpToDate: "Đã cập nhật",
     openDetails: (current: string, latest: string | null) =>
@@ -40,12 +41,15 @@ export const updates = {
     latest: "Bản mới nhất",
     lastChecked: "Kiểm tra lần cuối",
     neverChecked: "Chưa kiểm tra lần nào",
+    latestUnknown: "Chưa rõ (lần kiểm tra bị lỗi)",
+    noRelease: "Chưa có bản phát hành",
     published: "Phát hành",
     check: "Kiểm tra ngay",
     checking: "Đang kiểm tra bản mới...",
     devBuild:
       "Bản đang chạy được dựng từ mã nguồn (không phải bản phát hành) nên không so sánh và cập nhật tự động được.",
     upToDate: "Bạn đang dùng bản mới nhất.",
+    noReleaseHint: "Kho phát hành chưa có bản nào mới hơn bản đang chạy.",
     noLatest: "Chưa có thông tin bản mới. Bấm Kiểm tra ngay để hỏi GitHub.",
     checkErrorTitle: (at: string) => `Lần kiểm tra gần nhất bị lỗi (${at})`,
   },
@@ -158,8 +162,7 @@ export const updates = {
     description: "10 lần gần nhất.",
     empty: "Chưa có lần cập nhật nào",
     emptyDescription:
-      "Khi có bản mới, bấm Cập nhật ngay. Hệ thống tự sao lưu dữ liệu trước khi cập nhật.",
-    emptyAction: "Kiểm tra bản mới",
+      "Khi có bản mới, nút Cập nhật hiện ở đầu trang. Hệ thống tự sao lưu dữ liệu trước khi cập nhật.",
     by: (email: string) => `bởi ${email}`,
     fromTo: (from: string, to: string) => `${from} → ${to}`,
   },

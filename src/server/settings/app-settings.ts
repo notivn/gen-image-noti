@@ -59,7 +59,11 @@ export const updateStateSchema = z
     publishedAt: z.string().max(40).nullable().catch(null),
     checkedAt: z.string().max(40).nullable().catch(null),
     checkError: z
-      .object({ at: z.string().max(40), message: z.string().max(500) })
+      .object({
+        at: z.string().max(40),
+        message: z.string().max(500),
+        code: z.string().max(40).optional(),
+      })
       .nullable()
       .catch(null),
   })

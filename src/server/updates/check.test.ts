@@ -205,6 +205,7 @@ describe("notes + state", () => {
     expect(failed.checkError).toEqual({
       at: later.toISOString(),
       message: "mạng lỗi",
+      code: "network",
     })
     expect(checkOutcomeSince(failed, later)).toEqual({
       state: "failed",

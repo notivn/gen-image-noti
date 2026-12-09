@@ -61,7 +61,10 @@ export function UpdatesView({
         return
       }
       apply(r.data.status)
-      if (r.data.error) toast.error(r.data.error)
+      // no release yet = nothing newer than the running version, not a failure
+      if (r.data.error && r.data.status.checkError?.code === "no_release")
+        toast.success(t.toast.checkedLatest)
+      else if (r.data.error) toast.error(r.data.error)
       else if (r.message) toast.success(r.message)
     })
 
@@ -126,19 +129,8 @@ export function UpdatesView({
           <div className="flex min-w-0 flex-col gap-4 sm:gap-6 @3xl:col-span-2">
             <VersionCard status={status} checking={checking} />
             {latest && <ReleaseNotesCard latest={latest} />}
-            <HistoryCard
-              history={status.history}
-              emptyAction={
-                <Button
-                  variant="outline"
-                  className="h-10 md:h-9"
-                  onClick={runCheck}
-                  disabled={checking}
-                >
-                  {t.history.emptyAction}
-                </Button>
-              }
-            />
+            {/* no second "Kiểm tra" here: the header button is the page's only check action */}
+            <HistoryCard history={status.history} />
           </div>
           <div className="flex min-w-0 flex-col gap-4 sm:gap-6">
             <UpdaterCard

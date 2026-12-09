@@ -79,6 +79,13 @@ export function VersionCard({
   checking?: boolean
 }) {
   const { latest, current } = status
+  // "no release yet" is not a failure: nothing newer exists, so it reads as up to date (neutral, not red).
+  // checkError carries only the message: compared with the same i18n constant the server stores (check.ts)
+  const noRelease = status.checkError?.code === "no_release"
+  const failed = status.checkError && !noRelease ? status.checkError : null
+  const upToDate =
+    status.currentIsRelease && !status.hasUpdate && (!!latest || noRelease)
+  const lastCheckedAt = latest?.checkedAt ?? status.checkError?.at ?? null
   return (
     <Card>
       <CardHeader>
@@ -104,7 +111,11 @@ export function VersionCard({
               </>
             ) : (
               <span className="text-muted-foreground">
-                {t.versionCard.neverChecked}
+                {noRelease
+                  ? t.versionCard.noRelease
+                  : failed
+                    ? t.versionCard.latestUnknown
+                    : t.versionCard.neverChecked}
               </span>
             )}
           </dd>
@@ -116,13 +127,13 @@ export function VersionCard({
               <dd>{formatDateTime(latest.publishedAt)}</dd>
             </>
           )}
-          {latest && (
+          {lastCheckedAt && (
             <>
               <dt className="text-muted-foreground">
                 {t.versionCard.lastChecked}
               </dt>
               <dd>
-                <RelativeTime value={latest.checkedAt} />
+                <RelativeTime value={lastCheckedAt} />
               </dd>
             </>
           )}
@@ -150,15 +161,31 @@ export function VersionCard({
             </AlertDescription>
           </Alert>
         )}
-        {status.checkError && (
+        {upToDate && !checking && (
+          <p className="flex items-start gap-2 text-sm">
+            <HugeiconsIcon
+              icon={CheckmarkCircle02Icon}
+              strokeWidth={2}
+              className="mt-0.5 size-4 shrink-0 text-success-strong"
+              aria-hidden
+            />
+            <span>
+              {t.versionCard.upToDate}
+              {noRelease && (
+                <span className="block text-[13px] text-muted-foreground">
+                  {t.versionCard.noReleaseHint}
+                </span>
+              )}
+            </span>
+          </p>
+        )}
+        {failed && (
           <Alert variant="destructive">
             <HugeiconsIcon icon={AlertCircleIcon} strokeWidth={2} aria-hidden />
             <AlertTitle>
-              {t.versionCard.checkErrorTitle(
-                formatDateTime(status.checkError.at)
-              )}
+              {t.versionCard.checkErrorTitle(formatDateTime(failed.at))}
             </AlertTitle>
-            <AlertDescription>{status.checkError.message}</AlertDescription>
+            <AlertDescription>{failed.message}</AlertDescription>
           </Alert>
         )}
         {status.currentIsRelease && !latest && !status.checkError && (
