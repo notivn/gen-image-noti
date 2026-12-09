@@ -1,0 +1,231 @@
+// Pure rules of the batch page poller: when to poll, backoff, merging a status payload into server items, counters.
+import { describe, expect, it } from "vitest"
+
+import type {
+  BatchItemView,
+  BatchStatusPayload,
+} from "@/server/services/library"
+
+import {
+  countItems,
+  isTerminalBatch,
+  mergeItems,
+  newlyDone,
+  nextPollDelay,
+  POLL_INTERVAL_MS,
+  POLL_MAX_BACKOFF_MS,
+  shouldPoll,
+  studioPrefillHref,
+  zipUrl,
+} from "./batch-poll"
+
+function view(
+  id: string,
+  idx: number,
+  extra: Partial<BatchItemView> = {}
+): BatchItemView {
+  return {
+    id,
+    idx,
+    status: "queued",
+    provider: null,
+    errorMessage: null,
+    waitingReason: null,
+    thumbAssetId: null,
+    outputAssetId: null,
+    width: null,
+    height: null,
+    downloadName: null,
+    hasLogo: false,
+    currentVersion: "plain",
+    versions: [],
+    ...extra,
+  }
+}
+
+function payload(
+  status: BatchStatusPayload["status"],
+  items: BatchStatusPayload["items"]
+): BatchStatusPayload {
+  return {
+    id: "b",
+    status,
+    count: items.length,
+    doneCount: items.filter((i) => i.status === "done").length,
+    failedCount: items.filter((i) => i.status === "failed").length,
+    finishedAt: null,
+    items,
+  }
+}
+
+const live = (
+  id: string,
+  idx: number,
+  status: BatchStatusPayload["items"][number]["status"],
+  extra: Partial<BatchStatusPayload["items"][number]> = {}
+) => ({
+  id,
+  idx,
+  status,
+  provider: null,
+  errorMessage: null,
+  waitingReason: null,
+  thumbAssetId: null,
+  outputAssetId: null,
+  ...extra,
+})
+
+describe("poll timing", () => {
+  it("polls only running batches in a visible tab", () => {
+    expect(shouldPoll("running", false)).toBe(true)
+    expect(shouldPoll("queued", false)).toBe(true)
+    expect(shouldPoll("running", true)).toBe(false)
+    for (const s of ["done", "partial", "failed", "cancelled"]) {
+      expect(isTerminalBatch(s)).toBe(true)
+      expect(shouldPoll(s, false)).toBe(false)
+    }
+  })
+
+  it("every 2 s, backing off after failures up to 15 s", () => {
+    expect(nextPollDelay(0)).toBe(POLL_INTERVAL_MS)
+    expect(nextPollDelay(1)).toBe(4000)
+    expect(nextPollDelay(2)).toBe(8000)
+    expect(nextPollDelay(10)).toBe(POLL_MAX_BACKOFF_MS)
+  })
+})
+
+describe("mergeItems", () => {
+  it("takes live status / files from the poll, keeps version facts when the output did not change", () => {
+    const detail = [
+      view("a", 0, {
+        status: "done",
+        outputAssetId: "o1",
+        thumbAssetId: "t1",
+        downloadName: "IMG_1.jpg",
+        hasLogo: true,
+        currentVersion: "v1",
+        versions: [
+          {
+            id: "plain",
+            kind: "plain",
+            presetName: null,
+            createdAt: "",
+            outputAssetId: "o0",
+            thumbAssetId: "t0",
+          },
+        ],
+      }),
+      view("b", 1),
+    ]
+    const merged = mergeItems(
+      detail,
+      payload("running", [
+        live("b", 1, "done", {
+          outputAssetId: "o2",
+          thumbAssetId: "t2",
+          width: 1024,
+          height: 1024,
+        }),
+        live("a", 0, "done", { outputAssetId: "o1", thumbAssetId: "t1" }),
+      ])
+    )
+    expect(merged.map((i) => i.id)).toEqual(["a", "b"])
+    expect(merged[0]).toMatchObject({
+      downloadName: "IMG_1.jpg",
+      hasLogo: true,
+      currentVersion: "v1",
+    })
+    expect(merged[1]).toMatchObject({
+      status: "done",
+      outputAssetId: "o2",
+      width: 1024,
+      versions: [],
+    })
+  })
+
+  it("drops stale version facts when the output changed, and items missing from the poll (deleted)", () => {
+    const detail = [
+      view("a", 0, {
+        status: "done",
+        outputAssetId: "o1",
+        hasLogo: true,
+        downloadName: "x.jpg",
+      }),
+      view("gone", 1, { status: "failed" }),
+    ]
+    const merged = mergeItems(
+      detail,
+      payload("running", [live("a", 0, "done", { outputAssetId: "o9" })])
+    )
+    expect(merged).toHaveLength(1)
+    expect(merged[0]).toMatchObject({
+      outputAssetId: "o9",
+      hasLogo: false,
+      downloadName: null,
+    })
+  })
+})
+
+describe("counters", () => {
+  it("counts by state; waiting is a neutral subset of queued", () => {
+    const c = countItems([
+      { status: "done" },
+      { status: "done" },
+      { status: "failed" },
+      { status: "generating" },
+      { status: "processing" },
+      { status: "queued" },
+      { status: "queued", waitingReason: "Đang chờ tài khoản AI" },
+      { status: "cancelled" },
+    ])
+    expect(c).toMatchObject({
+      total: 8,
+      done: 2,
+      failed: 1,
+      active: 2,
+      queued: 2,
+      waiting: 1,
+      cancelled: 1,
+      finished: 4,
+      percent: 50,
+    })
+    expect(countItems([]).percent).toBe(0)
+  })
+
+  it("newlyDone lists items that just finished", () => {
+    const a = payload("running", [
+      live("x", 0, "generating"),
+      live("y", 1, "done"),
+    ])
+    const b = payload("running", [live("x", 0, "done"), live("y", 1, "done")])
+    expect(newlyDone(a, b)).toEqual(["x"])
+  })
+})
+
+describe("links", () => {
+  it("zip url lists the chosen items", () => {
+    expect(zipUrl("b1")).toBe("/api/batches/b1/download")
+    expect(zipUrl("b1", ["i1", "i2"])).toBe(
+      "/api/batches/b1/download?items=i1,i2"
+    )
+  })
+
+  it("studio pre-fill follows the brief contract", () => {
+    expect(
+      studioPrefillHref({
+        mode: "feedback",
+        templateId: "t1",
+        count: 8,
+        characterId: null,
+      })
+    ).toBe("/studio?mode=feedback&template=t1&count=8")
+    expect(
+      studioPrefillHref({
+        mode: "compose",
+        templateId: null,
+        count: 4,
+        characterId: "c1",
+      })
+    ).toBe("/studio?mode=compose&count=4&character=c1")
+  })
+})

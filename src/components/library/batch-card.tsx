@@ -18,7 +18,12 @@ function Thumbs({ ids }: { ids: string[] }) {
   if (ids.length === 0) {
     return (
       <div className="flex aspect-square w-full items-center justify-center rounded-2xl bg-muted text-muted-foreground">
-        <HugeiconsIcon icon={Image02Icon} strokeWidth={1.75} className="size-8" aria-hidden />
+        <HugeiconsIcon
+          icon={Image02Icon}
+          strokeWidth={1.75}
+          className="size-8"
+          aria-hidden
+        />
       </div>
     )
   }
@@ -63,7 +68,11 @@ export function BatchCard({
       <div className="flex min-w-0 flex-col gap-1.5 px-1 pb-1">
         <div className="flex items-start justify-between gap-2">
           <p className="truncate text-sm leading-5 font-medium">{title}</p>
-          <StatusBadge kind="batch" status={batch.status} className="shrink-0" />
+          <StatusBadge
+            kind="batch"
+            status={batch.status}
+            className="shrink-0"
+          />
         </div>
         <p className="flex flex-wrap items-center gap-x-1.5 text-[13px] leading-5 text-muted-foreground">
           <span>{t.modes[batch.mode]}</span>
@@ -80,6 +89,23 @@ export function BatchCard({
             </>
           )}
         </p>
+        {(batch.status === "queued" || batch.status === "running") && (
+          <div
+            className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
+            role="progressbar"
+            aria-label={t.card.running(batch.doneCount, batch.count)}
+            aria-valuemin={0}
+            aria-valuemax={batch.count}
+            aria-valuenow={batch.doneCount + batch.failedCount}
+          >
+            <div
+              className="h-full rounded-full bg-info transition-[width]"
+              style={{
+                width: `${Math.round(((batch.doneCount + batch.failedCount) / Math.max(1, batch.count)) * 100)}%`,
+              }}
+            />
+          </div>
+        )}
         <p className="truncate text-[13px] leading-5 text-muted-foreground">
           <RelativeTime value={batch.createdAt} />
           {showOwner && batch.ownerName && ` ${t.card.by(batch.ownerName)}`}

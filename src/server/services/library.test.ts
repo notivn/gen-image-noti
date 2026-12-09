@@ -13,7 +13,12 @@ import {
 import { isTestDbReady } from "@/server/db/test-utils"
 import { setSetting } from "@/server/settings/app-settings"
 
-import { batchVisibility, getBatchDetail, listBatches, overviewStats } from "./library"
+import {
+  batchVisibility,
+  getBatchDetail,
+  listBatches,
+  overviewStats,
+} from "./library"
 
 describe("batchVisibility", () => {
   it("no restriction for admins or when the team may view", () => {
@@ -69,7 +74,9 @@ describe.skipIf(!hasDb)("library read models (DB)", () => {
   })
 
   it("team_can_view off: staff see only their own batch, admins see both", async () => {
-    await withTx((tx) => setSetting(tx, "team_can_view", false, null, { log: false }))
+    await withTx((tx) =>
+      setSetting(tx, "team_can_view", false, null, { log: false })
+    )
     const mine = (await listBatches(alice, { limit: 100 })).map((b) => b.id)
     expect(mine).toContain(aliceBatch)
     expect(mine).not.toContain(bobBatch)
@@ -79,7 +86,9 @@ describe.skipIf(!hasDb)("library read models (DB)", () => {
   })
 
   it("team_can_view on: staff see the team's batches", async () => {
-    await withTx((tx) => setSetting(tx, "team_can_view", true, null, { log: false }))
+    await withTx((tx) =>
+      setSetting(tx, "team_can_view", true, null, { log: false })
+    )
     const detail = await getBatchDetail(alice, bobBatch)
     expect(detail?.items).toHaveLength(1)
     expect(detail?.mode).toBe("compose")
