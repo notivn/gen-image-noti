@@ -119,6 +119,7 @@ export default async function AiAccountsPage() {
             <AddChatgptDialog
               actions={actions}
               actorTwoFactor={data.actorTwoFactor}
+              fake={data.fake}
               trigger={addButton}
             />
           ) : (

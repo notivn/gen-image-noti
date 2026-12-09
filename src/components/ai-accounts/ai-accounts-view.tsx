@@ -320,6 +320,7 @@ export function AiAccountsView({
                   <AddChatgptDialog
                     actions={actions}
                     actorTwoFactor={data.actorTwoFactor}
+                    fake={data.fake}
                     trigger={
                       <Button variant="outline" className="h-10 md:h-9">
                         <HugeiconsIcon

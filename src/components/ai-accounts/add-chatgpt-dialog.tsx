@@ -72,10 +72,13 @@ export function AddChatgptDialog({
   trigger,
   actions,
   actorTwoFactor,
+  fake = false,
 }: {
   trigger: React.ReactNode
   actions: Actions
   actorTwoFactor: boolean
+  /** GATEWAY_FAKE=1: the login link is not real, so offer a fake callback instead of opening OpenAI */
+  fake?: boolean
 }) {
   const [open, setOpen] = React.useState(false)
   const [pending, setPending] = React.useState(false)
@@ -86,6 +89,7 @@ export function AddChatgptDialog({
         <AddChatgptForm
           actions={actions}
           actorTwoFactor={actorTwoFactor}
+          fake={fake}
           onClose={() => setOpen(false)}
           onPendingChange={setPending}
         />
@@ -99,9 +103,11 @@ function AddChatgptForm({
   actorTwoFactor,
   onClose,
   onPendingChange,
+  fake,
 }: {
   actions: Actions
   actorTwoFactor: boolean
+  fake: boolean
   onClose: () => void
   onPendingChange: (pending: boolean) => void
 }) {
@@ -216,27 +222,47 @@ function AddChatgptForm({
             <p className="text-sm text-muted-foreground">
               {t.add.oauthRecommended}
             </p>
-            <Steps items={t.add.oauthSteps} />
+            {!fake && <Steps items={t.add.oauthSteps} />}
             {oauth ? (
               <div className="flex flex-col gap-2">
-                <Button
-                  asChild
-                  variant="outline"
-                  className="h-10 w-full sm:w-auto"
-                >
-                  <a
-                    href={oauth.authorizeUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                {fake ? (
+                  <>
+                    <p className="text-sm text-muted-foreground">
+                      {t.add.fakeOauthNote}
+                    </p>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-10 w-full sm:w-auto"
+                      onClick={() =>
+                        setCallback(
+                          `https://platform.openai.com/auth/callback?code=fake_oauth_code_for_testing_only&state=${oauth.sessionId}.x`
+                        )
+                      }
+                    >
+                      {t.add.fakeOauthFill}
+                    </Button>
+                  </>
+                ) : (
+                  <Button
+                    asChild
+                    variant="outline"
+                    className="h-10 w-full sm:w-auto"
                   >
-                    <HugeiconsIcon
-                      icon={ArrowUpRight01Icon}
-                      strokeWidth={2}
-                      aria-hidden
-                    />
-                    {t.add.oauthOpen}
-                  </a>
-                </Button>
+                    <a
+                      href={oauth.authorizeUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <HugeiconsIcon
+                        icon={ArrowUpRight01Icon}
+                        strokeWidth={2}
+                        aria-hidden
+                      />
+                      {t.add.oauthOpen}
+                    </a>
+                  </Button>
+                )}
                 <p className="text-[13px] text-muted-foreground">
                   {t.add.oauthExpires(formatVnShort(oauth.expiresAt))}{" "}
                   <button

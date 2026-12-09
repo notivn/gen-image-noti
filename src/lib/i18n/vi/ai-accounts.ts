@@ -435,6 +435,9 @@ export const aiAccounts = {
       "Copy nguyên địa chỉ trên thanh trình duyệt rồi dán vào ô dưới.",
     ],
     oauthRestart: "Tạo link mới",
+    fakeOauthNote:
+      "Chế độ giả lập: không cần đăng nhập OpenAI. Bấm nút dưới để điền link thử rồi thêm tài khoản.",
+    fakeOauthFill: "Điền link thử",
     callback: "Địa chỉ trang sau khi đăng nhập",
     callbackPlaceholder: "https://platform.openai.com/auth/callback?code=…",
     tokenSteps: [
