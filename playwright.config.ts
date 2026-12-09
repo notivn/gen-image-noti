@@ -57,7 +57,7 @@ export default defineConfig({
     },
     {
       name: "smoke-1440",
-      testMatch: /smoke\.spec\.ts$/,
+      testMatch: /(smoke|flow)\.spec\.ts$/,
       dependencies: ["setup"],
       use: {
         ...devices["Desktop Chrome"],
@@ -67,7 +67,7 @@ export default defineConfig({
     },
     {
       name: "smoke-390",
-      testMatch: /smoke\.spec\.ts$/,
+      testMatch: /(smoke|flow)\.spec\.ts$/,
       dependencies: ["setup"],
       use: {
         ...devices["Desktop Chrome"],
