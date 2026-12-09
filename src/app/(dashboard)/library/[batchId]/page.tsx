@@ -16,9 +16,11 @@ import {
 } from "@/server/actions/library"
 import { applyLogoAction } from "@/server/actions/library-logo"
 import { requireUser } from "@/server/auth/session"
-import { env } from "@/server/env"
+import { env, isGatewayFake } from "@/server/env"
 import { getBatchDetail } from "@/server/services/library"
 import { listLogoPresetOptions } from "@/server/services/output-versions"
+
+import { FakeModeNotice } from "@/components/app/fake-mode-notice"
 
 import { BatchView } from "./batch-view"
 
@@ -39,22 +41,25 @@ export default async function BatchPage({
   if (!batch) notFound()
   const presets = batch.canManage ? await listLogoPresetOptions() : []
   return (
-    <BatchView
-      batch={batch}
-      presets={presets}
-      isAdmin={user.role === "admin"}
-      isOwner={batch.ownerId === user.id}
-      timeZone={env().APP_TIMEZONE}
-      actions={{
-        retryItems: retryItemsAction,
-        retryFailed: retryFailedAction,
-        cancel: cancelBatchAction,
-        deleteBatch: deleteBatchAction,
-        deleteItems: deleteItemsAction,
-        applyLogo: applyLogoAction,
-        removeLogo: removeLogoAction,
-        selectVersion: selectVersionAction,
-      }}
-    />
+    <div className="flex w-full flex-col gap-4">
+      {isGatewayFake() && <FakeModeNotice />}
+      <BatchView
+        batch={batch}
+        presets={presets}
+        isAdmin={user.role === "admin"}
+        isOwner={batch.ownerId === user.id}
+        timeZone={env().APP_TIMEZONE}
+        actions={{
+          retryItems: retryItemsAction,
+          retryFailed: retryFailedAction,
+          cancel: cancelBatchAction,
+          deleteBatch: deleteBatchAction,
+          deleteItems: deleteItemsAction,
+          applyLogo: applyLogoAction,
+          removeLogo: removeLogoAction,
+          selectVersion: selectVersionAction,
+        }}
+      />
+    </div>
   )
 }

@@ -6,11 +6,13 @@
 import type { Metadata } from "next"
 
 import { PageHeader } from "@/components/app"
+import { FakeModeNotice } from "@/components/app/fake-mode-notice"
 import { StudioForm } from "@/components/studio/studio-form"
 import { studio as t } from "@/lib/i18n/vi/studio"
 import { parseStudioPrefill } from "@/lib/schemas/generation"
 import { createBatchAction } from "@/server/actions/generation"
 import { requireUser } from "@/server/auth/session"
+import { isGatewayFake } from "@/server/env"
 import {
   getStudioData,
   getStudioPrefill,
@@ -50,6 +52,7 @@ export default async function StudioPage({
         title={t.title}
         description={t.description}
       />
+      {isGatewayFake() && <FakeModeNotice />}
       <ModeSwitch value={mode} />
       <StudioForm
         // a new ?from= (or leaving it) starts a fresh form; switching modes keeps the same one

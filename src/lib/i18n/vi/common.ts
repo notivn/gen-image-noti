@@ -1,6 +1,12 @@
 // Chuỗi giao diện tiếng Việt - nhóm "common" (dùng chung). Bố cục theo Ads-Agent-Simple (v0.19.0).
 export const common = {
   appName: "Gen Image",
+  /** GATEWAY_FAKE=1 banner on Tạo ảnh and the batch page */
+  fakeMode: {
+    title: "Đang chạy chế độ giả lập, chưa tạo ảnh AI thật",
+    description:
+      "Ứng dụng chưa nối ChatGPT/Gemini thật (GATEWAY_FAKE=1). Ảnh tạo ra là ảnh màu mẫu có in đoạn prompt, chỉ để thử giao diện. Muốn ra ảnh AI thật, nhờ người cài đặt tắt GATEWAY_FAKE và bật gateway.",
+  },
   appFullName: "Gen Image by noti.vn",
   /** <title> / mô tả mặc định của mọi trang (src/app/layout.tsx) */
   meta: {
