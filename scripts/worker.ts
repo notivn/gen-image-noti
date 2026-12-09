@@ -10,9 +10,18 @@ import { safeErrorForLog } from "@/server/audit/safe-error"
 import { closeDb } from "@/server/db"
 import { env, isGatewayFake } from "@/server/env"
 import { PGBOSS_SCHEMA, setJobSender } from "@/server/jobs/boss"
+import { checkDrain } from "@/server/generation/drain"
 import { registerAllJobs } from "@/server/jobs/registry"
+import {
+  ensureChatgptHideImageChats,
+  syncAiAccounts,
+} from "@/server/services/ai-accounts"
 
 const STOP_TIMEOUT_MS = 30_000
+/** refresh ai_accounts from the gateways (ChatGPT pool, GEMINI_GATEWAYS instances) this often */
+const ACCOUNT_SYNC_INTERVAL_MS = 10 * 60_000
+/** how often the worker acknowledges an update drain once nothing is generating (updater waits for it) */
+const DRAIN_POLL_MS = 15_000
 
 function log(msg: string) {
   console.log(`[worker] ${redactString(msg)}`)
@@ -53,12 +62,38 @@ async function main() {
   })
   log(`ready: ${names.join(", ")}`)
 
+  // best effort: both never throw on a gateway problem; rows must exist before the scheduler picks accounts
+  const syncAccounts = async () => {
+    try {
+      await syncAiAccounts()
+    } catch (err) {
+      console.error(`[worker] account sync failed: ${errText(err)}`)
+    }
+  }
+  await syncAccounts()
+  await ensureChatgptHideImageChats().catch((err) =>
+    console.error(`[worker] hide-image-chats push failed: ${errText(err)}`)
+  )
+  const syncTimer = setInterval(
+    () => void syncAccounts(),
+    ACCOUNT_SYNC_INTERVAL_MS
+  )
+  syncTimer.unref()
+  const drainTimer = setInterval(() => {
+    checkDrain().catch((err) =>
+      console.error(`[worker] drain check failed: ${errText(err)}`)
+    )
+  }, DRAIN_POLL_MS)
+  drainTimer.unref()
+
   let stopping = false
   const stop = async (reason: string, exitCode = 0) => {
     if (stopping) return
     stopping = true
     log(`${reason}, stopping...`)
     abort.abort()
+    clearInterval(syncTimer)
+    clearInterval(drainTimer)
     try {
       await boss.stop({ graceful: true, timeout: STOP_TIMEOUT_MS })
       setJobSender(null)

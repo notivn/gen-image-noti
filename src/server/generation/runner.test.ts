@@ -1,0 +1,353 @@
+// generate-item runner end to end with GATEWAY_FAKE=1 (real fake gateway, real image pipeline, real files + DB):
+// done path for both providers (Gemini fake watermark removed), waiting, error policy and idempotency.
+import { existsSync } from "node:fs"
+import { eq } from "drizzle-orm"
+import { afterAll, beforeAll, describe, expect, it } from "vitest"
+
+import { createBatchSchema } from "@/lib/schemas/generation"
+import { studio } from "@/lib/i18n/vi/studio"
+import { db } from "@/server/db"
+import {
+  aiAccounts,
+  generationBatches,
+  generationItems,
+} from "@/server/db/schema"
+import { isTestDbReady } from "@/server/db/test-utils"
+import { readJpegExif } from "@/server/image/exif/exif-read"
+import { getAsset, readAssetBuffer } from "@/server/storage/media-store"
+import { resolveStoragePath } from "@/server/storage/paths"
+
+import { createBatch, type BatchActor } from "./batch-service"
+import type { GenerateItemJobData } from "./enqueue"
+import {
+  defaultRunnerDeps,
+  runGenerateItem,
+  WAITING_ACCOUNT,
+  type RunnerDeps,
+} from "./runner"
+import { closeSlotPool, pickSlot } from "./scheduler"
+import { generationFixtures } from "./test-helpers"
+
+const hasDb = isTestDbReady()
+const fx = generationFixtures("run")
+const ctx = { signal: new AbortController().signal, log: () => {} }
+
+describe.skipIf(!hasDb)("runGenerateItem (DB, GATEWAY_FAKE=1)", () => {
+  let staff: BatchActor
+  let gemini: string
+  let chatgpt: string
+  const requeued: { data: GenerateItemJobData; after?: number }[] = []
+  let only: string[] = []
+
+  const deps: RunnerDeps = {
+    ...defaultRunnerDeps,
+    pickSlot: (pref, opts) => pickSlot(pref, { ...opts, onlyAccountIds: only }),
+    enqueue: async (data, after) => {
+      requeued.push({ data, after })
+    },
+  }
+
+  beforeAll(async () => {
+    await fx.setup()
+    staff = await fx.user("staff")
+    gemini = (await fx.account("gemini")).id
+    chatgpt = (await fx.account("chatgpt")).id
+  })
+  afterAll(async () => {
+    await closeSlotPool()
+    if (hasDb) await fx.cleanup()
+  })
+
+  async function feedbackBatch(
+    provider: "gemini" | "chatgpt",
+    note: string,
+    count = 1
+  ) {
+    const tpl = await fx.template("feedback", ["from above", "on a desk"])
+    const src = await fx.photo(staff.id)
+    return createBatch(
+      createBatchSchema.parse({
+        mode: "feedback",
+        templateId: tpl.id,
+        count,
+        aspect: "4:5",
+        providerPref: provider,
+        sourceAssetId: src.id,
+        note,
+      }),
+      staff
+    )
+  }
+
+  const item = async (id: string) =>
+    (
+      await db.select().from(generationItems).where(eq(generationItems.id, id))
+    )[0]!
+  const batch = async (id: string) =>
+    (
+      await db
+        .select()
+        .from(generationBatches)
+        .where(eq(generationBatches.id, id))
+    )[0]!
+
+  it("Gemini feedback: done, visible watermark removed, files + EXIF saved, counters + images_today updated", async () => {
+    only = [gemini]
+    const res = await feedbackBatch("gemini", "[[fake:delay=5]] nữ 25 tuổi")
+    const out = await runGenerateItem({ itemId: res.itemIds[0]! }, ctx, deps)
+    expect(out).toMatchObject({ result: "done", provider: "gemini" })
+
+    const it0 = await item(res.itemIds[0]!)
+    expect(it0).toMatchObject({
+      status: "done",
+      provider: "gemini",
+      aiAccountId: gemini,
+      attempts: 1,
+      watermarkRemoved: true,
+      errorCode: null,
+    })
+    expect(it0.promptFinal).toContain("nữ 25 tuổi")
+    expect(it0.promptFinal).not.toContain("Output aspect ratio")
+    expect(it0.exif).toMatchObject({ make: expect.any(String) })
+    for (const id of [
+      it0.outputAssetId,
+      it0.thumbAssetId,
+      it0.masterAssetId,
+      it0.rawAssetId,
+    ]) {
+      const a = await getAsset(id!)
+      expect(a).not.toBeNull()
+      expect(existsSync(resolveStoragePath(a!.storagePath))).toBe(true)
+    }
+    const output = await getAsset(it0.outputAssetId!)
+    expect(output).toMatchObject({
+      kind: "output",
+      mime: "image/jpeg",
+      ownerId: staff.id,
+    })
+    expect(output!.downloadName).toMatch(/^IMG_\d{8}_\d{6}\.jpg$/)
+    // fake Gemini output is 4:5 at 1024 long edge (size hint) and keeps its resolution
+    expect(output!.height! / output!.width!).toBeCloseTo(1.25, 1)
+    const exif = readJpegExif((await readAssetBuffer(output!))!)
+    expect(exif).not.toBeNull()
+
+    expect(await batch(res.batchId)).toMatchObject({
+      status: "done",
+      doneCount: 1,
+      failedCount: 0,
+    })
+    const [acc] = await db
+      .select()
+      .from(aiAccounts)
+      .where(eq(aiAccounts.id, gemini))
+    expect(acc!.imagesToday).toBe(1)
+
+    // a second run of the same job is a no-op
+    expect(
+      await runGenerateItem({ itemId: res.itemIds[0]! }, ctx, deps)
+    ).toMatchObject({
+      result: "skipped",
+      reason: "done",
+    })
+  })
+
+  it("ChatGPT compose with mask, character and logo: aspect sentence, logo preset recorded", async () => {
+    only = [chatgpt]
+    const product = await fx.photo(staff.id, "product")
+    const mask = await fx.mask(staff.id)
+    const person = await fx.character(staff.id)
+    const logo = await fx.logo(staff.id)
+    const res = await createBatch(
+      createBatchSchema.parse({
+        mode: "compose",
+        count: 1,
+        aspect: "9:16",
+        providerPref: "chatgpt",
+        productAssetId: product.id,
+        maskAssetId: mask.id,
+        characterId: person.id,
+        logoPresetId: logo.id,
+        scene: "[[fake:delay=5]] đang cầm trên tay",
+      }),
+      staff
+    )
+    const out = await runGenerateItem({ itemId: res.itemIds[0]! }, ctx, deps)
+    expect(out).toMatchObject({ result: "done", provider: "chatgpt" })
+    const it0 = await item(res.itemIds[0]!)
+    expect(it0.promptFinal).toContain(
+      "Output aspect ratio 9:16 (tall portrait)."
+    )
+    expect(it0.promptFinal).toContain("outlined/highlighted in red")
+    expect(it0.promptFinal).toContain("Image 3 shows the person.")
+    expect(it0.logoPresetId).toBe(logo.id)
+    expect(it0.watermarkRemoved).toBeNull()
+  })
+
+  it("no free slot: stays queued with a neutral waiting reason and the job is sent again later", async () => {
+    only = []
+    requeued.length = 0
+    const res = await feedbackBatch("gemini", "x")
+    const out = await runGenerateItem({ itemId: res.itemIds[0]! }, ctx, deps)
+    expect(out.result).toBe("waiting")
+    const it0 = await item(res.itemIds[0]!)
+    expect(it0).toMatchObject({
+      status: "queued",
+      errorCode: WAITING_ACCOUNT,
+      attempts: 0,
+    })
+    expect(it0.errorMessage).toBeTruthy()
+    expect(requeued).toHaveLength(1)
+    expect(requeued[0]!.after).toBeGreaterThan(0)
+    expect((await batch(res.batchId)).status).toBe("queued")
+  })
+
+  it("usage_limit: account limited, item re-queued excluding that account", async () => {
+    only = [gemini]
+    requeued.length = 0
+    const res = await feedbackBatch(
+      "gemini",
+      "[[fake:delay=1]] [fail:usage_limit]"
+    )
+    const out = await runGenerateItem({ itemId: res.itemIds[0]! }, ctx, deps)
+    expect(out).toMatchObject({ result: "requeued", code: "usage_limit" })
+    const [acc] = await db
+      .select()
+      .from(aiAccounts)
+      .where(eq(aiAccounts.id, gemini))
+    expect(acc!.status).toBe("usage_limited")
+    expect(acc!.limitedUntil!.getTime()).toBeGreaterThan(Date.now())
+    expect(await item(res.itemIds[0]!)).toMatchObject({
+      status: "queued",
+      attempts: 1,
+    })
+    expect(requeued[0]!.data.exclude).toContain(gemini)
+    // restore for the next cases
+    await db
+      .update(aiAccounts)
+      .set({ status: "active", limitedUntil: null })
+      .where(eq(aiAccounts.id, gemini))
+  })
+
+  it("auth_failed: account marked, item re-queued", async () => {
+    only = [chatgpt]
+    requeued.length = 0
+    const res = await feedbackBatch(
+      "chatgpt",
+      "[[fake:delay=1]] [fail:auth_failed]"
+    )
+    expect(
+      (await runGenerateItem({ itemId: res.itemIds[0]! }, ctx, deps)).result
+    ).toBe("requeued")
+    const [acc] = await db
+      .select()
+      .from(aiAccounts)
+      .where(eq(aiAccounts.id, chatgpt))
+    expect(acc!.status).toBe("auth_failed")
+    await db
+      .update(aiAccounts)
+      .set({ status: "active" })
+      .where(eq(aiAccounts.id, chatgpt))
+  })
+
+  it("no_image / content_policy: failed with a Vietnamese reason, no retry", async () => {
+    only = [gemini]
+    requeued.length = 0
+    const res = await feedbackBatch(
+      "gemini",
+      "[[fake:delay=1]] [fail:no_image]"
+    )
+    expect(
+      (await runGenerateItem({ itemId: res.itemIds[0]! }, ctx, deps)).result
+    ).toBe("failed")
+    expect(await item(res.itemIds[0]!)).toMatchObject({
+      status: "failed",
+      errorCode: "no_image",
+      errorMessage: studio.worker.noImage,
+    })
+    expect(requeued).toHaveLength(0)
+    expect(await batch(res.batchId)).toMatchObject({
+      status: "failed",
+      failedCount: 1,
+    })
+
+    const cp = await feedbackBatch(
+      "gemini",
+      "[[fake:delay=1]] [fail:content_policy]"
+    )
+    await runGenerateItem({ itemId: cp.itemIds[0]! }, ctx, deps)
+    expect((await item(cp.itemIds[0]!)).errorMessage).toBe(
+      studio.worker.contentPolicy
+    )
+  })
+
+  it("timeout: retried twice with backoff, then failed", async () => {
+    only = [gemini]
+    requeued.length = 0
+    const res = await feedbackBatch("gemini", "[[fake:delay=1]] [fail:timeout]")
+    const id = res.itemIds[0]!
+    expect((await runGenerateItem({ itemId: id }, ctx, deps)).result).toBe(
+      "requeued"
+    )
+    expect(requeued[0]).toMatchObject({ data: { itemId: id, retry: 1 } })
+    expect(await runGenerateItem(requeued[0]!.data, ctx, deps)).toMatchObject({
+      result: "requeued",
+    })
+    expect(requeued[1]).toMatchObject({ data: { itemId: id, retry: 2 } })
+    expect(requeued[1]!.after!).toBeGreaterThan(requeued[0]!.after!)
+    expect(await runGenerateItem(requeued[1]!.data, ctx, deps)).toMatchObject({
+      result: "failed",
+    })
+    expect(await item(id)).toMatchObject({
+      status: "failed",
+      errorCode: "timeout",
+      attempts: 3,
+    })
+  })
+
+  it("GATEWAY_UNAVAILABLE: back to queued as waiting, job re-sent", async () => {
+    only = [gemini]
+    requeued.length = 0
+    const res = await feedbackBatch(
+      "gemini",
+      "[[fake:delay=1]] [fail:GATEWAY_UNAVAILABLE]"
+    )
+    expect(
+      (await runGenerateItem({ itemId: res.itemIds[0]! }, ctx, deps)).result
+    ).toBe("requeued")
+    expect(await item(res.itemIds[0]!)).toMatchObject({
+      status: "queued",
+      errorCode: WAITING_ACCOUNT,
+      errorMessage: studio.worker.waitingGateway,
+    })
+    expect(requeued).toHaveLength(1)
+  })
+
+  it("cancelled item is skipped", async () => {
+    only = [gemini]
+    const res = await feedbackBatch("gemini", "x")
+    await db
+      .update(generationItems)
+      .set({ status: "cancelled" })
+      .where(eq(generationItems.id, res.itemIds[0]!))
+    expect(
+      await runGenerateItem({ itemId: res.itemIds[0]! }, ctx, deps)
+    ).toMatchObject({
+      result: "skipped",
+      reason: "cancelled",
+    })
+  })
+
+  it("malformed or unknown itemId is skipped without throwing", async () => {
+    expect(await runGenerateItem({ itemId: "x" }, ctx, deps)).toMatchObject({
+      result: "skipped",
+      reason: "missing",
+    })
+    expect(
+      await runGenerateItem(
+        { itemId: "00000000-0000-4000-8000-000000000000" },
+        ctx,
+        deps
+      )
+    ).toMatchObject({ result: "skipped", reason: "missing" })
+  })
+})

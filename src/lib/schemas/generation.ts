@@ -1,0 +1,106 @@
+// Zod schema of the Studio form (client) and createBatchAction (server): one batch of 1-20 images in "feedback" or
+// "compose" mode. Field-level messages are Vietnamese (src/lib/i18n/vi/studio.ts). Safe to import anywhere.
+import { z } from "zod"
+
+import "./zod-locale"
+
+import { studio as t } from "@/lib/i18n/vi/studio"
+import {
+  ASPECT_RATIOS,
+  BATCH_COUNT_MAX,
+  BATCH_COUNT_MIN,
+  GENERATION_MODES,
+  PROVIDER_PREFS,
+} from "@/server/db/enums"
+
+// value sets re-exported for client components (they may not import @/server/** at runtime)
+export { ASPECT_RATIOS, BATCH_COUNT_MAX, BATCH_COUNT_MIN, PROVIDER_PREFS }
+
+/** "Ghi chú thêm" / "Mô tả" max length */
+export const GENERATION_TEXT_MAX = 1000
+
+/** quick-pick counts on the stepper (product.md §4.1) */
+export const QUICK_COUNTS = [1, 4, 8, 12, 20] as const
+
+const id = z.uuid()
+const optionalId = id.nullable().default(null)
+const text = z
+  .string()
+  .trim()
+  .max(GENERATION_TEXT_MAX, { error: t.validation.textTooLong })
+  .default("")
+
+export const createBatchSchema = z
+  .object({
+    mode: z.enum(GENERATION_MODES),
+    templateId: optionalId,
+    /** "Ghi chú thêm" (feedback) */
+    note: text,
+    /** "Mô tả ảnh tạo ra" (compose) */
+    scene: text,
+    count: z
+      .number({ error: t.validation.count })
+      .int({ error: t.validation.count })
+      .min(BATCH_COUNT_MIN, { error: t.validation.count })
+      .max(BATCH_COUNT_MAX, { error: t.validation.count }),
+    aspect: z.enum(ASPECT_RATIOS),
+    providerPref: z.enum(PROVIDER_PREFS),
+    logoPresetId: optionalId,
+    /** feedback: the uploaded source photo */
+    sourceAssetId: optionalId,
+    /** compose: the product photo */
+    productAssetId: optionalId,
+    /** painted mask of the source (feedback) or product (compose), same size as that image */
+    maskAssetId: optionalId,
+    /** compose: a character of the Kho ... */
+    characterId: optionalId,
+    /** ... or a one-off uploaded person photo */
+    characterAssetId: optionalId,
+    /** one-off character: keep it in the Kho */
+    saveCharacter: z.boolean().default(false),
+    characterName: z.string().trim().max(80).default(""),
+  })
+  .superRefine((v, ctx) => {
+    const issue = (path: string, message: string) =>
+      ctx.addIssue({ code: "custom", path: [path], message })
+    if (v.mode === "feedback") {
+      if (!v.sourceAssetId) issue("sourceAssetId", t.validation.sourceRequired)
+      if (!v.templateId) issue("templateId", t.validation.templateRequired)
+    } else {
+      if (!v.productAssetId)
+        issue("productAssetId", t.validation.productRequired)
+      if (!v.characterId && !v.characterAssetId)
+        issue("characterId", t.validation.characterRequired)
+      if (!v.scene) issue("scene", t.validation.sceneRequired)
+    }
+  })
+
+export type CreateBatchInput = z.input<typeof createBatchSchema>
+export type CreateBatchValues = z.output<typeof createBatchSchema>
+
+/** /studio query string pre-fill (team brief: mode, template, count, character) */
+export function parseStudioPrefill(
+  q: Record<string, string | string[] | undefined>
+): {
+  mode: "feedback" | "compose"
+  templateId: string | null
+  count: number | null
+  characterId: string | null
+} {
+  const one = (k: string) => {
+    const v = q[k]
+    return Array.isArray(v) ? v[0] : v
+  }
+  const uuid = (v: string | undefined) =>
+    v && id.safeParse(v).success ? v : null
+  const n = Number(one("count"))
+  return {
+    mode: one("mode") === "compose" ? "compose" : "feedback",
+    templateId: uuid(one("template")),
+    count:
+      Number.isInteger(n) && n >= BATCH_COUNT_MIN && n <= BATCH_COUNT_MAX
+        ? n
+        : null,
+    characterId: uuid(one("character")),
+  }
+}

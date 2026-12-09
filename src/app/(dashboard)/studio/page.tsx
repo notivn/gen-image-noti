@@ -1,14 +1,15 @@
-// Tạo ảnh (/studio): mode switch + the generation form (product.md §4.1-4.3).
-// Skeleton: the form itself is built by the studio feature; this page only fixes layout, copy and the mode URL.
+// Tạo ảnh (/studio): mode switch + the generation form (product.md §4.1-4.3, ugc-compose.md).
+// Pre-fill from the query string (team brief): ?mode=feedback|compose&template=<id>&count=<n>&character=<id>.
+// Without ?mode the template's own mode wins, and ?character alone opens "Ghép UGC".
 import type { Metadata } from "next"
-import { Image02Icon, PackageIcon } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
 
-import { EmptyState, PageHeader } from "@/components/app"
-import { Button } from "@/components/ui/button"
-import { Card } from "@/components/ui/card"
+import { PageHeader } from "@/components/app"
+import { StudioForm } from "@/components/studio/studio-form"
 import { studio as t } from "@/lib/i18n/vi/studio"
+import { parseStudioPrefill } from "@/lib/schemas/generation"
+import { createBatchAction } from "@/server/actions/generation"
 import { requireUser } from "@/server/auth/session"
+import { getStudioData } from "@/server/generation/studio-data"
 
 import { ModeSwitch, type StudioMode } from "./mode-switch"
 
@@ -17,40 +18,41 @@ export const metadata: Metadata = { title: t.metaTitle }
 export default async function StudioPage({
   searchParams,
 }: {
-  searchParams: Promise<{ mode?: string | string[] }>
+  searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
-  await requireUser()
-  const raw = (await searchParams).mode
-  const mode: StudioMode = raw === "compose" ? "compose" : "feedback"
-  const compose = mode === "compose"
+  const { user } = await requireUser()
+  const q = await searchParams
+  const prefill = parseStudioPrefill(q)
+  const data = await getStudioData(user)
+
+  let mode: StudioMode = prefill.mode
+  if (!q.mode) {
+    const tpl = prefill.templateId
+      ? data.templates.find((x) => x.id === prefill.templateId)
+      : undefined
+    if (tpl) mode = tpl.mode
+    else if (prefill.characterId) mode = "compose"
+  }
+
   return (
-    <div className="flex w-full flex-col gap-5">
-      <PageHeader className="pb-0" title={t.title} description={t.description} />
+    <div className="flex w-full flex-col gap-4 md:gap-5">
+      <PageHeader
+        className="pb-0"
+        title={t.title}
+        description={t.description}
+      />
       <ModeSwitch value={mode} />
-      <Card className="py-0">
-        <EmptyState
-          icon={compose ? PackageIcon : Image02Icon}
-          title={
-            compose
-              ? t.placeholder.composeTitle
-              : t.placeholder.feedbackTitle
-          }
-          description={
-            <>
-              {compose
-                ? t.placeholder.composeDescription
-                : t.placeholder.feedbackDescription}{" "}
-              {t.placeholder.soon}
-            </>
-          }
-          action={
-            <Button variant="brand" className="h-10" disabled>
-              <HugeiconsIcon icon={Image02Icon} strokeWidth={2} data-icon="inline-start" aria-hidden />
-              {t.placeholder.upload}
-            </Button>
-          }
-        />
-      </Card>
+      <StudioForm
+        mode={mode}
+        data={data}
+        isAdmin={user.role === "admin"}
+        prefill={{
+          templateId: prefill.templateId,
+          count: prefill.count,
+          characterId: prefill.characterId,
+        }}
+        action={createBatchAction}
+      />
     </div>
   )
 }

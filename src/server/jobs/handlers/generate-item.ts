@@ -1,17 +1,35 @@
-// Job "generate-item": one image of a batch (pick account -> gateway -> image pipeline -> save).
+// Job "generate-item": one image of a batch (pick account -> gateway -> image pipeline -> save). The body lives in
+// src/server/generation/runner.ts (status transitions, error policy, idempotency).
 // Framework-free (no "next/*" / "server-only"): runs in the pg-boss worker. Owned by the generation package.
+import { checkDrain, DRAIN_RETRY_AFTER_SEC } from "@/server/generation/drain"
+import {
+  enqueueItems,
+  type GenerateItemJobData,
+} from "@/server/generation/enqueue"
+import { runGenerateItem } from "@/server/generation/runner"
+
 import { JOB_NAMES } from "../names"
 import type { JobDefinition } from "../types"
 
-export interface GenerateItemData {
-  itemId: string
-}
+export type GenerateItemData = GenerateItemJobData
+
+/** global max images in flight per worker (architecture.md §5); per-account limits are in generation/scheduler.ts */
+export const GENERATE_ITEM_CONCURRENCY = 6
 
 export const generateItemJob: JobDefinition<GenerateItemData> = {
   name: JOB_NAMES.generateItem,
+  // Gemini times out at 360 s + post-processing; retries are decided by the runner (re-sent jobs), never by pg-boss
   queue: { expireInSeconds: 15 * 60, retryLimit: 0 },
-  work: { localConcurrency: 2 },
-  handler: async () => {
-    throw new Error("generate-item: not implemented")
+  work: { localConcurrency: GENERATE_ITEM_CONCURRENCY },
+  handler: async (data, ctx) => {
+    if (!data || typeof data.itemId !== "string")
+      return { skipped: "invalid job data" }
+    // an update is draining the worker: start nothing new, run this item again later
+    if (await checkDrain()) {
+      await enqueueItems([data.itemId], DRAIN_RETRY_AFTER_SEC)
+      ctx.log("generate-item: update in progress, item postponed")
+      return { skipped: "update_drain" }
+    }
+    return runGenerateItem(data, ctx)
   },
 }

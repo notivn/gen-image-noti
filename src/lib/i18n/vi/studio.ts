@@ -1,4 +1,5 @@
-// Chuỗi giao diện tiếng Việt - trang Tạo ảnh (/studio).
+// Chuỗi giao diện tiếng Việt - trang Tạo ảnh (/studio), tải ảnh lên (/api/uploads), bút tô đồ vật và các thông báo
+// trạng thái/lỗi mà worker ghi vào generation_items.error_message (hiện ở Thư viện).
 export const studio = {
   metaTitle: "Tạo ảnh",
   title: "Tạo ảnh",
@@ -18,5 +19,233 @@ export const studio = {
       "Tải ảnh đồ vật, tô vùng đồ vật, chọn nhân vật rồi mô tả ảnh muốn tạo.",
     upload: "Chọn ảnh",
     soon: "Biểu mẫu tạo ảnh đang được xây dựng.",
+  },
+
+  /** khối trong biểu mẫu */
+  sections: {
+    source: "Ảnh gốc",
+    sourceHint:
+      "1 ảnh sản phẩm hoặc ảnh khách gửi. Ảnh được xoá metadata khi tải lên.",
+    product: "Ảnh đồ vật",
+    productHint:
+      "Ảnh rõ sản phẩm. Tô vùng đồ vật để AI giữ đúng hình dáng, màu, logo.",
+    character: "Nhân vật",
+    characterHint: "Chọn người sẽ xuất hiện trong ảnh.",
+    scene: "Mô tả ảnh tạo ra",
+    sceneHint: "Ảnh tạo ra sẽ như thế nào: đang làm gì, ở đâu.",
+    template: "Prompt mẫu",
+    templateHint: "Mỗi ảnh trong lô dùng một biến thể khác nhau của mẫu.",
+    templateOptional: "Không bắt buộc ở chế độ Ghép UGC.",
+    note: "Ghi chú thêm",
+    noteHint: "Ví dụ: người dùng là nữ 25-30 tuổi, bối cảnh văn phòng.",
+    count: "Số lượng ảnh",
+    advanced: "Tùy chọn nâng cao",
+    advancedSummary: (provider: string, logo: string) =>
+      `${provider} · ${logo}`,
+    aspect: "Tỉ lệ khung",
+    provider: "Nhà cung cấp",
+    logo: "Logo",
+    logoHint: "Logo chèn theo vị trí và độ mờ của mẫu logo.",
+    metadata: "Metadata",
+    metadataHint:
+      "Tự xoá metadata AI và ghi thông tin máy chụp ngẫu nhiên. Đã gỡ watermark hiển thị và metadata AI.",
+  },
+
+  steps: {
+    product: "Đồ vật",
+    character: "Nhân vật",
+    scene: "Mô tả",
+  },
+
+  upload: {
+    drop: "Kéo ảnh vào đây hoặc",
+    choose: "Chọn ảnh",
+    camera: "Chụp ảnh",
+    formats: "JPG, PNG, WebP. Tối đa 15 MB.",
+    uploading: (pct: number) => `Đang tải lên ${pct}%…`,
+    preparing: "Đang chuẩn bị ảnh…",
+    change: "Đổi ảnh",
+    remove: "Bỏ ảnh",
+    leaveWarning: "Ảnh đang tải lên. Rời trang sẽ huỷ việc tải.",
+    previewAlt: (label: string) => `Ảnh đã tải lên - ${label}`,
+    failed: "Không tải được ảnh lên. Kiểm tra mạng rồi thử lại.",
+    errors: {
+      unsupported_format:
+        "Định dạng ảnh không được hỗ trợ. Hãy dùng JPG, PNG hoặc WebP.",
+      too_large: "Ảnh quá lớn. Giới hạn 15 MB mỗi ảnh.",
+      heic_unsupported:
+        'Máy chủ chưa đọc được ảnh HEIC của iPhone. Vào Cài đặt > Camera > Định dạng, chọn "Tương thích nhất", hoặc chụp màn hình ảnh rồi tải lại.',
+      invalid_image: "Ảnh bị hỏng hoặc không đọc được. Hãy chọn ảnh khác.",
+      no_file: "Chưa chọn ảnh nào.",
+      bad_kind: "Loại ảnh không hợp lệ.",
+      bad_mask: "Vùng tô không khớp với ảnh. Hãy tô lại.",
+      unauthorized: "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
+      generic: "Không lưu được ảnh. Vui lòng thử lại.",
+    },
+  },
+
+  mask: {
+    open: "Tô đồ vật",
+    edit: "Sửa vùng tô",
+    title: "Tô vùng đồ vật",
+    description:
+      "Tô lên đồ vật để AI nhận đúng vật. Dùng 2 ngón để phóng to, di chuyển.",
+    hint: "Tô đồ vật giúp AI hiểu đúng",
+    painted: "Đã tô đồ vật",
+    brush: "Bút",
+    eraser: "Tẩy",
+    pan: "Di chuyển",
+    size: "Cỡ bút",
+    sizes: { s: "Nhỏ", m: "Vừa", l: "Lớn" },
+    undo: "Hoàn tác",
+    redo: "Làm lại",
+    clear: "Xoá hết",
+    zoomIn: "Phóng to",
+    zoomOut: "Thu nhỏ",
+    fit: "Vừa khung",
+    done: "Xong",
+    cancel: "Huỷ",
+    empty:
+      "Bạn chưa tô gì. Vẫn có thể tiếp tục, nhưng AI có thể nhận nhầm vật.",
+    saving: "Đang lưu vùng tô…",
+    canvasLabel: "Vùng vẽ: kéo để tô lên đồ vật",
+    remove: "Bỏ vùng tô",
+  },
+
+  templates: {
+    none: "Không dùng mẫu",
+    viewPrompt: "Xem prompt",
+    inactive: "Đang tắt",
+    variations: (n: number) => `${n} biến thể`,
+    defaultCount: (n: number) => `Mặc định ${n} ảnh`,
+    emptyTitle: "Chưa có prompt mẫu",
+    emptyDescription: "Prompt mẫu giúp mỗi ảnh trong lô khác nhau.",
+    emptyAdminAction: "Tạo prompt mẫu",
+    emptyStaff: "Nhờ quản trị viên thêm prompt mẫu trong Kho.",
+    promptDialogTitle: (name: string) => `Prompt: ${name}`,
+    previewAlt: (name: string) => `Ảnh minh họa mẫu ${name}`,
+    required: "Chọn 1 prompt mẫu.",
+  },
+
+  characters: {
+    pick: "Chọn từ Kho",
+    upload: "Tải nhân vật mới",
+    saveToLibrary: "Lưu vào Kho nhân vật",
+    saveToLibraryHint: "Bật để dùng lại nhân vật này lần sau.",
+    newName: "Tên nhân vật",
+    newNamePlaceholder: "Ví dụ: Chị Lan văn phòng",
+    oneOff: "Nhân vật tải lên",
+    emptyTitle: "Kho chưa có nhân vật",
+    emptyDescription:
+      "Tải ảnh một người lên ngay tại đây, hoặc thêm vào Kho để dùng lại.",
+    openLibrary: "Mở Kho nhân vật",
+    selected: (name: string) => `Đã chọn ${name}`,
+    alt: (name: string) => `Nhân vật ${name}`,
+    required: "Chọn hoặc tải lên 1 nhân vật.",
+  },
+
+  sceneChips: [
+    "đang cầm trên tay",
+    "đang dùng sản phẩm",
+    "đang mở hộp",
+    "selfie trước gương",
+    "ngoài trời, nắng nhẹ",
+    "trên bàn làm việc",
+  ],
+
+  count: {
+    decrease: "Bớt 1 ảnh",
+    increase: "Thêm 1 ảnh",
+    value: (n: number) => `${n} ảnh`,
+    quick: "Chọn nhanh",
+  },
+
+  aspects: {
+    "1:1": "1:1 Vuông",
+    "4:5": "4:5 Dọc",
+    "3:4": "3:4 Dọc",
+    "9:16": "9:16 Story",
+    "16:9": "16:9 Ngang",
+  } as Record<string, string>,
+
+  providers: {
+    auto: "Tự động",
+    chatgpt: "ChatGPT",
+    gemini: "Gemini",
+    autoHint: "Luân phiên giữa các tài khoản đang rảnh.",
+  } as Record<string, string>,
+
+  logo: {
+    none: "Không chèn logo",
+    default: "Mặc định",
+    alt: (name: string) => `Logo ${name}`,
+    manage: "Quản lý logo",
+  },
+
+  accounts: {
+    noneTitle: "Chưa có tài khoản AI",
+    noneAdmin: "Thêm tài khoản ChatGPT hoặc Gemini để bắt đầu tạo ảnh.",
+    noneAdminAction: "Thêm tài khoản AI",
+    noneStaff:
+      "Hệ thống chưa có tài khoản AI nào dùng được. Nhờ quản trị viên thêm hoặc kết nối lại tài khoản.",
+    noneProvider: (provider: string) =>
+      `Chưa có tài khoản ${provider} khả dụng. Ảnh sẽ chờ tới khi có tài khoản.`,
+  },
+
+  summary: {
+    title: "Tóm tắt",
+    line: (count: number, aspect: string, provider: string) =>
+      `${count} ảnh · ${aspect} · ${provider}`,
+    estimate: (min: number, max: number) => `Khoảng ${min}-${max} phút`,
+    estimateAccounts: (n: number) => `· ${n} tài khoản AI`,
+    previewEmpty: "Ảnh bạn chọn sẽ hiện ở đây.",
+    willSend: "AI sẽ nhận",
+    honesty:
+      "Đã gỡ watermark hiển thị và metadata AI. Watermark vô hình (SynthID) vẫn còn.",
+  },
+
+  submit: (n: number) => `Tạo ${n} ảnh`,
+  submitting: "Đang tạo lô…",
+  submitted: (n: number) => `Đã xếp ${n} ảnh vào hàng đợi`,
+  draftRestored: "Đã khôi phục biểu mẫu đang làm dở.",
+
+  /** kiểm tra phía server (createBatchAction) */
+  validation: {
+    invalid: "Thông tin chưa hợp lệ. Kiểm tra các ô được đánh dấu.",
+    sourceRequired: "Tải lên 1 ảnh gốc.",
+    productRequired: "Tải lên ảnh đồ vật.",
+    characterRequired: "Chọn hoặc tải lên 1 nhân vật.",
+    sceneRequired: "Mô tả ảnh tạo ra (ví dụ: đang cầm trên tay).",
+    templateRequired: "Chọn 1 prompt mẫu.",
+    count: "Số lượng từ 1 đến 20 ảnh.",
+    textTooLong: "Tối đa 1000 ký tự.",
+    assetMissing: "Ảnh đã tải lên không còn. Hãy tải lại ảnh.",
+    templateMissing: "Prompt mẫu không còn hoặc đã tắt. Chọn mẫu khác.",
+    templateMode: "Prompt mẫu này dành cho chế độ khác.",
+    characterMissing: "Nhân vật không còn trong Kho. Chọn nhân vật khác.",
+    logoMissing: "Mẫu logo không còn. Chọn mẫu khác hoặc không chèn logo.",
+    enqueueFailed:
+      "Đã tạo lô nhưng chưa xếp được việc vào hàng đợi. Mở lô và bấm Thử lại.",
+    failed: "Không tạo được lô ảnh. Vui lòng thử lại.",
+  },
+
+  /** worker -> generation_items.error_message (an toàn để hiện, không lộ bí mật) */
+  worker: {
+    waitingAccount: "Đang chờ tài khoản AI rảnh.",
+    waitingNoAccount:
+      "Chưa có tài khoản AI khả dụng. Ảnh sẽ tự chạy khi có tài khoản.",
+    waitingGateway: "Máy chủ tạo ảnh chưa sẵn sàng. Ảnh sẽ tự thử lại.",
+    waitingTooLong:
+      "Chờ tài khoản AI quá lâu. Bấm Thử lại khi đã có tài khoản rảnh.",
+    noImage: "AI không trả về ảnh. Thử lại hoặc đổi mô tả.",
+    contentPolicy:
+      "AI từ chối yêu cầu này vì chính sách nội dung. Hãy đổi mô tả hoặc ảnh.",
+    badRequest:
+      "Yêu cầu không hợp lệ với AI. Kiểm tra ảnh và mô tả rồi thử lại.",
+    transient: "AI đang bận hoặc phản hồi quá lâu. Đã thử lại nhưng chưa được.",
+    tooManyAttempts: "Đã thử nhiều lần mà chưa tạo được ảnh. Bấm Thử lại sau.",
+    sourceMissing: "Ảnh gốc của lô không còn. Hãy tạo lô mới.",
+    processingFailed: "Không xử lý được ảnh AI trả về. Bấm Thử lại.",
+    internal: "Có lỗi khi tạo ảnh. Bấm Thử lại.",
   },
 } as const

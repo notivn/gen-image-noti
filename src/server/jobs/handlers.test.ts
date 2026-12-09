@@ -15,18 +15,15 @@ describe("job registry", () => {
     )
   })
 
-  it("generate-item chưa làm: báo lỗi rõ ràng, không retry", async () => {
+  it("generate-item: không retry ở pg-boss, payload sai thì bỏ qua", async () => {
     const job = JOBS.find((j) => j.name === "generate-item")!
     expect(job.queue?.retryLimit).toBe(0)
     await expect(
-      job.handler(
-        { itemId: "x" },
-        {
-          jobId: "1",
-          signal: new AbortController().signal,
-          log: () => {},
-        }
-      )
-    ).rejects.toThrow("not implemented")
+      job.handler({ itemId: 42 } as never, {
+        jobId: "1",
+        signal: new AbortController().signal,
+        log: () => {},
+      })
+    ).resolves.toEqual({ skipped: "invalid job data" })
   })
 })
