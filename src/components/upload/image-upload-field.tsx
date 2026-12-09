@@ -94,6 +94,22 @@ export function ImageUploadField({
     }
   }
 
+  // A file picked before hydration (slow phone, server-rendered input) fires no React onChange: pick it up on mount.
+  const handleFileRef = React.useRef(handleFile)
+  React.useEffect(() => {
+    handleFileRef.current = handleFile
+  })
+  React.useEffect(() => {
+    for (const el of [fileRef.current, cameraRef.current]) {
+      const file = el?.files?.[0]
+      if (el && file) {
+        void handleFileRef.current(file)
+        el.value = ""
+        break
+      }
+    }
+  }, [])
+
   const inputs = (
     <>
       <input

@@ -3,7 +3,8 @@
 // sanitized like every upload (metadata stripped, max edge from settings). Logos: admins only, PNG/WebP/SVG -> trimmed
 // PNG with alpha. Returns {assetId, width, height}; the preset / character row is created by a server action after.
 // Always Cache-Control: no-store. (Lives under /assets because src/app/api/uploads belongs to the studio feature.)
-import { getSession } from "@/server/auth/session"
+import { getActiveSession } from "@/server/auth/session"
+import { isCrossOriginRequest } from "@/server/net/origin"
 import { safeErrorForLog } from "@/server/audit/safe-error"
 import { UploadError } from "@/server/image/errors"
 import {
@@ -32,7 +33,8 @@ function error(code: ErrorCode, status: number) {
 }
 
 export async function POST(req: Request) {
-  const session = await getSession()
+  if (isCrossOriginRequest(req)) return error("forbidden", 403)
+  const session = await getActiveSession()
   if (!session) return error("forbidden", 401)
   const { user } = session
 

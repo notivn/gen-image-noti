@@ -60,7 +60,7 @@ sudo gen-image update-status   # xem bản đang chạy, bản mới nhất
 sudo gen-image update 0.2.0    # thay bằng phiên bản muốn lên
 ```
 
-Lệnh làm các bước chính như nút: sao lưu cơ sở dữ liệu, tải image, chạy migration, khởi động lại, chờ web chạy (lỗi thì trả `APP_VERSION` cũ). Khác nút: không tạm dừng tạo ảnh trước và không kiểm tra chữ ký số image, nên chỉ dùng khi updater không chạy. Kiểm tra lại bằng `sudo gen-image version` và `sudo gen-image status`.
+Lệnh làm các bước chính như nút: sao lưu cơ sở dữ liệu, tải image, chạy migration, khởi động lại, chờ web chạy (lỗi thì trả `APP_VERSION` cũ). Lệnh cũng kiểm tra chữ ký số image (bằng cosign trong image updater) và từ chối hạ xuống phiên bản cũ hơn. Khác nút: không tạm dừng tạo ảnh trước, nên chỉ dùng khi updater không chạy. Kiểm tra lại bằng `sudo gen-image version` và `sudo gen-image status`.
 
 Updater tắt hẳn thì bật lại: `sudo gen-image config`, thêm `updater` vào `COMPOSE_PROFILES`, lưu.
 

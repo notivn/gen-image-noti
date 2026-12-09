@@ -207,3 +207,22 @@ describe("renderLogoPreview", () => {
     expect(out.baseHeight).toBe(sample.height)
   })
 })
+
+describe("isSafeSvg - encoded references", () => {
+  it("từ chối tham chiếu ký tự, @import và xml-stylesheet", () => {
+    const wrap = (inner: string) =>
+      `<svg xmlns="http://www.w3.org/2000/svg">${inner}</svg>`
+    expect(
+      isSafeSvg(wrap(`<rect style="fill:u&#114;l(file:///etc/passwd)"/>`))
+    ).toBe(false)
+    expect(
+      isSafeSvg(wrap(`<style>@import "https://evil.test/x.css";</style>`))
+    ).toBe(false)
+    expect(
+      isSafeSvg(
+        `<?xml-stylesheet href="https://evil.test/x.css"?>${wrap("<rect/>")}`
+      )
+    ).toBe(false)
+    expect(isSafeSvg(wrap(`<rect width="10" height="10"/>`))).toBe(true)
+  })
+})

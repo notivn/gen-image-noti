@@ -67,7 +67,7 @@
 	}
 
 	# Image uploads: 15 MB per file in the app (src/app/api/uploads) + multipart overhead
-	@uploads path /api/uploads /api/uploads/*
+	@uploads path /api/uploads /api/uploads/* /assets/upload
 	handle @uploads {
 		header {
 			Referrer-Policy "strict-origin-when-cross-origin"

@@ -8,7 +8,7 @@ import type { ReadStream } from "node:fs"
 import { ZipFile } from "yazl"
 
 import { parseItemIdsParam } from "@/lib/schemas/library"
-import { getSession } from "@/server/auth/session"
+import { getActiveSession } from "@/server/auth/session"
 import { getDownloadEntries } from "@/server/services/library"
 import { openAssetStream } from "@/server/storage/media-store"
 
@@ -34,7 +34,7 @@ export async function GET(
   req: Request,
   ctx: { params: Promise<{ id: string }> }
 ) {
-  const session = await getSession()
+  const session = await getActiveSession()
   if (!session) return empty(401)
   const { id } = await ctx.params
   if (!UUID_RE.test(id)) return empty(404)

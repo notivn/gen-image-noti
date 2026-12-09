@@ -9,8 +9,32 @@ import { UploadError } from "./errors"
 
 export const UPLOAD_MAX_BYTES = 15 * 1024 * 1024
 export const UPLOAD_MAX_EDGE = 4096
-/** Decoder guard against decompression bombs (~ 16k x 16k). */
-export const UPLOAD_MAX_INPUT_PIXELS = 268_402_689
+/**
+ * Decoder guard against decompression bombs: 100 MP still covers 48-50 MP phone photos, while a full RGB decode
+ * stays around 300 MB (the web container has 1 GB).
+ */
+export const UPLOAD_MAX_INPUT_PIXELS = 100_000_000
+/** at most this many uploads are decoded at the same time per process (each may need a few hundred MB) */
+export const UPLOAD_MAX_CONCURRENT = 2
+
+// uploads are one-shot buffers: sharp's operation cache only holds memory here
+sharp.cache(false)
+
+let running = 0
+const waiting: (() => void)[] = []
+
+/** Process-wide semaphore around the heavy decode of an upload. */
+async function withUploadSlot<T>(fn: () => Promise<T>): Promise<T> {
+  if (running >= UPLOAD_MAX_CONCURRENT)
+    await new Promise<void>((resolve) => waiting.push(resolve))
+  running++
+  try {
+    return await fn()
+  } finally {
+    running--
+    waiting.shift()?.()
+  }
+}
 
 export type SanitizedUpload = {
   buffer: Buffer
@@ -40,9 +64,16 @@ function isHevc(meta: Metadata): boolean {
   return meta.format === "heif" && meta.compression !== "av1"
 }
 
-export async function sanitizeUpload(
+export function sanitizeUpload(
   buffer: Buffer,
   options: SanitizeUploadOptions = {}
+): Promise<SanitizedUpload> {
+  return withUploadSlot(() => sanitizeUploadNow(buffer, options))
+}
+
+async function sanitizeUploadNow(
+  buffer: Buffer,
+  options: SanitizeUploadOptions
 ): Promise<SanitizedUpload> {
   const maxBytes = options.maxBytes ?? UPLOAD_MAX_BYTES
   const maxEdge = options.maxEdge ?? UPLOAD_MAX_EDGE
@@ -144,7 +175,15 @@ function hasTransparency(data: Buffer, channels: 2 | 4): boolean {
  * Masks with real transparency use their alpha channel (painted strokes on a
  * transparent canvas); opaque masks use luminance.
  */
-export async function sanitizeMask(
+export function sanitizeMask(
+  buffer: Buffer,
+  width: number,
+  height: number
+): Promise<Buffer> {
+  return withUploadSlot(() => sanitizeMaskNow(buffer, width, height))
+}
+
+async function sanitizeMaskNow(
   buffer: Buffer,
   width: number,
   height: number

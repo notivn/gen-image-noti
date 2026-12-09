@@ -3,7 +3,9 @@
 // { assetId, width, height, thumbUrl } or { error (Vietnamese), code }. Always Cache-Control: no-store.
 import { studio as t } from "@/lib/i18n/vi/studio"
 import { safeErrorForLog } from "@/server/audit/safe-error"
-import { getSession } from "@/server/auth/session"
+import { consumeQuota } from "@/server/auth/quota"
+import { getActiveSession } from "@/server/auth/session"
+import { isCrossOriginRequest } from "@/server/net/origin"
 import {
   isUploadKind,
   storeUpload,
@@ -19,6 +21,9 @@ const MAX_BODY_BYTES = UPLOAD_MAX_BYTES + 512 * 1024
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+/** per user: uploads (photos + masks) per rolling 10 minutes */
+const UPLOADS_PER_10_MIN = 120
+
 function json(body: unknown, status = 200) {
   return Response.json(body, {
     status,
@@ -31,8 +36,17 @@ function reject(code: string, error: string, status: number) {
 }
 
 export async function POST(req: Request) {
-  const session = await getSession()
+  if (isCrossOriginRequest(req))
+    return reject("forbidden", t.upload.errors.unauthorized, 403)
+  const session = await getActiveSession()
   if (!session) return reject("unauthorized", t.upload.errors.unauthorized, 401)
+  const quota = await consumeQuota(
+    "upload",
+    session.user.id,
+    UPLOADS_PER_10_MIN,
+    10 * 60_000
+  )
+  if (!quota.allowed) return reject("too_many", t.upload.errors.too_many, 429)
 
   const declared = Number(req.headers.get("content-length") ?? 0)
   if (declared > MAX_BODY_BYTES)

@@ -52,6 +52,9 @@ export function isSafeSvg(text: string): boolean {
   const s = text.toLowerCase()
   if (/<!doctype|<!entity|<script|<foreignobject|\bon[a-z]+\s*=/.test(s))
     return false
+  // character / entity references could hide "url(" or "href" from the checks below; CSS @import and
+  // xml-stylesheet load external files
+  if (/&#|&[a-z][a-z0-9]*;|@import|<\?xml-stylesheet/.test(s)) return false
   const refs = s.matchAll(/(?:xlink:)?href\s*=\s*["']\s*([^"']*)["']/g)
   for (const m of refs) {
     const v = m[1] ?? ""
@@ -65,7 +68,7 @@ export function isSafeSvg(text: string): boolean {
   return true
 }
 
-function looksLikeSvg(buffer: Buffer): boolean {
+export function looksLikeSvg(buffer: Buffer): boolean {
   const head = buffer
     .subarray(0, 1024)
     .toString("utf8")

@@ -1,7 +1,7 @@
 // Batch progress poll: GET /api/batches/<id>/status (architecture.md §5.4, team-brief contract). The batch page polls it
 // every 2 s while the batch runs. Signed-in users only; visibility = owner, admin, or everyone when team_can_view is on.
 // 404 for missing / deleted / invisible batches (no existence oracle). Never cached.
-import { getSession } from "@/server/auth/session"
+import { getActiveSession } from "@/server/auth/session"
 import { getBatchStatus } from "@/server/services/library"
 
 export const dynamic = "force-dynamic"
@@ -15,7 +15,7 @@ export async function GET(
   _req: Request,
   ctx: { params: Promise<{ id: string }> }
 ) {
-  const session = await getSession()
+  const session = await getActiveSession()
   if (!session)
     return Response.json(
       { error: "unauthorized" },

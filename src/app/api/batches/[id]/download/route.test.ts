@@ -15,7 +15,7 @@ const session = vi.hoisted(() => ({
   },
 }))
 vi.mock("@/server/auth/session", () => ({
-  getSession: async () => session.current,
+  getActiveSession: async () => session.current,
 }))
 
 import { db, withTx } from "@/server/db"

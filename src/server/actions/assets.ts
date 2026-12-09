@@ -26,6 +26,7 @@ import { safeErrorForLog } from "@/server/audit/safe-error"
 import { toUserMessage } from "@/server/auth/errors"
 import { requireUserForAction } from "@/server/auth/session"
 import { withTx } from "@/server/db"
+import { looksLikeSvg } from "@/server/image/logo-asset"
 import { logoSampleSvg, renderLogoPreview } from "@/server/image/logo-preview"
 import {
   createCharacter,
@@ -326,6 +327,8 @@ export async function renderLogoPreviewAction(
       if (test.size > PREVIEW_TEST_MAX_BYTES)
         return fail(t.uploadErrors.too_large)
       base = Buffer.from(await test.arrayBuffer())
+      // test photos are raster only: an SVG would go straight to librsvg without the logo SVG checks
+      if (looksLikeSvg(base)) return fail(t.uploadErrors.unsupported_format)
     } else {
       base = Buffer.from(logoSampleSvg(parsed.aspect).svg)
     }

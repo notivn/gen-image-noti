@@ -8,11 +8,15 @@ import { studio as t } from "@/lib/i18n/vi/studio"
 import { zodFieldErrors } from "@/lib/schemas/auth"
 import { createBatchSchema } from "@/lib/schemas/generation"
 import { toUserMessage } from "@/server/auth/errors"
+import { consumeQuota } from "@/server/auth/quota"
 import { requireUserForAction } from "@/server/auth/session"
 import {
   createBatch,
   GenerationInputError,
 } from "@/server/generation/batch-service"
+
+/** per user: at most this many batches per rolling hour (x 20 images) */
+const BATCHES_PER_HOUR = 40
 
 export async function createBatchAction(
   input: unknown
@@ -22,6 +26,19 @@ export async function createBatchAction(
     const parsed = createBatchSchema.safeParse(input)
     if (!parsed.success)
       return fail(t.validation.invalid, zodFieldErrors(parsed.error))
+    // guard against a runaway client / misuse burning the AI accounts (20 images per batch max)
+    const quota = await consumeQuota(
+      "create-batch",
+      s.user.id,
+      BATCHES_PER_HOUR,
+      60 * 60_000
+    )
+    if (!quota.allowed)
+      return fail(
+        t.validation.tooManyBatches(
+          Math.max(1, Math.ceil(quota.retryAfterSec / 60))
+        )
+      )
     const res = await createBatch(parsed.data, {
       id: s.user.id,
       email: s.user.email,

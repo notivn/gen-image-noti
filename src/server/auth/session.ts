@@ -184,6 +184,23 @@ export async function requireUserForAction(
   return s
 }
 
+/**
+ * Route handlers (uploads, media, status, download): the session only when the user may use the app right now, i.e.
+ * no pending password change and 2FA enabled when the policy requires it (same rules as requireUserForAction).
+ * null = treat as signed out (401).
+ */
+export async function getActiveSession(): Promise<AppSession | null> {
+  const s = await getSession()
+  if (!s) return null
+  if (s.user.mustChangePassword) return null
+  if (
+    !s.user.twoFactorEnabled &&
+    twoFactorRequiredFor(s.user.role, await readTwoFactorPolicy())
+  )
+    return null
+  return s
+}
+
 export function isAdmin(user: Pick<AppUser, "role">): boolean {
   return user.role === "admin"
 }

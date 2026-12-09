@@ -81,6 +81,7 @@ export const studio = {
       bad_mask: "Vùng tô không khớp với ảnh. Hãy tô lại.",
       unauthorized: "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
       generic: "Không lưu được ảnh. Vui lòng thử lại.",
+      too_many: "Bạn tải ảnh quá nhanh. Đợi vài phút rồi thử lại.",
     },
   },
 
@@ -218,6 +219,8 @@ export const studio = {
     sceneRequired: "Mô tả ảnh tạo ra (ví dụ: đang cầm trên tay).",
     templateRequired: "Chọn 1 prompt mẫu.",
     count: "Số lượng từ 1 đến 20 ảnh.",
+    tooManyBatches: (minutes: number) =>
+      `Bạn đã tạo nhiều lô trong thời gian ngắn. Thử lại sau khoảng ${minutes} phút.`,
     textTooLong: "Tối đa 1000 ký tự.",
     assetMissing: "Ảnh đã tải lên không còn. Hãy tải lại ảnh.",
     templateMissing: "Prompt mẫu không còn hoặc đã tắt. Chọn mẫu khác.",
