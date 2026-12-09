@@ -22,6 +22,13 @@ vi.mock("../config", async (importOriginal) => {
   }
 })
 
+// listChatgptGatewayAccounts asks isAdminFake() -> env(), which needs a full
+// runtime env (DATABASE_URL...). Pin real mode so the test runs without .env.
+vi.mock("./fake-admin", async (importOriginal) => {
+  const orig = await importOriginal<typeof import("./fake-admin")>()
+  return { ...orig, isAdminFake: () => false }
+})
+
 const SESSION = "sess_abcdefgh"
 const CODE = "ac_0123456789abcdef"
 
