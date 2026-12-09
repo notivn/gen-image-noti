@@ -91,6 +91,7 @@ const eslintConfig = defineConfig([
     ".claude/**",
     ".agents/**",
     ".next/**",
+    ".next-*/**",
     "out/**",
     "build/**",
     "dist/**",

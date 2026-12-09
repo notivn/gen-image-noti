@@ -46,6 +46,7 @@
     "gateway",
     "vendor",
     "test-results",
-    "playwright-report"
+    "playwright-report",
+    ".next-*"
   ]
 }

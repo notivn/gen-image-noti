@@ -34,6 +34,9 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  // Dev only: parallel agents/worktrees can build into their own folder (NEXT_DIST_DIR=.next-<name>)
+  // so two `next dev` processes never share one .next. Production always uses .next.
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   poweredByHeader: false,
   // `next dev` must not append its own block to AGENTS.md (the repo's agent rules are hand-written)
   agentRules: false,
