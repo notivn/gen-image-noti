@@ -81,4 +81,4 @@ unset GH_TOKEN
 - `.env` do trình cài tạo, không cần thêm biến nào.
 - Migration `0000` đến `0010` (tạo toàn bộ cơ sở dữ liệu) chạy tự động lúc cài.
 - Không có bản cũ để quay về.
-- Image: app (kèm worker), `-updater`, `-gateway-chatgpt`, `-gateway-gemini`, `-gateway-raiw` của `ghcr.io/notivn/gen-image-noti`, phiên bản 0.1.0.
+- Image: app (kèm worker), `-updater`, `-gateway-chatgpt`, `-gateway-gemini` của `ghcr.io/notivn/gen-image-noti`, phiên bản 0.1.0.
