@@ -75,6 +75,13 @@ echo "$GH_TOKEN" | sudo docker --config /root/.docker-gen-image login ghcr.io -u
 unset GH_TOKEN
 ```
 
+## Lên bản 0.1.3 (2026-12-11)
+
+- Bấm **Cập nhật ngay**. Không cần thêm biến `.env`, không có migration mới, quay về 0.1.2 an toàn.
+- Sửa lỗi thêm cookie Gemini treo 60 giây; log gateway Gemini không còn ghi giá trị cookie. Đã từng gửi log cho người khác thì đăng xuất phiên Google đó và lấy cookie mới.
+- Tùy chọn: `GEMINI_WEBAPI_LOG_LEVEL` (mặc định `INFO`) đổi mức log của gateway Gemini.
+- Image: app (kèm worker), `-updater`, `-gateway-chatgpt`, `-gateway-gemini`, phiên bản 0.1.3.
+
 ## Lên bản 0.1.2 (2026-12-10)
 
 - Bấm **Cập nhật ngay**. Không cần thêm biến `.env`.
