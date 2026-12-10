@@ -285,15 +285,24 @@ export async function listGeminiAccounts(
   return list.map(toGeminiAccount).filter((x): x is GeminiGatewayAccount => !!x)
 }
 
+/** The 2 cookie values of one Google account (bare values, see extractGeminiCookie). */
+export interface GeminiCookiePair {
+  psid: string
+  psidts: string
+}
+
+/** Gateway body: the bare __Secure-1PSID goes in `cookies` (the gateway reads a bare value as 1PSID). */
+function cookieBody(c: GeminiCookiePair) {
+  return { cookies: c.psid.trim(), secure_1psidts: c.psidts.trim() }
+}
+
 /**
- * Add a Google account from pasted cookies (whole Cookie header, cookie-editor JSON, cookies.txt or the bare
- * __Secure-1PSID). The gateway connects to Gemini before saving: a refused cookie throws (kind "input") and nothing is
- * kept. The pasted text is sent once, never returned or logged.
+ * Add a Google account from its __Secure-1PSID + __Secure-1PSIDTS. The gateway connects to Gemini before saving: a
+ * refused cookie throws (kind "input") and nothing is kept. The values are sent once, never returned or logged.
  */
-export async function addGeminiAccount(input: {
-  label?: string
-  cookies: string
-}): Promise<GeminiGatewayAccount> {
+export async function addGeminiAccount(
+  input: { label?: string } & GeminiCookiePair
+): Promise<GeminiGatewayAccount> {
   if (isAdminFake()) return fake.addGeminiAccount(input)
   const r = await withAdmin((req) =>
     req(
@@ -302,7 +311,7 @@ export async function addGeminiAccount(input: {
         method: "POST",
         body: {
           ...(input.label ? { label: input.label } : {}),
-          cookies: input.cookies.trim(),
+          ...cookieBody(input),
         },
       },
       SLOW_ADMIN_TIMEOUT_MS
@@ -314,13 +323,13 @@ export async function addGeminiAccount(input: {
 /** Replace the cookies of an account (validated by the gateway first; the old cookie stays on failure). */
 export async function setGeminiAccountCookies(
   id: string,
-  cookies: string
+  cookies: GeminiCookiePair
 ): Promise<GeminiGatewayAccount> {
   if (isAdminFake()) return fake.setGeminiAccountCookies(id)
   const r = await withAdmin((req) =>
     req(
       `/admin/api/gemini-accounts/${encodeURIComponent(id)}/cookies`,
-      { method: "PUT", body: { cookies: cookies.trim() } },
+      { method: "PUT", body: cookieBody(cookies) },
       SLOW_ADMIN_TIMEOUT_MS
     )
   )

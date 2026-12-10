@@ -225,10 +225,15 @@ export const aiAccounts = {
     tokenFormat: 'Access token không đúng dạng (chuỗi dài bắt đầu bằng "eyJ").',
     sessionInvalid: "Phiên đăng nhập không hợp lệ. Bấm tạo lại link đăng nhập.",
     callbackRequired: "Dán địa chỉ trang sau khi đăng nhập.",
-    cookiesRequired: "Dán cookie của tài khoản Google.",
-    cookiesTooLong: "Nội dung dán quá dài. Chỉ copy dòng Cookie.",
-    cookiesNoPsid:
-      "Không thấy cookie __Secure-1PSID trong nội dung đã dán. Copy lại toàn bộ dòng Cookie.",
+    cookiesTooLong: "Nội dung dán quá dài. Chỉ copy ô Value của cookie.",
+    psidRequired: "Dán giá trị cookie __Secure-1PSID.",
+    psidFormat:
+      "Giá trị __Secure-1PSID không đúng dạng (chuỗi dài, thường bắt đầu bằng g.a000). Copy lại ô Value.",
+    psidIsPsidts:
+      "Đây là giá trị __Secure-1PSIDTS. Dán nó vào ô thứ hai, ô này cần __Secure-1PSID.",
+    psidtsRequired: "Dán giá trị cookie __Secure-1PSIDTS.",
+    psidtsFormat:
+      "Giá trị __Secure-1PSIDTS không đúng dạng (chuỗi dài, thường bắt đầu bằng sidts-). Copy lại ô Value.",
   },
 
   // ---------------------------------------------------------------- page UI
@@ -346,18 +351,19 @@ export const aiAccounts = {
       `Dán cookie mới của tài khoản "${name}". Cookie cũ vẫn dùng nếu cookie mới không hợp lệ.`,
     cookieSteps: [
       "Mở Gemini bằng Firefox (khuyên dùng: cookie Chrome hay hết hạn sau vài giờ) và đăng nhập tài khoản Google riêng.",
-      "Nhấn F12, chọn tab Network (Mạng), tải lại trang, bấm 1 yêu cầu bất kỳ tới gemini.google.com.",
-      "Trong Request Headers, copy toàn bộ giá trị dòng Cookie rồi dán vào ô dưới.",
+      "Nhấn F12, chọn tab Storage (Chrome: Application), mở Cookies → https://gemini.google.com.",
+      "Tìm dòng __Secure-1PSID, bấm đúp vào ô Value, copy rồi dán vào ô thứ nhất. Làm tương tự với __Secure-1PSIDTS cho ô thứ hai.",
     ],
     cookieStepsAlt:
-      "Cũng nhận: file JSON xuất từ extension Cookie-Editor, file cookies.txt, hoặc chỉ giá trị __Secure-1PSID.",
+      "Lỡ dán cả dòng Cookie vào ô thứ nhất cũng được: hai giá trị được tự tách ra.",
     openGemini: "Mở Gemini",
     label: "Tên gọi",
     labelPlaceholder: "Ví dụ: Gemini shop 1",
     labelHint: "Bỏ trống để tự đặt tên.",
-    cookies: "Cookie",
-    cookiesHint:
-      "Cần có __Secure-1PSID (và nên có __Secure-1PSIDTS). Giá trị được ẩn khi gõ.",
+    psid: "__Secure-1PSID",
+    psidHint: "Thường bắt đầu bằng g.a000. Giá trị được ẩn khi gõ.",
+    psidts: "__Secure-1PSIDTS",
+    psidtsHint: "Thường bắt đầu bằng sidts-. Giá trị được ẩn khi gõ.",
     addSubmit: "Thêm tài khoản",
     saveCookie: "Lưu và kết nối",
     savingCookie: "Đang kết nối Gemini…",

@@ -81,22 +81,59 @@ export const finishChatgptOAuthSchema = z.object({
 })
 export type FinishChatgptOAuthInput = z.input<typeof finishChatgptOAuthSchema>
 
-/** Max length of pasted Gemini cookies (a whole Cookie header or a cookie-editor JSON export of google.com). */
+export const GEMINI_PSID = "__Secure-1PSID"
+export const GEMINI_PSIDTS = "__Secure-1PSIDTS"
+/** Max length of one pasted field (a whole Cookie header pasted by mistake is still read, then cut to the value). */
 export const GEMINI_COOKIES_MAX = 20_000
+/** Max length of one cookie value. */
+export const GEMINI_COOKIE_VALUE_MAX = 4096
+/** cookie values of Google: base64url-like plus dots ("g.a000...", "sidts-...") */
+const COOKIE_VALUE_RE = /^[A-Za-z0-9._-]{20,}$/
 
 /**
- * Pasted cookies of one Google account: whole Cookie header, Cookie-Editor JSON, cookies.txt or the bare
- * __Secure-1PSID value ("g.a000..."). Checked for shape only here; the gateway parses and tests them.
+ * The bare value of cookie `name` from what was pasted in its field: the value itself, `name=value;`, a quoted
+ * value, or a whole Cookie header (then the value of `name` in it; "" when `name` is absent). Anything else is
+ * returned trimmed, for the format check to refuse. "__Secure-1PSID=" never matches "__Secure-1PSIDTS=".
  */
-export const geminiCookiesSchema = z
-  .string()
-  .trim()
-  .min(20, v.cookiesRequired)
-  .max(GEMINI_COOKIES_MAX, v.cookiesTooLong)
-  .refine(
-    (s) => s.includes("1PSID") || /^g\.a0[A-Za-z0-9._-]{20,}$/.test(s),
-    v.cookiesNoPsid
-  )
+export function extractGeminiCookie(
+  raw: string,
+  name: typeof GEMINI_PSID | typeof GEMINI_PSIDTS
+): string {
+  const text = raw.trim().replace(/^cookie:\s*/i, "")
+  const m = text.match(new RegExp(`(?:^|[;\\s])${name}=([^;\\s]*)`))
+  const value = m ? m[1]! : text.includes("=") ? "" : text
+  return value.replace(/^["']+|["';,]+$/g, "").trim()
+}
+
+function geminiCookieValue(
+  name: typeof GEMINI_PSID | typeof GEMINI_PSIDTS,
+  msg: { required: string; format: string }
+) {
+  return z
+    .string()
+    .max(GEMINI_COOKIES_MAX, v.cookiesTooLong)
+    .transform((s) => extractGeminiCookie(s, name))
+    .pipe(
+      z
+        .string()
+        .min(1, msg.required)
+        .max(GEMINI_COOKIE_VALUE_MAX, v.cookiesTooLong)
+        .regex(COOKIE_VALUE_RE, msg.format)
+    )
+}
+
+/**
+ * The 2 cookies of one Google account, each in its own field (owner 2026-12-10: one free-form field caused errors).
+ * Checked for shape only here; the gateway connects to Gemini with them before saving.
+ */
+export const geminiPsidSchema = geminiCookieValue(GEMINI_PSID, {
+  required: v.psidRequired,
+  format: v.psidFormat,
+}).refine((s) => !s.startsWith("sidts-"), v.psidIsPsidts)
+export const geminiPsidtsSchema = geminiCookieValue(GEMINI_PSIDTS, {
+  required: v.psidtsRequired,
+  format: v.psidtsFormat,
+})
 
 export const addGeminiAccountSchema = z.object({
   label: z
@@ -105,7 +142,8 @@ export const addGeminiAccountSchema = z.object({
     .max(LABEL_MAX, v.labelTooLong(LABEL_MAX))
     .optional()
     .default(""),
-  cookies: geminiCookiesSchema,
+  psid: geminiPsidSchema,
+  psidts: geminiPsidtsSchema,
   riskAccepted: riskAcceptedSchema,
   reauth: reauthFieldsSchema,
 })
@@ -113,7 +151,8 @@ export type AddGeminiAccountInput = z.input<typeof addGeminiAccountSchema>
 
 export const geminiCookieSchema = z.object({
   id: accountIdSchema,
-  cookies: geminiCookiesSchema,
+  psid: geminiPsidSchema,
+  psidts: geminiPsidtsSchema,
   riskAccepted: riskAcceptedSchema,
   reauth: reauthFieldsSchema,
 })

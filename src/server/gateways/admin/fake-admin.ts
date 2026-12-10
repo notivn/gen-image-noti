@@ -190,12 +190,13 @@ export function listGeminiAccounts(): GeminiGatewayAccount[] {
   return geminiState().map((a) => ({ ...a }))
 }
 
-/** "[[fake:bad-cookie]]" in the pasted text = the cookie is refused (tests of the error path). */
+/** __Secure-1PSID starting with "g.a0badcookie" = the cookie is refused (tests of the error path). */
 export function addGeminiAccount(input: {
   label?: string
-  cookies: string
+  psid: string
+  psidts: string
 }): GeminiGatewayAccount {
-  if (input.cookies.includes("[[fake:bad-cookie]]"))
+  if (input.psid.startsWith("g.a0badcookie"))
     throw new GatewayAdminError(
       "Cookie không hợp lệ hoặc đã hết hạn. Lấy lại cookie mới từ gemini.google.com (nên dùng Firefox).",
       "input"

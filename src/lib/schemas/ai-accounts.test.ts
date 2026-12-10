@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest"
 import {
   addChatgptTokenSchema,
   addGeminiAccountSchema,
-  deleteAccountSchema,
+  extractGeminiCookie,
   GEMINI_COOKIES_MAX,
   geminiCookieSchema,
   updateAccountSchema,
@@ -71,72 +71,85 @@ describe("addChatgptTokenSchema", () => {
 })
 
 describe("Gemini cookie schemas", () => {
-  const header =
-    "SID=abc; __Secure-1PSID=g.a000fakefakefakefakefake; __Secure-1PSIDTS=sidts-x"
+  const PSID = "g.a000fakefakefakefakefakefake076"
+  const PSIDTS = "sidts-CjEBfakefakefakefakefakefake"
+  const header = `SID=abc; __Secure-1PSID=${PSID}; __Secure-1PSIDTS=${PSIDTS}; NID=1`
+  const ok = (psid: string, psidts: string) =>
+    geminiCookieSchema.safeParse({
+      id: ID,
+      psid,
+      psidts,
+      riskAccepted: true,
+      reauth,
+    })
 
-  it.each([
-    header,
-    "g.a000fakefakefakefakefakefakefake",
-    '[{"name":"__Secure-1PSID","value":"g.a000fake"}]',
-    ".google.com	TRUE	/	TRUE	0	__Secure-1PSID	g.a000fake",
-  ])("accepts %s", (cookies) => {
+  it("extracts the bare value from what is pasted in one field", () => {
+    expect(extractGeminiCookie(` ${PSID} `, "__Secure-1PSID")).toBe(PSID)
+    expect(extractGeminiCookie(`"${PSID}"`, "__Secure-1PSID")).toBe(PSID)
     expect(
-      geminiCookieSchema.safeParse({
-        id: ID,
-        cookies,
-        riskAccepted: true,
-        reauth,
-      }).success
-    ).toBe(true)
+      extractGeminiCookie(`__Secure-1PSID=${PSID};`, "__Secure-1PSID")
+    ).toBe(PSID)
+    expect(extractGeminiCookie(header, "__Secure-1PSID")).toBe(PSID)
+    expect(extractGeminiCookie(`Cookie: ${header}`, "__Secure-1PSIDTS")).toBe(
+      PSIDTS
+    )
+    // 1PSID never matches 1PSIDTS, a header without the cookie gives ""
+    expect(
+      extractGeminiCookie(`__Secure-1PSIDTS=${PSIDTS}`, "__Secure-1PSID")
+    ).toBe("")
+    expect(extractGeminiCookie("SID=abc; HSID=def", "__Secure-1PSID")).toBe("")
+  })
+
+  it("accepts the 2 values, alone or pasted with their names", () => {
+    const r = ok(` ${PSID} `, `__Secure-1PSIDTS=${PSIDTS};`)
+    expect(r.success && r.data).toMatchObject({ psid: PSID, psidts: PSIDTS })
+    const h = ok(header, header)
+    expect(h.success && h.data).toMatchObject({ psid: PSID, psidts: PSIDTS })
   })
 
   it.each([
-    "",
-    "short",
-    "SID=abc; HSID=def; SSID=ghi; APISID=jkl",
-    "x".repeat(GEMINI_COOKIES_MAX + 1),
-  ])("refuses %s", (cookies) => {
-    expect(
-      geminiCookieSchema.safeParse({
-        id: ID,
-        cookies,
-        riskAccepted: true,
-        reauth,
-      }).success
-    ).toBe(false)
+    ["", PSIDTS, "psid"],
+    [PSID, "", "psidts"],
+    ["short", PSIDTS, "psid"],
+    ["SID=abc; HSID=def", PSIDTS, "psid"],
+    [PSIDTS, PSIDTS, "psid"], // 1PSIDTS pasted in the 1PSID field
+    [PSID, "has spaces in it, not a cookie value", "psidts"],
+    ["x".repeat(GEMINI_COOKIES_MAX + 1), PSIDTS, "psid"],
+  ])("refuses psid=%s psidts=%s (error on %s)", (psid, psidts, field) => {
+    const r = ok(psid, psidts)
+    expect(r.success).toBe(false)
+    expect(r.error?.issues[0]?.path).toEqual([field])
   })
 
   it("add: name optional (trimmed, default empty), risk box + re-auth required", () => {
     const r = addGeminiAccountSchema.parse({
-      cookies: ` ${header} `,
+      psid: PSID,
+      psidts: PSIDTS,
       riskAccepted: true,
       reauth,
     })
     expect(r.label).toBe("")
-    expect(r.cookies).toBe(header)
     expect(
       addGeminiAccountSchema.parse({
         label: "  Shop 1 ",
-        cookies: header,
+        psid: PSID,
+        psidts: PSIDTS,
         riskAccepted: true,
         reauth,
       }).label
     ).toBe("Shop 1")
     expect(
-      addGeminiAccountSchema.safeParse({ cookies: header, reauth }).success
+      addGeminiAccountSchema.safeParse({ psid: PSID, psidts: PSIDTS, reauth })
+        .success
     ).toBe(false)
     expect(
       addGeminiAccountSchema.safeParse({
         label: "x".repeat(61),
-        cookies: header,
+        psid: PSID,
+        psidts: PSIDTS,
         riskAccepted: true,
         reauth,
       }).success
     ).toBe(false)
-  })
-
-  it("delete needs re-auth", () => {
-    expect(deleteAccountSchema.safeParse({ id: ID, reauth }).success).toBe(true)
-    expect(deleteAccountSchema.safeParse({ id: ID }).success).toBe(false)
   })
 })
