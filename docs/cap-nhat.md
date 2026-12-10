@@ -7,7 +7,7 @@ Mục **Lên bản X.Y.Z** cuối bài ghi việc cần làm thêm cho từng ph
 
 ## Kiểm tra bản mới
 
-- Tiến trình nền (`worker`) tự hỏi GitHub Releases của repo `<chu-so-huu>/<ten-repo>` mỗi 6 giờ. Tên repo do đội noti.vn cấp, nằm ở biến `UPDATE_REPO` trong `.env`.
+- Tiến trình nền (`worker`) tự hỏi repo [notivn/gen-image-noti](https://github.com/notivn/gen-image-noti) mỗi 6 giờ: bản phát hành (GitHub Releases) mới nhất, chưa có thì tag `vX.Y.Z` cao nhất. Repo nằm ở biến `UPDATE_REPO` trong `.env` (bỏ trống = repo trên).
 - Chỉ nhận bản phát hành chính thức dạng `vX.Y.Z`, không nhận bản thử (`-rc`).
 - Trang web không gọi GitHub; nó đọc kết quả đã lưu trong cơ sở dữ liệu.
 - Muốn kiểm ngay: vào **Quản trị** → **Cập nhật** (`/settings/updates`), bấm **Kiểm tra ngay** (chờ tối đa khoảng 15 giây).
@@ -75,10 +75,10 @@ echo "$GH_TOKEN" | sudo docker --config /root/.docker-gen-image login ghcr.io -u
 unset GH_TOKEN
 ```
 
-## Lên bản 0.1.0 (2026-12-09)
+## Lên bản 0.1.0 (2026-12-10)
 
-- Bản phát hành đầu tiên, chưa có bản cũ để cập nhật lên. Cài mới bằng trình cài, xem [Cài đặt](cai-dat.md).
+- Bản phát hành đầu tiên, chưa có bản cũ để cập nhật lên. Cài mới bằng trình cài một dòng lệnh, xem [Cài đặt](cai-dat.md).
 - `.env` do trình cài tạo, không cần thêm biến nào.
-- Migration `0000` (tạo toàn bộ cơ sở dữ liệu) chạy tự động lúc cài.
+- Migration `0000` đến `0010` (tạo toàn bộ cơ sở dữ liệu) chạy tự động lúc cài.
 - Không có bản cũ để quay về.
-- Image: app (kèm worker), `-updater`, `-gateway-chatgpt`, `-gateway-gemini` của repo `<chu-so-huu>/<ten-repo>`, phiên bản 0.1.0.
+- Image: app (kèm worker), `-updater`, `-gateway-chatgpt`, `-gateway-gemini`, `-gateway-raiw` của `ghcr.io/notivn/gen-image-noti`, phiên bản 0.1.0.

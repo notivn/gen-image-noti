@@ -3,16 +3,15 @@
 > **Dành cho:** Người cài máy chủ (VPS) cho công ty.
 > **Bạn nhận được:** Gen Image chạy trên VPS của bạn bằng một dòng lệnh, có HTTPS tự động, sao lưu hằng ngày và nút cập nhật trên giao diện.
 
-Tên repo GitHub và tên image chưa cố định. Trong bài này `<chu-so-huu>/<ten-repo>` là chỗ bạn thay bằng tên repo do đội noti.vn gửi cho bạn (ví dụ dạng `tencongty/ten-du-an`).
+Mã nguồn và bản phát hành nằm ở repo công khai [notivn/gen-image-noti](https://github.com/notivn/gen-image-noti). Mỗi bản phát hành (tag `vX.Y.Z`) có sẵn image đã ký trên `ghcr.io/notivn/gen-image-noti`, máy chủ chỉ tải về, không phải tự build.
 
 ## Cần chuẩn bị
 
 - [ ] **VPS Ubuntu hoặc Debian** (bản còn được hỗ trợ), amd64 hoặc arm64, quyền root (`sudo`).
-- [ ] **Cấu hình tối thiểu:** 2 vCPU, 4 GB RAM, 20 GB ổ đĩa trống. Gateway ChatGPT dùng tới 2 GB RAM khi tạo ảnh, Gemini khoảng 512 MB.
+- [ ] **Cấu hình tối thiểu:** 2 vCPU, 4 GB RAM, 20 GB ổ đĩa trống. Máy 2 GB RAM vẫn cài được: trình cài tự thêm swap. Gateway ChatGPT dùng tới 2 GB RAM khi tạo ảnh, Gemini khoảng 512 MB.
 - [ ] **Một tên miền con riêng**, ví dụ `anh.congty.vn`.
-- [ ] **Email quản trị** để Let's Encrypt gửi thông báo chứng chỉ HTTPS.
-- [ ] **Tên repo** `<chu-so-huu>/<ten-repo>` do noti.vn gửi. Nếu repo riêng tư: **token GitHub classic** có quyền `read:packages` và `repo` (xem bước 3).
-- [ ] **Cổng 80 và 443** mở từ Internet vào VPS (tường lửa của nhà cung cấp VPS và của máy).
+- [ ] **Email quản trị** (không bắt buộc) để Let's Encrypt gửi thông báo chứng chỉ HTTPS.
+- [ ] **Cổng 80 và 443** mở từ Internet vào VPS (tường lửa của nhà cung cấp VPS). Tường lửa `ufw` trên máy thì trình cài tự mở.
 
 Docker Engine và plugin `docker compose`: chưa có thì trình cài tự cài (qua `get.docker.com`).
 
@@ -23,61 +22,69 @@ Docker Engine và plugin `docker compose`: chưa có thì trình cài tự cài 
 1. Vào trang quản lý DNS của tên miền.
 2. Tạo bản ghi **A**: tên `anh` (hoặc tên bạn chọn), giá trị là IP của VPS.
 3. Dùng Cloudflare: để **mây xám** (DNS only) trong lúc cài, để Caddy lấy được chứng chỉ.
-4. Chờ vài phút rồi kiểm tra từ máy bất kỳ:
-
-```bash
-dig +short anh.congty.vn
-```
-
-Kết quả phải đúng IP của VPS. Chưa đúng thì chưa chạy bước 2.
+4. Chờ vài phút. Trình cài tự kiểm tra tên miền đã trỏ đúng IP chưa và báo nếu chưa.
 
 ### 2. Chạy lệnh cài
 
-Đăng nhập VPS bằng SSH, dán lệnh dưới (thay tên miền, email, repo), Enter:
+Đăng nhập VPS bằng SSH, dán đúng một dòng dưới, Enter:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/<chu-so-huu>/<ten-repo>/main/install.sh | sudo bash -s -- --domain anh.congty.vn --email it@congty.vn --repo <chu-so-huu>/<ten-repo>
+curl -fsSL https://raw.githubusercontent.com/notivn/gen-image-noti/main/install.sh | sudo bash
 ```
 
-Repo riêng tư: dùng lệnh ở bước 3 thay cho lệnh trên.
+Trình cài hỏi lần lượt:
 
-Các tuỳ chọn:
+1. **Tên miền**, ví dụ `anh.congty.vn` (dán cả `https://...` cũng được, trình cài tự cắt).
+2. **Email** nhận thông báo chứng chỉ HTTPS (Enter để bỏ qua).
+3. **Bật gateway ChatGPT?** và **Bật gateway Gemini?** (Enter = có).
 
-| Tuỳ chọn                    | Bắt buộc          | Ý nghĩa                                                                         |
-| --------------------------- | ----------------- | ------------------------------------------------------------------------------- |
-| `--domain`                  | Có                | Tên miền đã trỏ về VPS ở bước 1.                                                |
-| `--email`                   | Nên có            | Email nhận thông báo chứng chỉ HTTPS (ACME).                                    |
-| `--repo`                    | Có                | `<chu-so-huu>/<ten-repo>` do noti.vn gửi.                                       |
-| `--version X.Y.Z`           | Không             | Cài đúng một phiên bản. Bỏ trống = bản phát hành mới nhất.                      |
-| `--token`                   | Khi repo riêng tư | Token GitHub classic (`read:packages` + `repo`).                                |
-| `--gateways chatgpt,gemini` | Không             | Bật gateway AI nào. Mặc định bật cả hai. Ví dụ chỉ Gemini: `--gateways gemini`. |
-| `--dir`                     | Không             | Thư mục cài. Mặc định `/opt/gen-image`.                                         |
+Cài tự động không hỏi gì (ví dụ trong script của bạn): truyền tuỳ chọn sau `bash -s --`:
 
-### 3. Repo riêng tư: dùng token
+```bash
+curl -fsSL https://raw.githubusercontent.com/notivn/gen-image-noti/main/install.sh | sudo bash -s -- --domain anh.congty.vn --email it@congty.vn --yes
+```
+
+| Tuỳ chọn                    | Ý nghĩa                                                                                            |
+| --------------------------- | -------------------------------------------------------------------------------------------------- |
+| `--domain`                  | Tên miền đã trỏ về VPS ở bước 1.                                                                   |
+| `--email`                   | Email nhận thông báo chứng chỉ HTTPS (ACME).                                                       |
+| `--gateways chatgpt,gemini` | Bật gateway AI nào. Mặc định bật cả hai. Ví dụ chỉ Gemini: `--gateways gemini`; không bật: `none`. |
+| `--version X.Y.Z`           | Cài đúng một phiên bản. Bỏ trống = bản phát hành mới nhất.                                         |
+| `--dir`                     | Thư mục cài. Mặc định `/opt/gen-image`.                                                            |
+| `--yes`                     | Không hỏi gì; thiếu `--domain` thì dừng.                                                           |
+| `--repo`, `--token`         | Chỉ dùng khi cài từ một repo khác hoặc repo riêng tư (xem bước 3).                                 |
+
+### 3. Repo riêng tư (chỉ khi repo chưa mở công khai)
+
+Repo đang riêng tư thì trình cài tự hỏi **token GitHub classic** (gõ ẩn, không hiện trên màn hình). Tạo token:
 
 1. GitHub → Settings → Developer settings → Personal access tokens → **Tokens (classic)** → Generate new token.
 2. Tick `repo` và `read:packages`, đặt ngày hết hạn. Nên dùng tài khoản GitHub riêng cho máy chủ, chỉ quyền đọc.
-3. Trên VPS, nhập token ẩn (không hiện trên màn hình, không lưu vào lịch sử lệnh), rồi cài:
+3. Lệnh cài cũng phải kèm token để tải được `install.sh`:
 
 ```bash
 read -rs GH_TOKEN
-curl -fsSL -H "Authorization: token $GH_TOKEN" https://raw.githubusercontent.com/<chu-so-huu>/<ten-repo>/main/install.sh | sudo bash -s -- --domain anh.congty.vn --email it@congty.vn --repo <chu-so-huu>/<ten-repo> --token "$GH_TOKEN"
+curl -fsSL -H "Authorization: token $GH_TOKEN" https://raw.githubusercontent.com/notivn/gen-image-noti/main/install.sh | sudo GEN_IMAGE_TOKEN="$GH_TOKEN" bash
 unset GH_TOKEN
 ```
 
-Token chỉ được lưu ở hai chỗ: thông tin đăng nhập Docker trong `/root/.docker-gen-image` (để tải image) và biến `UPDATE_GITHUB_TOKEN` trong `.env` (chỉ tiến trình nền đọc, để kiểm tra bản mới). Trang web không bao giờ thấy token.
+Token chỉ được lưu ở hai chỗ: thông tin đăng nhập Docker trong `/root/.docker-gen-image` (để tải image) và biến `UPDATE_GITHUB_TOKEN` trong `.env` (chỉ tiến trình nền đọc, để kiểm tra bản mới). Trang web không bao giờ thấy token. Repo công khai thì không cần token.
 
 ### 4. Trình cài làm gì
 
-1. Kiểm tra máy (quyền root, RAM, ổ đĩa, cổng 80/443), cài Docker nếu thiếu.
-2. Tạo thư mục `/opt/gen-image`, tải `docker-compose.yml`, `Caddyfile` đúng phiên bản.
-3. Viết `.env` với các khoá ngẫu nhiên: `BETTER_AUTH_SECRET`, `ENCRYPTION_KEYS`, `POSTGRES_PASSWORD`, `SETUP_TOKEN`, `CHATGPT_GATEWAY_AUTH_KEY`, `GEMINI_GATEWAY_API_KEY`, `GEMINI_GATEWAY_ADMIN_PASSWORD`. File chỉ root đọc được.
-4. Cài lệnh `gen-image` vào `/usr/local/bin`.
-5. Tải image, chạy cập nhật cơ sở dữ liệu (`migrate`), khởi động các dịch vụ:
+1. **Kiểm tra máy:** quyền root, hệ điều hành, CPU, RAM, ổ đĩa, kết nối GitHub và ghcr.io, cổng 80/443.
+2. Cài Docker nếu thiếu. Máy dưới 4 GB RAM: thêm swap (`/swapfile-gen-image`, giữ sau khi khởi động lại).
+3. Mở cổng 80, 443 trên `ufw` (nếu đang bật), kiểm tra tên miền trỏ đúng IP máy chủ.
+4. Tìm bản phát hành mới nhất của repo, tải `docker-compose.yml`, `Caddyfile` đúng phiên bản vào `/opt/gen-image`.
+5. Viết `.env` với các khoá ngẫu nhiên: `BETTER_AUTH_SECRET`, `ENCRYPTION_KEYS`, `POSTGRES_PASSWORD`, `SETUP_TOKEN`, `CHATGPT_GATEWAY_AUTH_KEY`, `GEMINI_GATEWAY_API_KEY`, `GEMINI_GATEWAY_ADMIN_PASSWORD`. File chỉ root đọc được.
+6. Cài lệnh `gen-image` vào `/usr/local/bin`.
+7. Tải image, chạy cập nhật cơ sở dữ liệu (`migrate`), khởi động các dịch vụ:
    - `db` (Postgres 18), `web` (giao diện), `worker` (tạo ảnh, kiểm tra bản mới 6 giờ/lần, dọn ảnh đã xoá),
    - `caddy` (HTTPS), `backup` (sao lưu hằng ngày), `updater` (cập nhật một chạm),
-   - `chatgpt-gateway`, `gemini-gateway` (theo `--gateways`).
-6. In ra địa chỉ `https://anh.congty.vn/setup` và **mã thiết lập** (`SETUP_TOKEN`).
+   - `chatgpt-gateway`, `gemini-gateway` (theo lựa chọn ở bước 2).
+8. In ra địa chỉ `https://anh.congty.vn/setup` và **mã thiết lập** (`SETUP_TOKEN`).
+
+Chạy lại lệnh cài trên máy đã cài: trình cài giữ nguyên `.env` và dữ liệu, chỉ tải lại file cài đặt của **đúng bản đang chạy** (dùng để sửa khi lỡ xoá file). Lên bản mới thì dùng nút **Cập nhật ngay** (xem [Cập nhật](cap-nhat.md)).
 
 ### 5. Tạo quản trị viên đầu tiên
 
@@ -86,7 +93,7 @@ Token chỉ được lưu ở hai chỗ: thông tin đăng nhập Docker trong `
 3. Bấm **Tạo quản trị viên**. Bạn vào thẳng trang **Tổng quan**.
 4. Vào **Tài khoản**, bật **Xác thực 2 bước** (nên làm ngay với quản trị viên).
 
-Quên mã thiết lập: `sudo grep '^SETUP_TOKEN=' /opt/gen-image/.env`. Mã chỉ dùng được khi hệ thống chưa có người dùng nào.
+Quên mã thiết lập: `sudo gen-image setup-key`. Mã chỉ dùng được khi hệ thống chưa có người dùng nào.
 
 ### 6. Thêm tài khoản AI
 
@@ -134,6 +141,8 @@ Không mở cổng của gateway (33343, 22242): chúng chỉ nghe trên `127.0.
 | `sudo gen-image reset-password <email>`                  | In mật khẩu tạm; người dùng phải đổi ở lần đăng nhập sau, mọi phiên đăng nhập cũ bị đăng xuất                          |
 | `sudo gen-image gateway enable\|disable chatgpt\|gemini` | Bật / tắt gateway AI                                                                                                   |
 | `sudo gen-image config`                                  | Mở `.env` bằng `nano`, lưu xong tự khởi động lại                                                                       |
+| `sudo gen-image setup-key`                               | In lại mã thiết lập (`SETUP_TOKEN`)                                                                                    |
+| `sudo gen-image reinstall`                               | Tải lại file cài đặt của đúng bản đang chạy, giữ `.env` và dữ liệu                                                     |
 
 ## Cài bằng tay (khi không dùng được trình cài)
 
@@ -143,7 +152,7 @@ Không mở cổng của gateway (33343, 22242): chúng chỉ nghe trên `127.0.
 ```bash
 sudo mkdir -p /opt/gen-image && cd /opt/gen-image
 V=0.1.0
-R=<chu-so-huu>/<ten-repo>
+R=notivn/gen-image-noti
 sudo curl -fsSLO https://raw.githubusercontent.com/$R/v$V/docker-compose.yml
 sudo curl -fsSLO https://raw.githubusercontent.com/$R/v$V/Caddyfile
 sudo curl -fsSL -o .env https://raw.githubusercontent.com/$R/v$V/.env.example
@@ -154,7 +163,7 @@ sudo chmod 600 .env
    - `APP_DOMAIN=anh.congty.vn`, `ACME_EMAIL=it@congty.vn`, `BETTER_AUTH_URL=https://anh.congty.vn`
    - `BETTER_AUTH_SECRET`, `ENCRYPTION_KEYS`, `POSTGRES_PASSWORD`, `SETUP_TOKEN`, `CHATGPT_GATEWAY_AUTH_KEY`, `GEMINI_GATEWAY_API_KEY`, `GEMINI_GATEWAY_ADMIN_PASSWORD`: mỗi biến một chuỗi ngẫu nhiên riêng, tạo bằng `openssl rand -base64 32`.
    - `GATEWAY_FAKE=0`, `COMPOSE_PROFILES=chatgpt-gateway,gemini-gateway,updater`
-   - `APP_VERSION=0.1.0`, `UPDATE_REPO=<chu-so-huu>/<ten-repo>`, `HOST_PROJECT_DIR=/opt/gen-image`
+   - `APP_VERSION=0.1.0`, `APP_IMAGE=ghcr.io/notivn/gen-image-noti`, `UPDATE_REPO=notivn/gen-image-noti`, `HOST_PROJECT_DIR=/opt/gen-image`
 4. Repo riêng tư: đăng nhập registry rồi mới tải image: `echo "$GH_TOKEN" | sudo docker login ghcr.io -u <tên GitHub> --password-stdin`.
 5. Chạy:
 
@@ -185,8 +194,8 @@ Thường là `nginx` hoặc `apache2` có sẵn. Không dùng tới thì tắt:
 ### Hết RAM, dịch vụ tự khởi động lại
 
 - Xem RAM: `free -h` và `sudo docker stats --no-stream`.
-- Gateway ChatGPT dùng tới 2 GB khi tạo ảnh. Máy dưới 4 GB: thêm swap, hoặc chỉ bật một gateway: `sudo gen-image gateway disable chatgpt`.
-- Thêm swap 2 GB:
+- Gateway ChatGPT dùng tới 2 GB khi tạo ảnh. Máy dưới 4 GB: trình cài đã thêm swap; vẫn thiếu thì chỉ bật một gateway: `sudo gen-image gateway disable chatgpt`.
+- Thêm swap 2 GB bằng tay:
 
 ```bash
 sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile

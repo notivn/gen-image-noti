@@ -81,8 +81,11 @@ export class UpdateCheckError extends Error {
   }
 }
 
+/** Release repository of this project (owner decision 2026-12-10); `UPDATE_REPO` overrides it, `none` disables. */
+export const DEFAULT_UPDATE_REPO = "notivn/gen-image-noti"
+
 export interface UpdateSource {
-  /** owner/name; null = not configured (open-questions.md #2) */
+  /** owner/name; null = update checks turned off (UPDATE_REPO=none) */
   repo: string | null
   /** optional token for a private repository - only the worker has it */
   token: string | null
@@ -91,8 +94,9 @@ export interface UpdateSource {
 export function readUpdateSource(
   env: Record<string, string | undefined> = process.env
 ): UpdateSource {
+  const repo = env.UPDATE_REPO?.trim() || DEFAULT_UPDATE_REPO
   return {
-    repo: env.UPDATE_REPO?.trim() || null,
+    repo: repo.toLowerCase() === "none" ? null : repo,
     token: env.UPDATE_GITHUB_TOKEN?.trim() || null,
   }
 }

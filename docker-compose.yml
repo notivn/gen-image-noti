@@ -12,7 +12,8 @@
 # Enable profiles in .env: COMPOSE_PROFILES=updater,chatgpt-gateway,gemini-gateway (sudo gen-image gateway enable ...).
 # Images: ${APP_IMAGE}:${APP_VERSION} (web/worker/migrate), ${APP_IMAGE}-updater, ${APP_IMAGE}-gateway-chatgpt,
 # ${APP_IMAGE}-gateway-gemini - all with the same tag; the updater only changes APP_VERSION in .env.
-# APP_IMAGE / UPDATE_REPO have no default here: open question #2 (repo / image names) is not decided yet.
+# Release repo notivn/gen-image-noti -> APP_IMAGE=ghcr.io/notivn/gen-image-noti (both written to .env by install.sh;
+# no default here so a fork / own registry never pulls the wrong images by accident).
 # Optional profile variables use `${VAR:-}`, never `${VAR:?}` (compose interpolates the whole file before filtering
 # profiles). Adapted from Ads-Agent-Simple docker-compose.yml (v0.19.0) + docker-compose.gateways.yml of this repo.
 name: gen-image

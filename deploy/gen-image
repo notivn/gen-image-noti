@@ -31,6 +31,8 @@ Gen Image - lệnh quản trị trên máy chủ (chạy bằng sudo)
   gen-image reset-password <email>      In mật khẩu tạm, đăng xuất mọi thiết bị
   gen-image gateway enable|disable chatgpt|gemini   Bật / tắt gateway AI
   gen-image config                      Sửa .env bằng nano, lưu xong tự khởi động lại
+  gen-image setup-key                   In lại mã thiết lập (SETUP_TOKEN) để tạo quản trị viên đầu tiên
+  gen-image reinstall                   Tải lại file cài đặt của đúng bản đang chạy (giữ .env và dữ liệu)
 USAGE
 }
 
@@ -270,6 +272,15 @@ main() {
 		app_cli "$cmd" "$1"
 		;;
 	gateway) cmd_gateway "$@" ;;
+	setup-key) say "Mã thiết lập (SETUP_TOKEN): $(env_get SETUP_TOKEN)" ;;
+	reinstall)
+		# the installer of the running version, from the release repo (public: no token)
+		local repo
+		repo="$(env_get UPDATE_REPO)"
+		[[ "$repo" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || die "UPDATE_REPO trong .env không hợp lệ"
+		curl -fsSL "https://raw.githubusercontent.com/$repo/v$(env_get APP_VERSION)/install.sh" |
+			GEN_IMAGE_DIR="$DIR" bash -s -- --repo "$repo" --dir "$DIR"
+		;;
 	config)
 		cp -p .env .env.bak
 		"${EDITOR:-nano}" .env

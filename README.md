@@ -1,0 +1,53 @@
+# Gen Image by noti.vn
+
+Web tự host tạo **ảnh feedback / ảnh UGC** cho sản phẩm bằng tài khoản web ChatGPT và Gemini, ưu tiên điện thoại.
+
+- Từ 1 ảnh sản phẩm ra 1-20 ảnh biến thể, hoặc ghép ảnh đồ vật + nhân vật + ảnh nền + mô tả (có bút tô đồ vật).
+- Tự gỡ watermark nhìn thấy của Gemini, xoá metadata AI, ghi EXIF điện thoại, xuất JPG, chèn logo.
+- Thư viện, link chia sẻ có mật khẩu, kho nhân vật / ảnh nền / logo / prompt mẫu, xác thực 2 bước.
+- Cập nhật một chạm trên giao diện (Quản trị -> Cập nhật), có sao lưu và tự quay về bản cũ khi lỗi.
+
+## Cài đặt trên VPS
+
+Trỏ tên miền (bản ghi A) về VPS Ubuntu / Debian, rồi chạy:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/notivn/gen-image-noti/main/install.sh | sudo bash
+```
+
+Trình cài tự hỏi tên miền, kiểm tra máy, cài Docker, tải image đã ký của bản phát hành mới nhất và in ra địa chỉ
+`/setup` để tạo quản trị viên đầu tiên. Chi tiết: [docs/cai-dat.md](docs/cai-dat.md).
+
+## Tài liệu
+
+| Bài                                    | Nội dung                                     |
+| -------------------------------------- | -------------------------------------------- |
+| [Cài đặt](docs/cai-dat.md)             | Chuẩn bị VPS, cài một dòng lệnh, lỗi hay gặp |
+| [Sử dụng](docs/su-dung.md)             | Tạo ảnh, ghép UGC, Thư viện, logo            |
+| [Tài khoản AI](docs/tai-khoan-ai.md)   | Thêm tài khoản ChatGPT / Gemini              |
+| [Cập nhật](docs/cap-nhat.md)           | Cập nhật một chạm, cập nhật bằng tay         |
+| [Sao lưu & khôi phục](docs/sao-luu.md) | Sao lưu tự động, khôi phục                   |
+
+## Phát triển
+
+```bash
+pnpm install --frozen-lockfile
+pnpm db:up && pnpm db:migrate   # Postgres dev (Docker) tại 127.0.0.1:5434
+pnpm dev                        # http://localhost:3100
+pnpm worker:dev                 # worker pg-boss
+pnpm lint && pnpm typecheck && pnpm test
+```
+
+## Phát hành bản mới
+
+1. Viết `release-notes/vX.Y.Z.md` (text thuần, dòng đầu `Gen Image by noti.vn - phiên bản X.Y.Z`) và thêm mục
+   `## Lên bản X.Y.Z (ngày)` vào `docs/cap-nhat.md`, commit lên `main`.
+2. Chạy `pnpm release X.Y.Z` (thử trước bằng `--dry-run`): tăng version, tạo tag `vX.Y.Z`, đẩy lên GitHub.
+3. Tag kích hoạt [Docker images](.github/workflows/docker.yml): build image amd64 + arm64 lên
+   `ghcr.io/notivn/gen-image-noti`, ký cosign, tạo GitHub Release. Các máy chủ đã cài thấy bản mới ở
+   Quản trị -> Cập nhật.
+
+## Giấy phép
+
+Gateway trong `gateway/` là AGPL-3.0 (chatgpt2api, gemini-webapi); xem `THIRD_PARTY_NOTICES.md` và `LICENSE`,
+`NOTICE`, `UPSTREAM.md` trong từng thư mục gateway.

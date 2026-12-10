@@ -6,10 +6,12 @@ import { settingDefault } from "@/server/settings/app-settings"
 import {
   checkLatestRelease,
   checkOutcomeSince,
+  DEFAULT_UPDATE_REPO,
   fetchLatestRelease,
   latestFromState,
   nextUpdateState,
   notesPreview,
+  readUpdateSource,
   runningVersion,
   sanitizeNotes,
 } from "./check"
@@ -126,6 +128,18 @@ describe("fetchLatestRelease", () => {
     })
     expect(u).toMatchObject({ ok: false, code: "unauthorized" })
     expect(JSON.stringify(u)).not.toContain(SRC.token)
+  })
+
+  it("defaults to the project repo, UPDATE_REPO overrides, none turns checks off", () => {
+    expect(readUpdateSource({}).repo).toBe(DEFAULT_UPDATE_REPO)
+    expect(readUpdateSource({ UPDATE_REPO: "  " }).repo).toBe(
+      DEFAULT_UPDATE_REPO
+    )
+    expect(readUpdateSource({ UPDATE_REPO: "acme/fork" }).repo).toBe(
+      "acme/fork"
+    )
+    expect(readUpdateSource({ UPDATE_REPO: "None" }).repo).toBeNull()
+    expect(readUpdateSource({}).token).toBeNull()
   })
 
   it("requires a configured, valid repo", async () => {
