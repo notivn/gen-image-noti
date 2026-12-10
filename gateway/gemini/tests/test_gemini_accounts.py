@@ -366,18 +366,54 @@ def test_add_other_init_failure_is_422_without_secrets(
     factory.init_errors[PSID_C] = TimeoutError()
     res = _add(client, admin, PSID_C)
     assert res.status_code == 422
-    assert "hết thời gian chờ" in res.json()["detail"]
+    # het gio = mang may chu -> Google, noi ro thay vi "cookie sai"
+    assert res.json()["detail"].startswith(
+        "Gateway không nhận được phản hồi từ Google sau 60 giây."
+    )
+    assert_no_secrets(res.text)
 
 
-def test_add_retries_once_after_stale_cache(
-    client: TestClient, admin: dict[str, str], accounts: tuple[AccountManager, FakeClientFactory]
+def _stale_cache_file(tmp_path: Any, monkeypatch: pytest.MonkeyPatch, psid: str) -> Any:
+    monkeypatch.setenv("GEMINI_COOKIE_PATH", str(tmp_path))
+    cache = tmp_path / f".cached_cookies_{psid}.json"
+    cache.write_text("[]")
+    return cache
+
+
+def test_add_drops_stale_cache_and_tries_once(
+    client: TestClient,
+    admin: dict[str, str],
+    accounts: tuple[AccountManager, FakeClientFactory],
+    tmp_path: Any,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _, factory = accounts
+    cache = _stale_cache_file(tmp_path, monkeypatch, PSID_A)
     factory.stale_cache.add(PSID_A)
     res = _add(client, admin, PSID_A)
     assert res.status_code == 201
+    # cookie admin vua dan: bo cache cu truoc, chi MOT lan khoi tao
+    assert not cache.exists()
     clients = factory.for_psid(PSID_A)
-    assert len(clients) == 2 and clients[0].closed and not clients[1].closed
+    assert len(clients) == 1 and not clients[0].closed
+
+
+def test_reconnect_retries_once_after_stale_cache(
+    client: TestClient,
+    admin: dict[str, str],
+    accounts: tuple[AccountManager, FakeClientFactory],
+    tmp_path: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _, factory = accounts
+    acc = _added(client, admin, PSID_A)
+    _stale_cache_file(tmp_path, monkeypatch, PSID_A)
+    factory.stale_cache.add(PSID_A)
+    res = client.post(f"{BASE}/{acc['id']}/reconnect", headers=admin)
+    assert res.status_code == 200
+    assert res.json()["account"]["ready"] is True
+    first, stale, fresh = factory.for_psid(PSID_A)
+    assert first.closed and stale.closed and not fresh.closed
 
 
 def test_unknown_id_is_404(client: TestClient, admin: dict[str, str], accounts: Any) -> None:

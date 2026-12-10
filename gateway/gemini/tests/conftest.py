@@ -191,8 +191,12 @@ class FakeClientFactory:
             client.account_status = SimpleNamespace(name="UNAUTHENTICATED")
         if psid in self.guest:
             client._cookie_source = "Guest"
-        if psid in self.stale_cache:
+        # GEN-IMAGE (2026-12-11): nhu thu vien that, cache cu chi duoc doc khi FILE cache
+        # con (gateway xoa file truoc khi thu cookie admin vua dan); dung xong thi xoa.
+        cache_file = Path(os.environ.get("GEMINI_COOKIE_PATH", "")) / f".cached_cookies_{psid}.json"
+        if psid in self.stale_cache and cache_file.is_file():
             self.stale_cache.discard(psid)
+            cache_file.unlink()
             client.account_status = SimpleNamespace(name="UNAUTHENTICATED")
             client._cookie_source = "Cache"
         self.created.append(client)

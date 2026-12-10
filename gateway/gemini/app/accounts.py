@@ -61,6 +61,13 @@ MSG_AUTH = (
     "(nên dùng Firefox)."
 )
 MSG_CONNECT = "Không kết nối được Gemini bằng cookie này: {reason}"
+# GEN-IMAGE (2026-12-11): het gio = mang may chu -> Google, KHONG phai cookie sai. Noi ro
+# de admin kiem mang thay vi lay cookie moi mai (loi that 11/12: treo 60s tren mini PC).
+MSG_NETWORK = (
+    "Gateway không nhận được phản hồi từ Google sau {seconds} giây. Mạng từ máy chủ tới "
+    "gemini.google.com đang chậm hoặc bị chặn (DNS, IPv6, tường lửa, proxy). Kiểm tra mạng "
+    "của máy chủ rồi thử lại."
+)
 MSG_BAD_BODY = "Dữ liệu gửi lên không hợp lệ."
 
 # AccountStatus cua gemini_webapi ma tai khoan khong dung duoc (Google chan han).
@@ -257,7 +264,7 @@ def _connect_error_message(exc: BaseException, values: tuple[str, ...]) -> str:
     ):
         return MSG_AUTH
     if isinstance(exc, (GeminiTimeoutError, TimeoutError)):
-        return MSG_CONNECT.format(reason=f"hết thời gian chờ ({int(INIT_TIMEOUT)} giây)")
+        return MSG_NETWORK.format(seconds=int(INIT_TIMEOUT))
     reason = type(exc).__name__ + (f": {message}" if message else "")
     return MSG_CONNECT.format(reason=_sanitize(reason, values))
 
@@ -438,19 +445,39 @@ class AccountManager:
             "default_model": legacy.get("default_model") or "",
         }
 
-    async def _connect(self, psid: str, psidts: str) -> GeminiProvider:
+    async def _connect(self, psid: str, psidts: str, *, fresh: bool = False) -> GeminiProvider:
         """Tao client MOI va kiem no dang nhap that. Loi -> dong client, nem
-        AccountConnectError (thong bao da sach cookie)."""
+        AccountConnectError (thong bao da sach cookie).
+
+        fresh=True: cookie admin VUA DAN (them / doi cookie). Bo cache xoay vong cu cua
+        psid nay truoc de chi thu MOT lan bang dung cookie da dan (cache cu ra phien
+        UNAUTHENTICATED lam ton them mot lan khoi tao, co khi treo toi het gio)."""
         values = (psid, psidts)
-        for attempt in range(2):
+        if fresh:
+            self._drop_cache_file(psid)
+        loop = asyncio.get_running_loop()
+        for attempt in range(1 if fresh else 2):
             provider = GeminiProvider(self._provider_config(psid, psidts))
+            started = loop.time()
             try:
                 await asyncio.wait_for(provider.start(), timeout=INIT_TIMEOUT)
             except BaseException as exc:
                 await _close_quietly(provider)
                 if not isinstance(exc, Exception):
                     raise
+                # chi ten loai loi + thoi gian, khong bao gio noi dung (co the chua cookie)
+                logger.warning(
+                    "[gemini-accounts] khoi tao client loi sau %.1fs (lan %d): %s",
+                    loop.time() - started,
+                    attempt + 1,
+                    type(exc).__name__,
+                )
                 raise AccountConnectError(_connect_error_message(exc, values)) from None
+            logger.info(
+                "[gemini-accounts] khoi tao client xong sau %.1fs (lan %d)",
+                loop.time() - started,
+                attempt + 1,
+            )
             client = provider.client
             if client is None:  # start() khong tao client (khong le xay ra: co psid)
                 raise AccountConnectError(MSG_AUTH)
@@ -539,7 +566,9 @@ class AccountManager:
         name = (label or "").strip() or self._default_label()
         with self._reserve(parsed.secure_1psid, name):
             try:
-                provider = await self._connect(parsed.secure_1psid, parsed.secure_1psidts)
+                provider = await self._connect(
+                    parsed.secure_1psid, parsed.secure_1psidts, fresh=True
+                )
             except AccountConnectError as exc:
                 logger.warning("[gemini-accounts] them tai khoan that bai (khoi tao client)")
                 raise HTTPException(status_code=422, detail=exc.message) from None
@@ -579,7 +608,9 @@ class AccountManager:
                 if self._accounts.get(account.id) is not account:
                     self.require(account_id)  # vua bi xoa -> 404
                 try:
-                    provider = await self._connect(parsed.secure_1psid, parsed.secure_1psidts)
+                    provider = await self._connect(
+                        parsed.secure_1psid, parsed.secure_1psidts, fresh=True
+                    )
                 except AccountConnectError as exc:
                     # Cookie / client cu GIU NGUYEN.
                     logger.warning("[gemini-accounts] %s doi cookie that bai", account.id)
@@ -680,6 +711,13 @@ class AccountManager:
             return
         legacy = store.provider_config("gemini").get("secure_1psid") or ""
         if legacy and secrets.compare_digest(str(legacy), psid):
+            return
+        self._drop_cache_file(psid)
+
+    @staticmethod
+    def _drop_cache_file(psid: str) -> None:
+        """Xoa file cache cookie xoay vong cua gemini_webapi cho psid nay (neu co)."""
+        if not psid:
             return
         base = Path(os.environ.get("GEMINI_COOKIE_PATH", "") or "")
         if not str(base):
