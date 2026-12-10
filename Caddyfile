@@ -5,9 +5,23 @@
 # Logs drop credentials (Authorization, Cookie, Set-Cookie) and the Referer, and mask share-link tokens in the URI
 # (/s/<token>, also percent-encoded; .agents/references/share-links.md). X-Forwarded-For is OVERWRITTEN with the
 # connecting address (the app trusts only the first hop). Adapted from Ads-Agent-Simple Caddyfile (v0.19.0).
-# Behind Cloudflare / another proxy: see docs/cai-dat.md (not the default).
+# Access mode (install.sh writes both to .env):
+#   direct (default)  CADDY_SITE_SCHEME empty -> automatic HTTPS for APP_DOMAIN on the published 80/443
+#   tunnel            CADDY_SITE_SCHEME=http:// + CADDY_CLIENT_IP=tunnel: Cloudflare Tunnel (service cloudflared, profile
+#                     "tunnel") reaches caddy:80 over the Docker network, Cloudflare terminates HTTPS; the client IP comes
+#                     from CF-Connecting-IP of the private-range hop (cloudflared). SAFE ONLY while 80/443 are published
+#                     on 127.0.0.1 (CADDY_HTTP_PORT_BIND / CADDY_HTTPS_PORT_BIND), else anyone could claim an IP.
+# {client_ip} = the real client (direct: the TCP peer) and REPLACES X-Forwarded-For (the app trusts the first hop).
+(client-ip-direct) {
+}
+(client-ip-tunnel) {
+	trusted_proxies static private_ranges
+	client_ip_headers CF-Connecting-IP
+}
+
 {
-	email {$ACME_EMAIL}
+	# "email <ACME_EMAIL>" or nothing (compose: CADDY_EMAIL_OPTION); an empty "email" option stops Caddy
+	{$CADDY_EMAIL_OPTION}
 	log default {
 		output stderr
 		format filter {
@@ -23,6 +37,7 @@
 		}
 	}
 	servers {
+		import client-ip-{$CADDY_CLIENT_IP:direct}
 		timeouts {
 			read_header 15s
 			idle 5m
@@ -30,7 +45,7 @@
 	}
 }
 
-{$APP_DOMAIN} {
+{$CADDY_SITE_SCHEME}{$APP_DOMAIN} {
 	log {
 		output stdout
 		format filter {
@@ -65,7 +80,7 @@
 			max_size 256KB
 		}
 		reverse_proxy gemini-gateway:22222 {
-			header_up X-Forwarded-For {remote_host}
+			header_up X-Forwarded-For {client_ip}
 		}
 	}
 
@@ -81,7 +96,7 @@
 			max_size 20MB
 		}
 		reverse_proxy web:3000 {
-			header_up X-Forwarded-For {remote_host}
+			header_up X-Forwarded-For {client_ip}
 		}
 	}
 
@@ -97,7 +112,7 @@
 			max_size 64KB
 		}
 		reverse_proxy web:3000 {
-			header_up X-Forwarded-For {remote_host}
+			header_up X-Forwarded-For {client_ip}
 		}
 	}
 
@@ -112,7 +127,7 @@
 		}
 		encode zstd gzip
 		reverse_proxy web:3000 {
-			header_up X-Forwarded-For {remote_host}
+			header_up X-Forwarded-For {client_ip}
 		}
 	}
 }

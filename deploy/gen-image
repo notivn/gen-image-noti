@@ -33,6 +33,7 @@ Gen Image - lệnh quản trị trên máy chủ (chạy bằng sudo)
   gen-image config                      Sửa .env bằng nano, lưu xong tự khởi động lại
   gen-image setup-key                   In lại mã thiết lập (SETUP_TOKEN) để tạo quản trị viên đầu tiên
   gen-image reinstall                   Tải lại file cài đặt của đúng bản đang chạy (giữ .env và dữ liệu)
+  gen-image uninstall                   Gỡ hẳn: xoá container, cơ sở dữ liệu, ảnh, .env (hỏi gõ XOA)
 USAGE
 }
 
@@ -227,6 +228,27 @@ cmd_restore() {
 	say "Xong. Bản an toàn trước khi khôi phục: backups/pre-restore-$stamp.dump"
 }
 
+cmd_uninstall() {
+	local answer
+	case "$DIR" in / | /bin | /boot | /dev | /etc | /home | /lib | /opt | /proc | /root | /run | /sbin | /srv | /sys | /tmp | /usr | /var)
+		die "thư mục cài $DIR không hợp lệ" ;;
+	esac
+	say "Sẽ XOÁ HẲN Gen Image ở $DIR ($(env_get APP_DOMAIN)): mọi container, cơ sở dữ liệu, ảnh đã tạo,"
+	say "bản sao lưu trong $DIR/backups và file .env (khoá, tài khoản AI). Không khôi phục được."
+	say "Muốn giữ dữ liệu: dừng lại, chạy sudo gen-image backup rồi chép $DIR/backups và $DIR/.env ra nơi khác."
+	read -r -p "Gõ XOA để xác nhận gỡ hẳn: " answer </dev/tty || die "không đọc được bàn phím"
+	[ "$answer" = "XOA" ] || die "đã huỷ, không xoá gì"
+	DOCKER_CONFIG=/root/.docker-gen-image dc down -v --remove-orphans || true
+	# leftovers of profiles that were turned off (compose down only sees the enabled ones)
+	docker ps -aq --filter "label=com.docker.compose.project=$PROJECT" | xargs -r docker rm -f >/dev/null || true
+	docker volume ls -q --filter "label=com.docker.compose.project=$PROJECT" | xargs -r docker volume rm >/dev/null || true
+	docker network ls -q --filter "label=com.docker.compose.project=$PROJECT" | xargs -r docker network rm >/dev/null || true
+	cd /
+	rm -rf "$DIR" /root/.docker-gen-image /usr/local/bin/gen-image
+	say "Đã gỡ Gen Image. Docker và image đã tải vẫn giữ (xoá: docker image prune -a)."
+	say "Dùng Cloudflare Tunnel: xoá Public hostname / tunnel cũ trong Cloudflare nếu không dùng nữa."
+}
+
 cmd_gateway() {
 	local action="${1:-}" name="${2:-}" profile profiles new
 	case "$name" in chatgpt | gemini) profile="$name-gateway" ;; *) die "chỉ có gateway chatgpt hoặc gemini" ;; esac
@@ -272,6 +294,7 @@ main() {
 		app_cli "$cmd" "$1"
 		;;
 	gateway) cmd_gateway "$@" ;;
+	uninstall) cmd_uninstall ;;
 	setup-key) say "Mã thiết lập (SETUP_TOKEN): $(env_get SETUP_TOKEN)" ;;
 	reinstall)
 		# the installer of the running version, from the release repo (public: no token)

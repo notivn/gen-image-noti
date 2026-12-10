@@ -19,6 +19,8 @@ Docker Engine và plugin `docker compose`: chưa có thì trình cài tự cài 
 
 ### 1. Trỏ tên miền về VPS
 
+Dùng Cloudflare Tunnel (máy ở nhà, mạng LAN, hoặc máy đã chạy nhiều dự án) thì bỏ qua bước này, xem mục [Cloudflare Tunnel](#cloudflare-tunnel).
+
 1. Vào trang quản lý DNS của tên miền.
 2. Tạo bản ghi **A**: tên `anh` (hoặc tên bạn chọn), giá trị là IP của VPS.
 3. Dùng Cloudflare: để **mây xám** (DNS only) trong lúc cài, để Caddy lấy được chứng chỉ.
@@ -37,6 +39,7 @@ Trình cài hỏi lần lượt:
 1. **Tên miền**, ví dụ `anh.congty.vn` (dán cả `https://...` cũng được, trình cài tự cắt).
 2. **Email** nhận thông báo chứng chỉ HTTPS (Enter để bỏ qua).
 3. **Bật gateway ChatGPT?** và **Bật gateway Gemini?** (Enter = có).
+4. **Cách đưa web ra Internet:** `1` Cloudflare Tunnel hoặc `2` trỏ IP về máy chủ (Enter = 2). Chọn 1 thì trình cài hỏi tiếp, xem mục [Cloudflare Tunnel](#cloudflare-tunnel).
 
 Cài tự động không hỏi gì (ví dụ trong script của bạn): truyền tuỳ chọn sau `bash -s --`:
 
@@ -51,6 +54,10 @@ curl -fsSL https://raw.githubusercontent.com/notivn/gen-image-noti/main/install.
 | `--gateways chatgpt,gemini` | Bật gateway AI nào. Mặc định bật cả hai. Ví dụ chỉ Gemini: `--gateways gemini`; không bật: `none`. |
 | `--version X.Y.Z`           | Cài đúng một phiên bản. Bỏ trống = bản phát hành mới nhất.                                         |
 | `--dir`                     | Thư mục cài. Mặc định `/opt/gen-image`.                                                            |
+| `--access direct\|tunnel`   | `direct` = trỏ IP + Let's Encrypt (mặc định); `tunnel` = Cloudflare Tunnel.                        |
+| `--existing-tunnel`         | Dùng Cloudflare Tunnel đang chạy sẵn trên máy (kèm `--access tunnel`).                             |
+| `--tunnel-token eyJ...`     | Tạo tunnel riêng cho Gen Image bằng token này (kèm `--access tunnel`).                             |
+| `--uninstall`               | Gỡ hẳn bản cài, xem mục [Gỡ cài đặt](#gỡ-cài-đặt).                                                 |
 | `--yes`                     | Không hỏi gì; thiếu `--domain` thì dừng.                                                           |
 | `--repo`, `--token`         | Chỉ dùng khi cài từ một repo khác hoặc repo riêng tư (xem bước 3).                                 |
 
@@ -85,6 +92,26 @@ Token chỉ được lưu ở hai chỗ: thông tin đăng nhập Docker trong `
 8. In ra địa chỉ `https://anh.congty.vn/setup` và **mã thiết lập** (`SETUP_TOKEN`).
 
 Chạy lại lệnh cài trên máy đã cài: trình cài giữ nguyên `.env` và dữ liệu, chỉ tải lại file cài đặt của **đúng bản đang chạy** (dùng để sửa khi lỡ xoá file). Lên bản mới thì dùng nút **Cập nhật ngay** (xem [Cập nhật](cap-nhat.md)).
+
+### Cloudflare Tunnel
+
+Dùng khi máy không có IP công khai, không mở được cổng 80/443, hoặc đã chạy các dự án khác qua Cloudflare Tunnel. Tên miền phải nằm trong Cloudflare. Không cần bản ghi A, không cần mở cổng; Caddy chỉ mở trên một cổng nội bộ còn trống (từ `18080`), không ra mạng LAN hay Internet. Cần bản 0.1.1 trở lên.
+
+Chọn `1` ở câu hỏi cách truy cập, trình cài hỏi tiếp **dùng tunnel nào**:
+
+**1) Tunnel có sẵn trên máy** (máy đã chạy `cloudflared` cho dự án khác, ví dụ cùng dạng `*.congty.vn`). Trình cài tự nhận ra `cloudflared` đang chạy và gợi ý lựa chọn này. Không cần token. Cuối cùng trình cài in đích cần trỏ, ví dụ `localhost:18080`. Thêm vào tunnel đang dùng:
+
+1. Cloudflare → **Zero Trust** → **Networks** → **Tunnels** → chọn tunnel đang dùng → **Public Hostname** → **Add a public hostname**.
+2. Subdomain + Domain: tên miền của Gen Image (ví dụ `anh.congty.vn`).
+3. Service: **HTTP**, URL: đúng đích trình cài in ra (ví dụ `localhost:18080`). `cloudflared` của bạn chạy trong Docker (không dùng mạng host) thì trình cài tự chọn địa chỉ `docker0` (ví dụ `172.17.0.1:18080`).
+
+**2) Tạo tunnel riêng cho Gen Image** (Gen Image tự chạy `cloudflared` của nó):
+
+1. Cloudflare → **Zero Trust** → **Networks** → **Tunnels** → **Create a tunnel** → **Cloudflared**, đặt tên (ví dụ `gen-image`).
+2. Ở bước cài connector chọn **Docker**, copy đoạn token dài sau chữ `--token` (bắt đầu bằng `eyJ`), dán vào trình cài (gõ ẩn; dán cả câu lệnh cũng được).
+3. **Public hostname:** tên miền của Gen Image → Service **HTTP**, URL `caddy:80`.
+
+Tên miền đã có bản ghi A hoặc CNAME cũ trùng tên thì xoá bản ghi đó trước khi thêm Public hostname. Cài tự động: `--access tunnel --existing-tunnel` hoặc `--access tunnel --tunnel-token eyJ...`.
 
 ### 5. Tạo quản trị viên đầu tiên
 
@@ -143,6 +170,7 @@ Không mở cổng của gateway (33343, 22242): chúng chỉ nghe trên `127.0.
 | `sudo gen-image config`                                  | Mở `.env` bằng `nano`, lưu xong tự khởi động lại                                                                       |
 | `sudo gen-image setup-key`                               | In lại mã thiết lập (`SETUP_TOKEN`)                                                                                    |
 | `sudo gen-image reinstall`                               | Tải lại file cài đặt của đúng bản đang chạy, giữ `.env` và dữ liệu                                                     |
+| `sudo gen-image uninstall`                               | Gỡ hẳn, xem mục [Gỡ cài đặt](#gỡ-cài-đặt)                                                                              |
 
 ## Cài bằng tay (khi không dùng được trình cài)
 
@@ -173,6 +201,16 @@ sudo docker compose pull && sudo docker compose up -d
 ```
 
 6. Tạo quản trị viên như bước 5. Cài bằng tay thì không có lệnh `gen-image`; dùng `docker compose` trực tiếp trong `/opt/gen-image`.
+
+## Gỡ cài đặt
+
+Dùng khi cài sai (ví dụ nhầm tên miền) và muốn cài lại từ đầu, hoặc thôi dùng hẳn. Gỡ là **xoá hết**: container, cơ sở dữ liệu, ảnh đã tạo, bản sao lưu trong `/opt/gen-image/backups` và file `.env` (khoá, tài khoản AI). Muốn giữ dữ liệu thì chạy `sudo gen-image backup` rồi chép `/opt/gen-image/backups` và `/opt/gen-image/.env` ra nơi khác trước.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/notivn/gen-image-noti/main/install.sh | sudo bash -s -- --uninstall
+```
+
+Hoặc `sudo gen-image uninstall` (bản 0.1.1 trở lên). Gõ `XOA` để xác nhận. Docker và image đã tải vẫn giữ để cài lại nhanh. Dùng Cloudflare Tunnel thì xoá Public hostname cũ trong Cloudflare nếu không dùng nữa. Sau đó chạy lại lệnh cài ở bước 2.
 
 ## Lỗi hay gặp
 

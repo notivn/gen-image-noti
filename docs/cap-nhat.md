@@ -75,6 +75,13 @@ echo "$GH_TOKEN" | sudo docker --config /root/.docker-gen-image login ghcr.io -u
 unset GH_TOKEN
 ```
 
+## Lên bản 0.1.1 (2026-12-10)
+
+- Bấm **Cập nhật ngay**. Không cần thêm biến `.env`, không có migration mới, quay về 0.1.0 an toàn.
+- File cấu hình mới (Caddyfile, docker-compose.yml) không tự đổi khi cập nhật bằng nút. Muốn có bản sửa lỗi bỏ trống email và Cloudflare Tunnel: sau khi cập nhật chạy `sudo gen-image reinstall`.
+- Chuyển sang Cloudflare Tunnel: gỡ (`sudo gen-image uninstall`) rồi cài lại, xem [Cài đặt](cai-dat.md#cloudflare-tunnel).
+- Image: app (kèm worker), `-updater`, `-gateway-chatgpt`, `-gateway-gemini`, phiên bản 0.1.1.
+
 ## Lên bản 0.1.0 (2026-12-10)
 
 - Bản phát hành đầu tiên, chưa có bản cũ để cập nhật lên. Cài mới bằng trình cài một dòng lệnh, xem [Cài đặt](cai-dat.md).

@@ -86,7 +86,7 @@ jobs:
           set -euo pipefail
           export APP_IMAGE=ghcr.io/example/gen-image APP_VERSION=0.0.0 APP_DOMAIN=ci.example.test POSTGRES_PASSWORD=ci-only
           for profiles in "" updater updater,chatgpt-gateway updater,gemini-gateway updater,chatgpt-gateway,gemini-gateway \
-            updater,raiw-gateway updater,chatgpt-gateway,gemini-gateway,raiw-gateway; do
+            updater,raiw-gateway updater,chatgpt-gateway,gemini-gateway,raiw-gateway updater,gemini-gateway,tunnel; do
             echo "COMPOSE_PROFILES=$profiles"
             COMPOSE_PROFILES="$profiles" docker compose -f docker-compose.yml config -q
             COMPOSE_PROFILES="$profiles" docker compose -f docker-compose.yml -f docker-compose.build.yml config -q

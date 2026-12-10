@@ -9,6 +9,7 @@
 #   updater          (profile "updater")          one-tap updates: the ONLY service with docker.sock
 #   chatgpt-gateway  (profile "chatgpt-gateway")  ChatGPT web gateway (AGPL-3.0, gateway/chatgpt)
 #   gemini-gateway   (profile "gemini-gateway")   Gemini web gateway (AGPL-3.0, gateway/gemini), 1 Google account
+#   cloudflared      (profile "tunnel")           Cloudflare Tunnel instead of public ports 80/443 (install.sh --access tunnel)
 # Enable profiles in .env: COMPOSE_PROFILES=updater,chatgpt-gateway,gemini-gateway (sudo gen-image gateway enable ...).
 # Images: ${APP_IMAGE}:${APP_VERSION} (web/worker/migrate), ${APP_IMAGE}-updater, ${APP_IMAGE}-gateway-chatgpt,
 # ${APP_IMAGE}-gateway-gemini - all with the same tag; the updater only changes APP_VERSION in .env.
@@ -314,13 +315,49 @@ services:
       - "${CADDY_HTTPS_PORT_BIND:-443}:443/udp"
     environment:
       APP_DOMAIN: "${APP_DOMAIN:?Thiếu APP_DOMAIN trong .env}"
-      ACME_EMAIL: "${ACME_EMAIL:-}"
+      CADDY_EMAIL_OPTION: "${ACME_EMAIL:+email ${ACME_EMAIL}}"
+      # direct (default): automatic HTTPS; tunnel: plain HTTP behind cloudflared (see Caddyfile header)
+      CADDY_SITE_SCHEME: "${CADDY_SITE_SCHEME:-}"
+      CADDY_CLIENT_IP: "${CADDY_CLIENT_IP:-direct}"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
     depends_on:
       web: { condition: service_healthy }
+    logging: *logging
+
+  # Cloudflare Tunnel (profile "tunnel", install.sh --access tunnel): opens an OUTBOUND connection to Cloudflare
+  # (7844 TCP/UDP), publishes no port. Cloudflare dashboard: Public hostname <APP_DOMAIN> -> Service HTTP, URL caddy:80.
+  # Needs CADDY_SITE_SCHEME=http://, CADDY_CLIENT_IP=tunnel and 80/443 bound to 127.0.0.1 (Caddyfile header).
+  # TUNNEL_TOKEN = the right to run the tunnel: only passed here, never logged; leaked -> Rotate it in Cloudflare.
+  # Never --loglevel debug (logs request headers). The updater does not touch this service.
+  # Image pin from Ads-Agent-Simple docker-compose.yml (cloudflared 2026.10.3).
+  cloudflared:
+    image: cloudflare/cloudflared:2026.10.3@sha256:faa8e0a1475f137c910be6025f43c8e4092fdd35461b31e19fd1390657a1ff39
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    # image ENTRYPOINT: cloudflared --no-autoupdate
+    command: ["tunnel", "--no-autoupdate", "--metrics", "127.0.0.1:20241", "run"]
+    environment:
+      TUNNEL_TOKEN: "${TUNNEL_TOKEN:-}"
+      # auto (QUIC/UDP 7844, falls back to http2/TCP) | http2 (networks that block UDP)
+      TUNNEL_TRANSPORT_PROTOCOL: "${CLOUDFLARED_PROTOCOL:-auto}"
+    # distroless image (no shell / curl): its own readiness command
+    healthcheck:
+      test: ["CMD", "cloudflared", "tunnel", "--metrics", "127.0.0.1:20241", "ready"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    stop_grace_period: 35s
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    networks: [edge]
+    depends_on:
+      caddy: { condition: service_started }
     logging: *logging
 
   backup:
