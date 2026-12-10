@@ -9,6 +9,7 @@ import {
   PRODUCT_COLOR_CHECK,
   PRODUCT_IDENTITY,
   aspectSentence,
+  assignFreshVariations,
   assignVariations,
   buildPrompt,
   cleanUserText,
@@ -310,5 +311,29 @@ describe("buildPrompt", () => {
 
   it("is deterministic", () => {
     expect(buildPrompt(base)).toEqual(buildPrompt(base))
+  })
+})
+
+describe("assignFreshVariations", () => {
+  const list = ["a", "b", "c", "d", "e"]
+  it("uses the variations the batch has not used yet first", () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const out = assignFreshVariations(
+        list,
+        ["a", "b", "c", null],
+        2,
+        createRng(seed)
+      )
+      expect(new Set(out)).toEqual(new Set(["d", "e"]))
+    }
+  })
+  it("fills the rest from the whole list once the unused ones run out", () => {
+    const out = assignFreshVariations(list, ["a", "b", "c"], 6, createRng(3))
+    expect(out).toHaveLength(6)
+    expect(new Set(out.slice(0, 2))).toEqual(new Set(["d", "e"]))
+    expect(out.slice(2).every((v) => list.includes(v!))).toBe(true)
+  })
+  it("no variations: nulls", () => {
+    expect(assignFreshVariations([], [], 2, createRng(1))).toEqual([null, null])
   })
 })

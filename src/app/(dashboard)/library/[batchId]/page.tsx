@@ -1,5 +1,6 @@
 // Lô ảnh (/library/[batchId]) - product.md §4.4: batch facts + live progress + image grid (lightbox, multi-select,
-// zip download, Web Share on phones, share links ("Tạo link chia sẻ"), logo versions, retry / cancel / delete, "Sửa thông tin lô": name, folder, tags).
+// zip download, Web Share on phones, share links ("Tạo link chia sẻ"), logo versions, retry / cancel / delete, "Sửa thông tin lô": name, folder, tags,
+// "Tạo thêm ảnh": more images in this batch, the prompt may be edited).
 // The server renders the current state;
 // the client view polls GET /api/batches/[id]/status while the batch runs.
 import type { Metadata } from "next"
@@ -33,7 +34,8 @@ import {
   listFolders,
   listTagSuggestions,
 } from "@/server/services/batch-organize"
-import { getBatchDetail } from "@/server/services/library"
+import { extendBatchAction } from "@/server/actions/generation"
+import { getBatchDetail, listExtendTemplates } from "@/server/services/library"
 import { listLogoPresetOptions } from "@/server/services/output-versions"
 
 import { FakeModeNotice } from "@/components/app/fake-mode-notice"
@@ -55,13 +57,17 @@ export default async function BatchPage({
   if (!UUID_RE.test(batchId)) notFound()
   const batch = await getBatchDetail(user, batchId.toLowerCase())
   if (!batch) notFound()
-  const [presets, folderList, tagSuggestions] = batch.canManage
+  const [presets, folderList, tagSuggestions, templates] = batch.canManage
     ? await Promise.all([
         listLogoPresetOptions(),
         listFolders(user, { scope: "all" }),
         listTagSuggestions(user),
+        listExtendTemplates(user, batch.mode, [
+          batch.templateId,
+          batch.nextPrompt.templateId,
+        ]),
       ])
-    : [[], null, []]
+    : [[], null, [], []]
   // lg+: exactly one viewport tall (topbar 4rem + main pt 1.5rem above, 1.5rem gap below: -mb-6 takes back half of
   // main's 3rem bottom padding), so the images panel and the inspector fill the screen and scroll inside; a short
   // window (min-h) falls back to scrolling the page. Phones / tablets: normal page flow.
@@ -78,6 +84,7 @@ export default async function BatchPage({
           folderList?.folders.map((f) => ({ id: f.id, name: f.name })) ?? []
         }
         tagSuggestions={tagSuggestions}
+        templates={templates}
         actions={{
           retryItems: retryItemsAction,
           retryFailed: retryFailedAction,
@@ -89,6 +96,7 @@ export default async function BatchPage({
           selectVersion: selectVersionAction,
           updateInfo: updateBatchInfoAction,
           createFolder: createFolderAction,
+          extend: extendBatchAction,
         }}
         shareActions={{
           create: createShareLinkAction,

@@ -9,12 +9,19 @@ import {
   ASPECT_RATIOS,
   BATCH_COUNT_MAX,
   BATCH_COUNT_MIN,
+  BATCH_TOTAL_MAX,
   GENERATION_MODES,
   PROVIDER_PREFS,
 } from "@/server/db/enums"
 
 // value sets re-exported for client components (they may not import @/server/** at runtime)
-export { ASPECT_RATIOS, BATCH_COUNT_MAX, BATCH_COUNT_MIN, PROVIDER_PREFS }
+export {
+  ASPECT_RATIOS,
+  BATCH_COUNT_MAX,
+  BATCH_COUNT_MIN,
+  BATCH_TOTAL_MAX,
+  PROVIDER_PREFS,
+}
 
 /** "Ghi chú thêm" / "Mô tả" max length */
 export const GENERATION_TEXT_MAX = 1000
@@ -91,6 +98,28 @@ export const createBatchSchema = z
   })
 
 export type CreateBatchInput = z.input<typeof createBatchSchema>
+
+/**
+ * "Tạo thêm ảnh" on a batch page: N more images in the SAME batch (same photos, character, background, ratio, logo),
+ * with the template and the text of the batch or edited ones. Which of template / note / scene is required depends
+ * on the batch mode (feedback: template; compose: scene), checked by the service (and the dialog).
+ */
+export const extendBatchSchema = z.object({
+  batchId: id,
+  count: z
+    .number({ error: t.validation.count })
+    .int({ error: t.validation.count })
+    .min(BATCH_COUNT_MIN, { error: t.validation.count })
+    .max(BATCH_COUNT_MAX, { error: t.validation.count }),
+  templateId: optionalId,
+  /** "Ghi chú thêm" (feedback) */
+  note: text,
+  /** "Mô tả ảnh tạo ra" (compose) */
+  scene: text,
+})
+
+export type ExtendBatchInput = z.input<typeof extendBatchSchema>
+export type ExtendBatchValues = z.output<typeof extendBatchSchema>
 export type CreateBatchValues = z.output<typeof createBatchSchema>
 
 /**

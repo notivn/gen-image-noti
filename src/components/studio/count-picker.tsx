@@ -1,6 +1,7 @@
 "use client"
 
-// Number of images (1-20): - / value / + stepper with 44px targets + quick chips 1 / 4 / 8 / 12 / 20.
+// Number of images (1-20, or a lower `max`: "Tạo thêm ảnh" into a nearly full batch): - / value / + stepper with 44px
+// targets + quick chips 1 / 4 / 8 / 12 / 20 (those above `max` hidden).
 // The input keeps what is typed (it may be empty or out of range for a moment); a valid number updates the form
 // right away, anything else is clamped / restored on blur or Enter.
 import * as React from "react"
@@ -22,15 +23,21 @@ export function CountPicker({
   id,
   value,
   onChange,
+  max: maxProp = BATCH_COUNT_MAX,
+  layout = "panel",
 }: {
   id: string
   value: number
   onChange: (n: number) => void
+  /** upper bound (<= 20) */
+  max?: number
+  /** panel: stacked from lg (narrow settings column); inline: one row from sm (dialogs) */
+  layout?: "panel" | "inline"
 }) {
+  const max = Math.max(BATCH_COUNT_MIN, Math.min(BATCH_COUNT_MAX, maxProp))
+  const quick = QUICK_COUNTS.filter((n) => n <= max)
   const set = (n: number) =>
-    onChange(
-      Math.min(BATCH_COUNT_MAX, Math.max(BATCH_COUNT_MIN, Math.round(n)))
-    )
+    onChange(Math.min(max, Math.max(BATCH_COUNT_MIN, Math.round(n))))
   // text being typed; null = show `value`
   const [draft, setDraft] = React.useState<string | null>(null)
   function commit() {
@@ -41,7 +48,12 @@ export function CountPicker({
   }
   return (
     // from lg the picker sits in the narrow settings panel: stepper above the quick chips
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4 lg:flex-col lg:items-start lg:gap-3">
+    <div
+      className={cn(
+        "flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4",
+        layout === "panel" && "lg:flex-col lg:items-start lg:gap-3"
+      )}
+    >
       <div className="flex items-center gap-2">
         <Button
           type="button"
@@ -63,7 +75,7 @@ export function CountPicker({
           type="number"
           inputMode="numeric"
           min={BATCH_COUNT_MIN}
-          max={BATCH_COUNT_MAX}
+          max={max}
           value={draft ?? String(value)}
           onChange={(e) => {
             const raw = e.target.value
@@ -73,7 +85,7 @@ export function CountPicker({
               raw !== "" &&
               Number.isInteger(n) &&
               n >= BATCH_COUNT_MIN &&
-              n <= BATCH_COUNT_MAX
+              n <= max
             )
               onChange(n)
           }}
@@ -96,13 +108,13 @@ export function CountPicker({
             setDraft(null)
             set(value + 1)
           }}
-          disabled={value >= BATCH_COUNT_MAX}
+          disabled={value >= max}
         >
           <HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden />
         </Button>
       </div>
       <div role="group" aria-label={t.quick} className="flex flex-wrap gap-1.5">
-        {QUICK_COUNTS.map((n) => (
+        {quick.map((n) => (
           <Button
             key={n}
             type="button"

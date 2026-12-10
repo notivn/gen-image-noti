@@ -8,6 +8,10 @@ export type {
   BatchStatusPayload,
   ItemVersionView,
 } from "@/server/services/library"
+export type {
+  BatchExtraPrompt,
+  ExtendTemplateOption,
+} from "@/server/services/library"
 export type { LogoPresetOption } from "@/server/services/output-versions"
 
 /** folder choice of "Sửa thông tin lô" */
@@ -35,6 +39,8 @@ export interface BatchActions {
   createFolder: (
     input: unknown
   ) => Promise<ActionResult<{ id: string; name: string }>>
+  /** "Tạo thêm ảnh" */
+  extend: (input: unknown) => Promise<ActionResult<{ added: number }>>
 }
 
 /**

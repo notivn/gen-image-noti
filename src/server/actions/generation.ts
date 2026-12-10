@@ -1,15 +1,19 @@
 "use server"
 // Studio server action: requireUserForAction -> zod (shared schema) -> createBatch (one transaction: batch + items +
 // activity log, then one generate-item job per item). Returns the batch id; the client navigates to /library/<id>.
+// "Tạo thêm ảnh" (batch page): extendBatchAction -> extendBatch (more items in the same batch). Both share the
+// per-user hourly quota.
 import { revalidatePath } from "next/cache"
 
 import { fail, ok, type ActionResult } from "@/lib/action-result"
+import { library as tLib } from "@/lib/i18n/vi/library"
 import { studio as t } from "@/lib/i18n/vi/studio"
 import { zodFieldErrors } from "@/lib/schemas/auth"
-import { createBatchSchema } from "@/lib/schemas/generation"
+import { createBatchSchema, extendBatchSchema } from "@/lib/schemas/generation"
 import { toUserMessage } from "@/server/auth/errors"
 import { consumeQuota } from "@/server/auth/quota"
 import { requireUserForAction } from "@/server/auth/session"
+import { extendBatch } from "@/server/generation/batch-extend"
 import {
   createBatch,
   GenerationInputError,
@@ -56,5 +60,47 @@ export async function createBatchAction(
     if (e instanceof GenerationInputError)
       return fail(e.message, e.field ? { [e.field]: e.message } : undefined)
     return fail(toUserMessage(e, "generation.createBatch"))
+  }
+}
+
+/** "Tạo thêm ảnh": N more images in an existing batch (owner / admin). */
+export async function extendBatchAction(
+  input: unknown
+): Promise<ActionResult<{ added: number }>> {
+  try {
+    const s = await requireUserForAction()
+    const parsed = extendBatchSchema.safeParse(input)
+    if (!parsed.success)
+      return fail(t.validation.invalid, zodFieldErrors(parsed.error))
+    const quota = await consumeQuota(
+      "create-batch",
+      s.user.id,
+      BATCHES_PER_HOUR,
+      60 * 60_000
+    )
+    if (!quota.allowed)
+      return fail(
+        t.validation.tooManyBatches(
+          Math.max(1, Math.ceil(quota.retryAfterSec / 60))
+        )
+      )
+    const res = await extendBatch(parsed.data, {
+      id: s.user.id,
+      email: s.user.email,
+      role: s.user.role,
+    })
+    revalidatePath("/library")
+    revalidatePath("/")
+    revalidatePath(`/library/${res.batchId}`)
+    return ok(
+      { added: res.itemIds.length },
+      res.enqueueFailed
+        ? t.validation.enqueueFailed
+        : tLib.extend.submitted(res.itemIds.length)
+    )
+  } catch (e) {
+    if (e instanceof GenerationInputError)
+      return fail(e.message, e.field ? { [e.field]: e.message } : undefined)
+    return fail(toUserMessage(e, "generation.extendBatch"))
   }
 }

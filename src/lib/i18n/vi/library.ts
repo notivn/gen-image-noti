@@ -256,6 +256,35 @@ export const library = {
     recreate: "Tạo lại với cài đặt này",
     editRecreate: "Sửa mô tả và tạo lại",
     newBatch: "Tạo ảnh mới",
+    extend: "Tạo thêm ảnh",
+  },
+  /** "Tạo thêm ảnh": more images in the same batch, the prompt may be edited */
+  extend: {
+    title: "Tạo thêm ảnh vào lô",
+    description:
+      "Ảnh mới dùng lại ảnh đầu vào, tỉ lệ, nhà cung cấp và logo của lô này, nằm chung lô với các ảnh đã có.",
+    count: "Số ảnh tạo thêm",
+    countHint: (room: number, max: number) =>
+      `Lô còn chỗ cho ${room} ảnh (tối đa ${max} ảnh mỗi lô).`,
+    template: "Prompt mẫu",
+    templateHint: "Giữ mẫu đang dùng hoặc đổi sang mẫu khác cùng chế độ.",
+    templateNone: "Không dùng mẫu",
+    templateCurrent: "đang dùng",
+    templateOff: "đã tắt",
+    templateVariations: (n: number) => `${n} biến thể`,
+    edited: "Ảnh mới dùng nội dung đã sửa. Ảnh đã có giữ nguyên.",
+    reset: "Dùng nội dung ban đầu",
+    submit: (n: number) => `Tạo thêm ${n} ảnh`,
+    submitting: "Đang gửi…",
+    submitted: (n: number) => `Đã thêm ${n} ảnh vào lô, đang tạo…`,
+    full: (max: number) =>
+      `Lô đã đủ ${max} ảnh. Bấm Tạo lại với cài đặt này để bắt đầu lô mới.`,
+    tooMany: (room: number, max: number) =>
+      `Lô chỉ còn chỗ cho ${room} ảnh (tối đa ${max} ảnh mỗi lô).`,
+    /** details card: one line per edited prompt */
+    extraTitle: "Mô tả của ảnh tạo thêm",
+    extraImages: (numbers: string) => `Ảnh ${numbers}`,
+    extraNoTemplate: "Không dùng mẫu",
   },
   viewer: {
     download: "Tải về",

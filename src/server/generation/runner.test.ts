@@ -4,7 +4,7 @@ import { existsSync } from "node:fs"
 import { eq } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
-import { createBatchSchema } from "@/lib/schemas/generation"
+import { createBatchSchema, extendBatchSchema } from "@/lib/schemas/generation"
 import { studio } from "@/lib/i18n/vi/studio"
 import { db } from "@/server/db"
 import {
@@ -17,6 +17,7 @@ import { readJpegExif } from "@/server/image/exif/exif-read"
 import { getAsset, readAssetBuffer } from "@/server/storage/media-store"
 import { resolveStoragePath } from "@/server/storage/paths"
 
+import { extendBatch } from "./batch-extend"
 import { createBatch, type BatchActor } from "./batch-service"
 import type { GenerateItemJobData } from "./enqueue"
 import {
@@ -217,6 +218,25 @@ describe.skipIf(!hasDb)("runGenerateItem (DB, GATEWAY_FAKE=1)", () => {
     expect(it0.promptFinal).toContain("Image 2 shows the person.")
     expect(it0.promptFinal).toContain("Image 3 shows the background location.")
     expect(it0.promptFinal).not.toContain("close-up crop")
+  })
+
+  it("Tạo thêm ảnh with an edited note: the new item's prompt uses its own note, not the batch's", async () => {
+    only = [gemini]
+    const res = await feedbackBatch("gemini", "nữ 25 tuổi")
+    const more = await extendBatch(
+      extendBatchSchema.parse({
+        batchId: res.batchId,
+        count: 1,
+        templateId: (await batch(res.batchId)).templateId,
+        note: "nam 40 tuổi",
+      }),
+      staff
+    )
+    const out = await runGenerateItem({ itemId: more.itemIds[0]! }, ctx, deps)
+    expect(out).toMatchObject({ result: "done" })
+    const added = await item(more.itemIds[0]!)
+    expect(added.promptFinal).toContain("nam 40 tuổi")
+    expect(added.promptFinal).not.toContain("nữ 25 tuổi")
   })
 
   it("no free slot: stays queued with a neutral waiting reason and the job is sent again later", async () => {

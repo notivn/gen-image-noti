@@ -18,9 +18,9 @@ import {
 import {
   AI_PROVIDERS,
   ASPECT_RATIOS,
-  BATCH_COUNT_MAX,
   BATCH_COUNT_MIN,
   BATCH_STATUSES,
+  BATCH_TOTAL_MAX,
   GENERATION_MODES,
   ITEM_STATUSES,
   OUTPUT_VERSION_KINDS,
@@ -40,8 +40,9 @@ import { user } from "./auth"
 import { assets, backgrounds, characters, logoPresets } from "./media"
 import { promptTemplates } from "./prompts"
 
-const countRange = (col: Parameters<typeof inList>[0]) =>
-  sql`${col} between ${sql.raw(String(BATCH_COUNT_MIN))} and ${sql.raw(String(BATCH_COUNT_MAX))}`
+/** total images of a batch: one run is 1-20, "Tạo thêm ảnh" appends runs up to BATCH_TOTAL_MAX */
+const totalRange = (col: Parameters<typeof inList>[0]) =>
+  sql`${col} between ${sql.raw(String(BATCH_COUNT_MIN))} and ${sql.raw(String(BATCH_TOTAL_MAX))}`
 
 /** Folders of the library ("Thư mục"), shared by the whole team. Names are unique case-insensitively. */
 export const batchFolders = pgTable(
@@ -127,7 +128,7 @@ export const generationBatches = pgTable(
       "generation_batches_provider_chk",
       inList(t.providerPref, PROVIDER_PREFS)
     ),
-    check("generation_batches_count_chk", countRange(t.count)),
+    check("generation_batches_count_chk", totalRange(t.count)),
     check(
       "generation_batches_name_chk",
       sql`${t.name} is null or char_length(${t.name}) between 1 and 120`
@@ -179,10 +180,20 @@ export const generationItems = pgTable(
     batchId: uuid("batch_id")
       .notNull()
       .references(() => generationBatches.id, { onDelete: "cascade" }),
-    /** 0..19 */
+    /** position in the batch (0-based, gaps after deletes; "Tạo thêm ảnh" appends after the highest) */
     idx: integer("idx").notNull(),
     status: text("status").notNull().default("queued"),
     variation: text("variation"),
+    /**
+     * "Tạo thêm ảnh" with an edited prompt: true = template_id / user_note / scene_text below replace the batch's for
+     * this item (even when null); false = the item uses the batch's (every item of the first run)
+     */
+    promptOverride: boolean("prompt_override").notNull().default(false),
+    templateId: uuid("template_id").references(() => promptTemplates.id, {
+      onDelete: "set null",
+    }),
+    userNote: text("user_note"),
+    sceneText: text("scene_text"),
     /** final prompt sent to the gateway (no image data) */
     promptFinal: text("prompt_final"),
     provider: text("provider"),
@@ -227,10 +238,7 @@ export const generationItems = pgTable(
       "generation_items_provider_chk",
       nullOrInList(t.provider, AI_PROVIDERS)
     ),
-    check(
-      "generation_items_idx_chk",
-      sql`${t.idx} >= 0 and ${t.idx} < ${sql.raw(String(BATCH_COUNT_MAX))}`
-    ),
+    check("generation_items_idx_chk", sql`${t.idx} >= 0`),
     check("generation_items_attempts_chk", sql`${t.attempts} >= 0`),
     uniqueIndex("generation_items_batch_idx_uq").on(t.batchId, t.idx),
     index("generation_items_status_idx")
@@ -239,6 +247,7 @@ export const generationItems = pgTable(
     index("generation_items_account_idx").on(t.aiAccountId),
     index("generation_items_output_idx").on(t.outputAssetId),
     index("generation_items_logo_idx").on(t.logoPresetId),
+    index("generation_items_template_idx").on(t.templateId),
   ]
 )
 

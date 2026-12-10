@@ -77,7 +77,8 @@ Ghép ảnh đồ vật với ảnh nhân vật thành ảnh người đang dùn
 - **Thư viện** liệt kê các lô: 4 ảnh đầu, chế độ, prompt mẫu, số ảnh xong, người tạo.
 - Lọc theo chế độ, trạng thái, **Của tôi** / **Cả đội** (nếu công ty cho xem ảnh cả đội), tìm theo prompt mẫu hoặc ghi chú.
 - Mở một lô: bấm **Chi tiết lô** để xem ảnh gốc, ảnh đồ vật, nhân vật, ghi chú đã dùng.
-- **Tạo thêm giống lô này**: tạo thêm ảnh với đúng thiết lập cũ, chỉ cần nhập số lượng.
+- **Tạo thêm ảnh** (nút đỏ khi lô đã xong, hoặc menu **Thêm**): tạo thêm ảnh **ngay trong lô này**, dùng lại ảnh gốc / ảnh đồ vật, nhân vật, ảnh nền, tỉ lệ, nhà cung cấp và logo của lô. Chọn số ảnh, có thể đổi **Prompt mẫu** và sửa **Ghi chú thêm** (Feedback) hoặc **Mô tả ảnh tạo ra** (Ghép UGC). Nội dung đã sửa chỉ áp cho ảnh mới; **Chi tiết lô** ghi rõ ảnh số mấy dùng mô tả nào. Mỗi lô chứa tối đa 100 ảnh.
+- **Tạo lại với cài đặt này** (menu **Thêm**): mở trang Tạo ảnh với thiết lập của lô để tạo một **lô mới**.
 
 ## Xem ảnh phóng to
 

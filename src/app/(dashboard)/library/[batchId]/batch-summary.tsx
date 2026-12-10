@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/collapsible"
 import { Progress } from "@/components/ui/progress"
 import { formatDate, formatTime } from "@/lib/format"
+import { numberRanges } from "@/lib/number-ranges"
 import { library as t } from "@/lib/i18n/vi/library"
 
 import type { BatchDetail, BatchItemView } from "./types"
@@ -377,6 +378,32 @@ export function BatchSummary({
                 </Fact>
               )}
             </dl>
+          )}
+          {batch.extraPrompts.length > 0 && (
+            <div className="flex flex-col gap-2">
+              <p className="text-[13px] leading-5 text-muted-foreground">
+                {t.extend.extraTitle}
+              </p>
+              <ul className="flex flex-col gap-2">
+                {batch.extraPrompts.map((p) => (
+                  <li
+                    key={p.numbers.join(",")}
+                    className="flex flex-col gap-0.5 rounded-xl bg-muted/60 px-3 py-2 text-sm leading-5"
+                  >
+                    <span className="text-[13px] font-medium text-muted-foreground tabular-nums">
+                      {t.extend.extraImages(numberRanges(p.numbers))}
+                      {" · "}
+                      {p.templateName ?? t.extend.extraNoTemplate}
+                    </span>
+                    {(p.scene || p.note) && (
+                      <span className="whitespace-pre-line">
+                        {p.scene || p.note}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
           {inputs.length > 0 && (
             <div className="flex flex-col gap-2">

@@ -111,6 +111,7 @@ export const account = {
       "ai_account.delete": "Xoá tài khoản AI",
       "ai_account.reconnect": "Kết nối lại tài khoản AI",
       "batch.create": "Tạo lô ảnh",
+      "batch.extend": "Tạo thêm ảnh vào lô",
       "batch.cancel": "Huỷ lô ảnh",
       "batch.delete": "Xoá lô ảnh",
       "batch.rename": "Đổi tên lô ảnh",

@@ -70,9 +70,11 @@ export type OutputVersionKind = (typeof OUTPUT_VERSION_KINDS)[number]
 export const SHARE_LINK_MODES = ["account", "public", "password"] as const
 export type ShareLinkMode = (typeof SHARE_LINK_MODES)[number]
 
-/** batch size limits (product.md §4.1) */
+/** batch size limits (product.md §4.1): images per run (Tạo ảnh, "Tạo thêm ảnh") */
 export const BATCH_COUNT_MIN = 1
 export const BATCH_COUNT_MAX = 20
+/** images one batch may hold in total ("Tạo thêm ảnh" appends runs to a finished batch) */
+export const BATCH_TOTAL_MAX = 100
 
 export const UPDATE_REQUEST_STATUSES = [
   "pending",
@@ -121,6 +123,7 @@ export const ACTIVITY_ACTIONS = [
   "ai_account.reconnect",
   // library / generation
   "batch.create",
+  "batch.extend",
   "batch.cancel",
   "batch.delete",
   "batch.rename",

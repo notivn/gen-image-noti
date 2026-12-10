@@ -207,6 +207,7 @@ interface ItemContext {
   batchCreatedAt: Date
   mode: GenerationMode
   ownerId: string
+  /** effective prompt inputs: the item's own when it has prompt_override ("Tạo thêm ảnh"), else the batch's */
   templateId: string | null
   userNote: string | null
   sceneText: string | null
@@ -242,6 +243,10 @@ async function loadItem(itemId: string): Promise<ItemContext | null> {
       templateId: generationBatches.templateId,
       userNote: generationBatches.userNote,
       sceneText: generationBatches.sceneText,
+      promptOverride: generationItems.promptOverride,
+      itemTemplateId: generationItems.templateId,
+      itemUserNote: generationItems.userNote,
+      itemSceneText: generationItems.sceneText,
       aspect: generationBatches.aspect,
       providerPref: generationBatches.providerPref,
       logoPresetId: generationBatches.logoPresetId,
@@ -260,9 +265,24 @@ async function loadItem(itemId: string): Promise<ItemContext | null> {
     )
     .where(eq(generationItems.id, itemId))
   if (!row) return null
-  const { deletedAt, ...rest } = row
+  const {
+    deletedAt,
+    promptOverride,
+    itemTemplateId,
+    itemUserNote,
+    itemSceneText,
+    ...rest
+  } = row
   return {
     ...rest,
+    // "Tạo thêm ảnh" with an edited prompt: the item's own template / text replace the batch's (even when null)
+    ...(promptOverride
+      ? {
+          templateId: itemTemplateId,
+          userNote: itemUserNote,
+          sceneText: itemSceneText,
+        }
+      : {}),
     mode: rest.mode as GenerationMode,
     aspect: rest.aspect as AspectRatio,
     providerPref: rest.providerPref as ProviderPref,

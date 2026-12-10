@@ -87,6 +87,26 @@ export function assignVariations(
   return out
 }
 
+/**
+ * "Tạo thêm ảnh": like assignVariations, but the variations the batch has NOT used yet come first (shuffled), so a
+ * new run of the same template shows new scenes before any repeat. Beyond those, assignVariations fills the rest.
+ */
+export function assignFreshVariations(
+  variations: readonly string[],
+  used: readonly (string | null)[],
+  count: number,
+  rng: () => number
+): (string | null)[] {
+  const unique = [...new Set(variations.map((v) => v.trim()).filter(Boolean))]
+  const seen = new Set(used.map((v) => v?.trim()).filter(Boolean))
+  const fresh = shuffle(
+    unique.filter((v) => !seen.has(v)),
+    rng
+  ).slice(0, count)
+  if (fresh.length === count) return fresh
+  return [...fresh, ...assignVariations(unique, count - fresh.length, rng)]
+}
+
 /** Collapse whitespace runs inside one line and trim; keeps line breaks the admin wrote. */
 function tidy(text: string): string {
   return text

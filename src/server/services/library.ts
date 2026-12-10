@@ -177,6 +177,19 @@ export interface BatchDetail extends BatchCard {
   logoPresetName: string | null
   finishedAt: string | null
   items: BatchItemView[]
+  /** "Tạo thêm ảnh" runs with an edited prompt, oldest first (the batch's own prompt is above) */
+  extraPrompts: BatchExtraPrompt[]
+  /** what "Tạo thêm ảnh" starts from: the prompt of the newest image (an edited one, or the batch's) */
+  nextPrompt: { templateId: string | null; note: string; scene: string }
+}
+
+/** One edited prompt of "Tạo thêm ảnh" and the images (1-based numbers) made with it. */
+export interface BatchExtraPrompt {
+  templateId: string | null
+  templateName: string | null
+  note: string | null
+  scene: string | null
+  numbers: number[]
 }
 
 export interface BatchStatusItem {
@@ -967,6 +980,7 @@ export async function getBatchDetail(
     const same = v.versions.find((h) => h.outputAssetId === v.outputAssetId)
     if (same) v.currentVersion = same.id
   }
+  const { extraPrompts, newest } = await batchPrompts(batchId, tx)
   const thumbs = views
     .filter((i) => i.status === "done" && i.thumbAssetId)
     .slice(0, 4)
@@ -1002,7 +1016,99 @@ export async function getBatchDetail(
     logoPresetName: preset?.name ?? null,
     finishedAt: row.finishedAt ? row.finishedAt.toISOString() : null,
     items: views,
+    extraPrompts,
+    nextPrompt: newest?.promptOverride
+      ? {
+          templateId: newest.templateId,
+          note: newest.userNote ?? "",
+          scene: newest.sceneText ?? "",
+        }
+      : {
+          templateId: row.templateId,
+          note: row.userNote ?? "",
+          scene: row.sceneText ?? "",
+        },
   }
+}
+
+/** Edited prompts of "Tạo thêm ảnh" (grouped, oldest first) + the newest item's own prompt. */
+async function batchPrompts(batchId: string, tx: DbOrTx) {
+  const rows = await tx
+    .select({
+      idx: generationItems.idx,
+      promptOverride: generationItems.promptOverride,
+      templateId: generationItems.templateId,
+      templateName: promptTemplates.name,
+      userNote: generationItems.userNote,
+      sceneText: generationItems.sceneText,
+    })
+    .from(generationItems)
+    .leftJoin(
+      promptTemplates,
+      eq(promptTemplates.id, generationItems.templateId)
+    )
+    .where(eq(generationItems.batchId, batchId))
+    .orderBy(asc(generationItems.idx))
+  const groups = new Map<string, BatchExtraPrompt>()
+  for (const r of rows) {
+    if (!r.promptOverride) continue
+    const key = JSON.stringify([r.templateId, r.userNote, r.sceneText])
+    const g = groups.get(key)
+    if (g) g.numbers.push(r.idx + 1)
+    else
+      groups.set(key, {
+        templateId: r.templateId,
+        templateName: r.templateName,
+        note: r.userNote,
+        scene: r.sceneText,
+        numbers: [r.idx + 1],
+      })
+  }
+  return { extraPrompts: [...groups.values()], newest: rows.at(-1) ?? null }
+}
+
+/** Templates "Tạo thêm ảnh" may switch to: same mode, active (admins: all), plus the batch's own even when off. */
+export async function listExtendTemplates(
+  viewer: LibraryViewer,
+  mode: GenerationMode,
+  keepIds: (string | null)[],
+  tx: DbOrTx = db
+): Promise<ExtendTemplateOption[]> {
+  const keep = keepIds.filter((v): v is string => !!v)
+  const rows = await tx
+    .select({
+      id: promptTemplates.id,
+      name: promptTemplates.name,
+      active: promptTemplates.active,
+      variationCount: sql<number>`coalesce(cardinality(${promptTemplates.variations}), 0)::int`,
+    })
+    .from(promptTemplates)
+    .where(
+      and(
+        eq(promptTemplates.mode, mode),
+        viewer.role === "admin"
+          ? undefined
+          : keep.length > 0
+            ? or(
+                eq(promptTemplates.active, true),
+                inArray(promptTemplates.id, keep)
+              )
+            : eq(promptTemplates.active, true)
+      )
+    )
+    .orderBy(
+      desc(promptTemplates.active),
+      asc(promptTemplates.sort),
+      asc(promptTemplates.name)
+    )
+  return rows
+}
+
+export interface ExtendTemplateOption {
+  id: string
+  name: string
+  active: boolean
+  variationCount: number
 }
 
 // ---------------------------------------------------------------------------------------------------------------
