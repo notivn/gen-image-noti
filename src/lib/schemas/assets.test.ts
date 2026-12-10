@@ -97,8 +97,8 @@ describe("logoPresetSchema", () => {
   const preset = {
     name: "Logo góc phải",
     assetId: UUID,
-    row: 5,
-    col: 5,
+    x: 11 / 12,
+    y: 11 / 12,
     opacity: 0.9,
     scale: 0.8,
     padding: 0.1,
@@ -109,16 +109,21 @@ describe("logoPresetSchema", () => {
     expect(logoPresetSchema.safeParse(preset).success).toBe(true)
   })
 
-  it("cells are 0..5 integers", () => {
-    expect(logoPresetSchema.safeParse({ ...preset, row: 6 }).success).toBe(
-      false
-    )
-    expect(logoPresetSchema.safeParse({ ...preset, col: -1 }).success).toBe(
-      false
-    )
-    expect(logoPresetSchema.safeParse({ ...preset, col: 2.5 }).success).toBe(
-      false
-    )
+  it("free center: x / y are fractions 0..1 (edges and between two cells allowed)", () => {
+    for (const ok of [
+      { x: 0, y: 1 },
+      { x: 0.5, y: 0.5 },
+      { x: 2 / 6, y: 0.25 },
+    ])
+      expect(logoPresetSchema.safeParse({ ...preset, ...ok }).success).toBe(
+        true
+      )
+    for (const bad of [{ x: 1.01 }, { y: -0.01 }, { x: Number.NaN }])
+      expect(logoPresetSchema.safeParse({ ...preset, ...bad }).success).toBe(
+        false
+      )
+    const { x: _x, ...noX } = preset
+    expect(logoPresetSchema.safeParse(noX).success).toBe(false)
   })
 
   it("opacity 5-100%, scale 10-100%, padding 0-40% (the stricter logo-grid cap)", () => {

@@ -6,6 +6,7 @@ import { Controller, useForm } from "react-hook-form"
 import { toast } from "sonner"
 
 import { FieldGrid } from "@/components/app"
+import { PanelRow } from "@/components/app/panel"
 import { Button } from "@/components/ui/button"
 import {
   Field,
@@ -59,29 +60,25 @@ export function ProfileForm({
 
   return (
     <div className="flex flex-col gap-5">
-      {/* identity: who you are signed in as (email + role are not editable) */}
-      <div className="flex items-center gap-3 rounded-2xl bg-muted/50 p-3.5 sm:gap-4 sm:p-4">
-        <UserAvatar
-          name={name}
-          email={email}
-          admin={role === "admin"}
-          className="size-12 text-sm"
+      {/* identity: who you are signed in as (email + role are not editable); the Tạo ảnh slot row look */}
+      <div className="flex flex-col gap-1.5">
+        <PanelRow
+          media={
+            <UserAvatar
+              name={name}
+              email={email}
+              admin={role === "admin"}
+              className="size-12 text-sm"
+            />
+          }
+          title={name || email}
+          badges={<RoleBadge role={role} />}
+          meta={<span data-testid="profile-email">{email}</span>}
         />
-        <div className="min-w-0 flex-1">
-          <p className="truncate leading-5 font-medium">{name || email}</p>
-          <p
-            className="truncate text-[13px] leading-5 text-muted-foreground"
-            data-testid="profile-email"
-          >
-            {email}
-          </p>
-          <RoleBadge role={role} className="mt-1.5 sm:hidden" />
-        </div>
-        <RoleBadge role={role} className="hidden shrink-0 sm:inline-flex" />
+        <p className="text-[13px] text-pretty text-muted-foreground">
+          {t.emailHint}
+        </p>
       </div>
-      <p className="-mt-2 text-[13px] text-pretty text-muted-foreground">
-        {t.emailHint}
-      </p>
 
       <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
         <FieldGroup className="gap-4">
@@ -110,7 +107,7 @@ export function ProfileForm({
           <Button
             type="submit"
             variant="brand"
-            className="h-10 w-full sm:w-auto"
+            className="h-10 w-full px-5 sm:w-auto"
             disabled={pending || !form.formState.isDirty}
           >
             {pending && <Spinner aria-hidden />}

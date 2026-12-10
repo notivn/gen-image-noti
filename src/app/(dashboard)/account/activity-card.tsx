@@ -15,13 +15,7 @@ import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
 import { cn } from "cn"
 
 import { RelativeTime, ToneBadge } from "@/components/app"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
+import { Panel } from "@/components/app/panel"
 import { formatIp } from "@/lib/format-ip"
 import { account as tAccount } from "@/lib/i18n/vi/account"
 
@@ -67,16 +61,26 @@ function iconFor(action: string, failure: boolean): IconSvgElement {
   return Clock01Icon
 }
 
-/** "Hoạt động của tôi": last N actions as a timeline-style list (label · failure badge / device · IP / relative time). */
+/**
+ * "Hoạt động của tôi": last N actions as a timeline-style list (label · failure badge / device · IP / relative time).
+ * A Panel (Tạo ảnh look); on xl it is the middle column, capped to the screen height with the list scrolling inside.
+ */
 export function ActivityCard({ items }: { items: ActivityItem[] }) {
   const t = tAccount.activity
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t.title}</CardTitle>
-        <CardDescription>{t.description}</CardDescription>
-      </CardHeader>
-      <CardContent>
+    <Panel
+      title={t.title}
+      hint={t.description}
+      className="xl:max-h-[calc(100dvh-var(--app-topbar-offset,0px)-9rem)]"
+      bodyClassName="p-0 lg:p-0"
+    >
+      <div
+        // keyboard users can scroll the capped list (xl)
+        tabIndex={0}
+        role="region"
+        aria-label={t.title}
+        className="min-h-0 flex-1 p-4 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset lg:p-5 xl:overflow-y-auto"
+      >
         {items.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t.empty}</p>
         ) : (
@@ -130,7 +134,7 @@ export function ActivityCard({ items }: { items: ActivityItem[] }) {
             })}
           </ol>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </Panel>
   )
 }

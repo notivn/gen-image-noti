@@ -1,10 +1,11 @@
-// Logo presets of the Kho (product.md §4.5): a `logo` asset + its place on the 6x6 grid, opacity, scale, padding, and
+// Logo presets of the Kho (product.md §4.5): a `logo` asset + its free position on the image (center x / y, nearest
+// 6x6 cell kept for labels and older code), opacity, scale, padding, and
 // at most one default preset. Replacing / deleting keeps the old logo asset (output_versions snapshots point at it).
 // Admin-only writes (open-questions.md #4: staff do not add logos). Framework-free; every
 // write takes the caller's transaction and writes its activity_log row in it.
 import { and, asc, desc, eq, isNull, ne } from "drizzle-orm"
 
-import type { LogoPlacement } from "@/lib/logo-grid"
+import { nearestCell, roundUnit, type LogoPlacement } from "@/lib/logo-grid"
 import type { ActivityActor } from "@/server/audit/activity"
 import { logActivity } from "@/server/audit/activity"
 import { UserFacingError } from "@/server/auth/errors"
@@ -23,8 +24,12 @@ export interface LogoPresetItem {
   /** intrinsic size of the stored (trimmed) logo PNG */
   logoWidth: number
   logoHeight: number
+  /** nearest 6x6 cell of the logo center */
   row: number
   col: number
+  /** logo center, fraction of the image; null = centered in cell (row, col) (presets saved before free placement) */
+  x: number | null
+  y: number | null
   opacity: number
   scale: number
   padding: number
@@ -32,17 +37,18 @@ export interface LogoPresetItem {
   updatedAt: string
 }
 
-/** Placement of a preset as used by src/lib/logo-grid.ts and src/server/image/logo.ts. */
+/** Placement of an editor / preview input as used by src/lib/logo-grid.ts and src/server/image/logo.ts. */
 export function presetPlacement(p: {
-  row: number
-  col: number
+  x: number
+  y: number
   opacity: number
   scale: number
   padding: number
 }): LogoPlacement {
   return {
-    row: p.row,
-    col: p.col,
+    ...nearestCell(p.x, p.y),
+    x: roundUnit(p.x),
+    y: roundUnit(p.y),
     opacity: p.opacity,
     scale: p.scale,
     padding: Math.min(0.4, p.padding),
@@ -57,6 +63,8 @@ const presetColumns = {
   logoHeight: assets.height,
   row: logoPresets.cellRow,
   col: logoPresets.cellCol,
+  x: logoPresets.posX,
+  y: logoPresets.posY,
   opacity: logoPresets.opacity,
   scale: logoPresets.scale,
   padding: logoPresets.padding,
@@ -141,11 +149,14 @@ async function clearDefault(tx: DbOrTx, exceptId?: string) {
 }
 
 function values(input: LogoPresetInput) {
+  const cell = nearestCell(input.x, input.y)
   return {
     name: input.name,
     assetId: input.assetId,
-    cellRow: input.row,
-    cellCol: input.col,
+    cellRow: cell.row,
+    cellCol: cell.col,
+    posX: roundUnit(input.x),
+    posY: roundUnit(input.y),
     opacity: input.opacity,
     scale: input.scale,
     padding: input.padding,
@@ -169,7 +180,7 @@ export async function createLogoPreset(
     action: "logo_preset.create",
     target: { type: "logo_preset", id: row!.id, label: input.name },
     metadata: {
-      cell: [input.row, input.col],
+      position: [roundUnit(input.x), roundUnit(input.y)],
       opacity: input.opacity,
       scale: input.scale,
       padding: input.padding,
@@ -197,6 +208,8 @@ export async function updateLogoPreset(
     assetId: row.assetId,
     cellRow: row.cellRow,
     cellCol: row.cellCol,
+    posX: row.posX,
+    posY: row.posY,
     opacity: row.opacity,
     scale: row.scale,
     padding: row.padding,

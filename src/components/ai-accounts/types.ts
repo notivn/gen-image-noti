@@ -33,18 +33,26 @@ export interface AccountView {
   lastError: string | null
   /** ChatGPT: live pool data (null when the gateway was not read) */
   quota: QuotaView | null
-  /** Gemini: live instance data (null when not configured any more) */
-  gemini: GeminiInstanceView | null
+  /** Gemini: live account data from the gateway (null when the gateway list was not read) */
+  gemini: GeminiLiveView | null
 }
 
-export interface GeminiInstanceView {
-  reachable: boolean
+export interface GeminiLiveView {
   ready: boolean
-  hasCookie: boolean | null
-  models: string[]
+  state: "ready" | "starting" | "error" | "disabled"
   lastError: string | null
+  hasPsidts: boolean
+}
+
+export interface GeminiGatewayView {
+  /** gateway address + GEMINI_GATEWAY_API_KEY set */
+  configured: boolean
+  /** GEMINI_GATEWAY_ADMIN_PASSWORD set (accounts can be added) */
   adminConfigured: boolean
+  /** health + account list read */
+  reachable: boolean
   error: string | null
+  models: string[]
 }
 
 export interface ChatgptGatewayView {
@@ -60,8 +68,7 @@ export interface ChatgptGatewayView {
 export interface AiAccountsViewData {
   fake: boolean
   chatgpt: ChatgptGatewayView
-  geminiConfigured: boolean
-  geminiExtension: boolean
+  gemini: GeminiGatewayView
   accounts: AccountView[]
   actorTwoFactor: boolean
 }
@@ -70,11 +77,6 @@ export interface OAuthStartView {
   sessionId: string
   authorizeUrl: string
   expiresAt: string
-}
-
-export interface ExtensionView {
-  token: string
-  endpoint: string
 }
 
 export interface AiAccountActions {
@@ -101,7 +103,8 @@ export interface AiAccountActions {
     input: unknown
   ) => Promise<ActionResult<{ expiresAt: string | null; pending: boolean }>>
   remove: (input: unknown) => Promise<ActionResult>
+  addGemini: (input: unknown) => Promise<ActionResult<{ accountId: string }>>
   setGeminiCookie: (input: unknown) => Promise<ActionResult>
   reconnectGemini: (input: unknown) => Promise<ActionResult>
-  geminiExtension: (input: unknown) => Promise<ActionResult<ExtensionView>>
+  removeGemini: (input: unknown) => Promise<ActionResult>
 }

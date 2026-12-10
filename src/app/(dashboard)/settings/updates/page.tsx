@@ -18,7 +18,7 @@ export default async function UpdatesPage() {
   const { user } = await requireAdmin()
   const status = await getUpdateStatus(user)
   return (
-    <div className="flex w-full max-w-5xl flex-col">
+    <div className="flex w-full flex-col">
       <UpdatesView
         initial={status}
         twoFactorEnabled={user.twoFactorEnabled}

@@ -1,5 +1,5 @@
-// UGC reference images: highlight (red outline + 25% tint, outside darkened)
-// and crop (mask bbox + 10% margin).
+// UGC reference images: highlight (red outline, object pixels untouched,
+// outside darkened) and crop (mask bbox + 10% margin).
 import sharp from "sharp"
 import { describe, expect, it } from "vitest"
 
@@ -76,19 +76,15 @@ describe("buildProductRefs", () => {
     ).toBeNull()
   })
 
-  it("highlight: tinted inside, red ring on the border, darker outside", async () => {
+  it("highlight: original colors inside, red ring on the border, darker outside", async () => {
     const refs = await buildProductRefs(await product(), await rectMask())
     expect(refs).not.toBeNull()
     const meta = await sharp(refs!.highlight).metadata()
     expect(refs!.mime).toBe("image/jpeg")
     expect([meta.format, meta.width, meta.height]).toEqual(["jpeg", W, H])
 
-    // Inside: 0.75 * 120 + 0.25 * 235 = 148.75 red, 0.75 * 200 + 0.25 * 28 = 157 green.
-    const inside = await px(refs!.highlight, 150, 140)
-    expect(inside[0]).toBeGreaterThan(140)
-    expect(inside[0]).toBeLessThan(158)
-    expect(inside[1]).toBeGreaterThan(150)
-    expect(inside[1]).toBeLessThan(165)
+    // Inside: the product's own color, never tinted (color fidelity).
+    near(await px(refs!.highlight, 150, 140), [120, 200, 120])
     // Ring just outside the left edge.
     const ring = await px(refs!.highlight, 98, 140)
     near(ring, [235, 28, 36], 10)

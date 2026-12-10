@@ -1,10 +1,13 @@
-// Library filters (URL search params), the ?items= list of the zip route and the batch name / folder / tag schemas.
+// Library filters (URL search params), the ?items= list of the zip route, the batch name / folder / tag schemas and
+// the bulk delete ids.
 import { describe, expect, it } from "vitest"
 
 import {
   addTags,
   applyLogoSchema,
+  batchIdsSchema,
   batchNameSchema,
+  BULK_DELETE_BATCHES_MAX,
   batchTagsSchema,
   folderNameSchema,
   hasActiveFilters,
@@ -212,18 +215,41 @@ describe("applyLogoSchema", () => {
       applyLogoSchema.safeParse({
         itemIds: [ID1],
         presetId: ID1,
-        override: { row: 0, col: 5, opacity: 0.5 },
+        override: { x: 0.5, y: 0.95, opacity: 0.5 },
       }).success
     ).toBe(true)
     expect(
       applyLogoSchema.safeParse({
         itemIds: [ID1],
         presetId: ID1,
-        override: { row: 6, col: 0, opacity: 1 },
+        override: { x: 1.2, y: 0, opacity: 1 },
       }).success
     ).toBe(false)
     expect(
       applyLogoSchema.safeParse({ itemIds: [], presetId: ID1 }).success
     ).toBe(false)
+  })
+})
+
+describe("bulk delete of batches", () => {
+  it("lower-cases and de-duplicates the ids", () => {
+    expect(
+      batchIdsSchema.parse({ batchIds: [ID1, ID2, ID2.toLowerCase(), ID1] })
+    ).toEqual({ batchIds: [ID1, ID2.toLowerCase()] })
+  })
+
+  it("needs 1..100 valid ids", () => {
+    const empty = batchIdsSchema.safeParse({ batchIds: [] })
+    expect(empty.success).toBe(false)
+    expect(empty.error?.issues[0]?.message).toBe("Chọn ít nhất một lô.")
+    const many = Array.from(
+      { length: BULK_DELETE_BATCHES_MAX + 1 },
+      (_, i) => `0193a4b2-7c00-7000-8000-${String(i).padStart(12, "0")}`
+    )
+    expect(batchIdsSchema.safeParse({ batchIds: many }).success).toBe(false)
+    expect(
+      batchIdsSchema.safeParse({ batchIds: many.slice(0, 100) }).success
+    ).toBe(true)
+    expect(batchIdsSchema.safeParse({ batchIds: ["nope"] }).success).toBe(false)
   })
 })

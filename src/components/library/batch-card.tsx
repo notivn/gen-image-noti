@@ -48,7 +48,7 @@ function Media({ batch }: { batch: BatchCardData }) {
   if (ids.length === 0) {
     // no result yet (running, failed, cancelled): show what the batch started from instead of an empty box
     return (
-      <div className="relative aspect-square w-full overflow-hidden rounded-2xl bg-muted">
+      <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-muted">
         {batch.inputAssetId ? (
           <div
             className={cn(
@@ -84,7 +84,7 @@ function Media({ batch }: { batch: BatchCardData }) {
     <div className="relative">
       <div
         className={cn(
-          "grid aspect-square w-full gap-1 overflow-hidden rounded-2xl bg-muted",
+          "grid aspect-square w-full gap-1 overflow-hidden rounded-xl bg-muted",
           ids.length > 1 && "grid-cols-2"
         )}
       >
@@ -96,7 +96,7 @@ function Media({ batch }: { batch: BatchCardData }) {
       </div>
       {batch.inputAssetId && (
         // the photo the batch started from, small (results first)
-        <div className="absolute bottom-2 left-2 size-12 overflow-hidden rounded-xl bg-muted shadow-sm ring-2 ring-card">
+        <div className="absolute bottom-2 left-2 size-12 overflow-hidden rounded-lg bg-muted shadow-sm ring-2 ring-card">
           <Thumb id={batch.inputAssetId} sizes="48px" />
         </div>
       )}
@@ -121,28 +121,27 @@ export function BatchCard({
   const running = !isTerminalBatch(batch.status)
   const failure = !running ? batch.failure : null
   return (
-    <div className="group relative flex h-full flex-col gap-3 rounded-3xl border bg-card p-3 transition-colors hover:bg-muted/40 has-[[data-card-link]:focus-visible]:ring-[3px] has-[[data-card-link]:focus-visible]:ring-ring/50">
+    // flat tile (no frame of its own): the thumbnails + text, a soft background on hover / focus
+    <div className="group relative flex h-full flex-col gap-2.5 rounded-2xl p-2 transition-colors hover:bg-muted/60 has-[[data-card-link]:focus-visible]:bg-muted/60 has-[[data-card-link]:focus-visible]:ring-[3px] has-[[data-card-link]:focus-visible]:ring-ring/50">
       <Media batch={batch} />
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5 px-1 pb-1">
-        {/* narrow cards (3 columns on Tổng quan): the badge wraps under the title instead of squeezing it */}
-        <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
-          <p className="line-clamp-2 min-w-0 flex-1 basis-40 text-sm leading-5 font-medium break-words">
-            <Link
-              href={`/library/${batch.id}`}
-              aria-label={t.card.open(title)}
-              data-card-link=""
-              className="outline-none after:absolute after:inset-0 after:rounded-3xl"
-            >
-              {title}
-            </Link>
-          </p>
+      <div className="flex min-w-0 flex-1 flex-col gap-1 px-1 pb-0.5">
+        <p className="line-clamp-2 text-sm leading-5 font-medium break-words">
+          <Link
+            href={`/library/${batch.id}`}
+            aria-label={t.card.open(title)}
+            data-card-link=""
+            className="outline-none after:absolute after:inset-0 after:rounded-2xl"
+          >
+            {title}
+          </Link>
+        </p>
+        {/* status first, then mode and progress: one line on every tile width */}
+        <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] leading-5 text-muted-foreground">
           <StatusBadge
             kind="batch"
             status={batch.status}
-            className="shrink-0"
+            className="mr-0.5 shrink-0"
           />
-        </div>
-        <p className="flex flex-wrap items-center gap-x-1.5 text-[13px] leading-5 text-muted-foreground">
           <span>{t.modes[batch.mode]}</span>
           <span aria-hidden>·</span>
           <span className="tabular-nums">
@@ -244,25 +243,31 @@ export function BatchCard({
             <BatchTagChips tags={batch.tags} />
           </div>
         )}
-        <p className="mt-auto flex flex-wrap items-center gap-x-1.5 text-[13px] leading-5 text-muted-foreground">
-          <BatchCreatedAt value={batch.createdAt} timeZone={timeZone} />
-          <span aria-hidden>·</span>
-          <RelativeTime value={batch.createdAt} />
+        {/* date · relative time (each part kept whole, a wrap never starts with "·"), the owner on its own line */}
+        <div className="mt-auto flex min-w-0 flex-col text-[13px] leading-5 text-muted-foreground">
+          <p className="flex flex-wrap items-center gap-x-1.5">
+            <span className="whitespace-nowrap">
+              <BatchCreatedAt value={batch.createdAt} timeZone={timeZone} />
+              <span aria-hidden> ·</span>
+            </span>
+            <span className="whitespace-nowrap">
+              <RelativeTime value={batch.createdAt} />
+            </span>
+          </p>
           {showOwner && batch.ownerName && (
-            <>
-              <span aria-hidden>·</span>
-              <span className="min-w-0 truncate">
-                {t.card.by(batch.ownerName)}
-              </span>
-            </>
+            <p className="truncate">{t.card.by(batch.ownerName)}</p>
           )}
-        </p>
+        </div>
       </div>
     </div>
   )
 }
 
-/** Responsive grid for BatchCard: 1 column on phones (product.md §4.4), up to 4 on wide screens. */
+/**
+ * Responsive grid for BatchCard: 1 column on phones (product.md §4.4), then as many ~13-17rem columns as its area is
+ * wide (container query: the same grid sits in the wide Thư viện results and the Tổng quan main column), up to 8.
+ * The flat tiles carry their own p-2 (hover background): the -m-2 lines their thumbnails up with the surrounding edge.
+ */
 export function BatchGrid({
   children,
   label,
@@ -271,11 +276,13 @@ export function BatchGrid({
   label: string
 }) {
   return (
-    <ul
-      aria-label={label}
-      className="grid grid-cols-1 gap-4 min-[480px]:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"
-    >
-      {children}
-    </ul>
+    <div className="@container -m-2">
+      <ul
+        aria-label={label}
+        className="grid grid-cols-1 gap-x-1 gap-y-2 lg:gap-x-2 @md:grid-cols-2 @2xl:grid-cols-3 @4xl:grid-cols-4 @6xl:grid-cols-5 @min-[86rem]:grid-cols-6 @min-[100rem]:grid-cols-7 @min-[116rem]:grid-cols-8"
+      >
+        {children}
+      </ul>
+    </div>
   )
 }

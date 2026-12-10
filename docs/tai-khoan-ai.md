@@ -11,7 +11,9 @@ Trang quản lý: **Quản trị** → **Tài khoản AI** (`/settings/ai-accoun
 - Token ChatGPT và cookie Gemini **chỉ nằm trong gateway**. Ứng dụng chỉ giữ mã tham chiếu, không lưu, không hiện lại, không ghi vào nhật ký.
 - Mỗi ảnh là một lượt gọi riêng, trong một cuộc trò chuyện tạm thời hoặc được ẩn/xoá sau khi xong, để lịch sử chat của tài khoản không bị đầy.
 - Lô 20 ảnh được chia cho các tài khoản đang **Hoạt động**. Càng nhiều tài khoản, lô càng xong nhanh.
-- Tài khoản hết lượt thì hệ thống tự chuyển ảnh sang tài khoản khác. Hết sạch tài khoản thì ảnh hiện "Đang chờ tài khoản AI".
+- Tài khoản hết lượt hoặc lỗi thì hệ thống tự chuyển ảnh sang kết nối khác đang sẵn sàng. Hết sạch kết nối thì ảnh hiện "Đang chờ tài khoản AI". Vì vậy nên thêm vài kết nối.
+- Trang chưa hiện gì cho tới khi bạn bấm **Thêm kết nối** và thêm tài khoản ChatGPT hoặc Gemini đầu tiên.
+- **ChatGPT** và **Gemini** luôn có sẵn để chọn trong **Thêm kết nối**. Nếu gateway của loại đó chưa chạy trên máy chủ, ô chọn và hộp thêm tài khoản hiện cảnh báo màu cam kèm lệnh bật (`sudo gen-image gateway enable gemini` hoặc `chatgpt`); lưu sẽ báo lỗi cho tới khi gateway chạy. Bộ cài mặc định bật cả hai gateway.
 
 ## Trước khi thêm tài khoản
 
@@ -27,7 +29,7 @@ Gateway ChatGPT giữ một **nhóm tài khoản** (pool) và tự chọn tài k
 
 ### Cách 1: Đăng nhập OpenAI (khuyên dùng, tự gia hạn)
 
-1. Bấm **Thêm tài khoản AI** → chọn ChatGPT → **Đăng nhập OpenAI**.
+1. Bấm **Thêm kết nối** → chọn **ChatGPT** → **Đăng nhập OpenAI**.
 2. Bấm link đăng nhập, trang OpenAI mở trong tab mới. Đăng nhập bằng tài khoản dành cho tạo ảnh.
 3. Đăng nhập xong, trình duyệt chuyển tới một địa chỉ bắt đầu bằng `https://platform.openai.com/auth/callback?...` (trang có thể trắng hoặc báo lỗi, không sao).
 4. Chép **nguyên địa chỉ** trên thanh địa chỉ, dán vào ô trên Gen Image, bấm xác nhận.
@@ -37,7 +39,7 @@ Gateway ChatGPT giữ một **nhóm tài khoản** (pool) và tự chọn tài k
 
 1. Đăng nhập `chatgpt.com` bằng tài khoản dành cho tạo ảnh.
 2. Mở `https://chatgpt.com/api/auth/session` trong cùng trình duyệt, chép giá trị `accessToken`.
-3. Bấm **Thêm tài khoản AI** → ChatGPT → **Dán access token**, dán vào, xác nhận.
+3. Bấm **Thêm kết nối** → **ChatGPT** → **Dán access token**, dán vào, xác nhận.
 4. Thẻ hiện **Hết hạn dd/MM**. Tới ngày đó phải dán token mới. Vì vậy nên dùng Cách 1.
 
 ### Lưu ý với ChatGPT
@@ -49,58 +51,28 @@ Gateway ChatGPT giữ một **nhóm tài khoản** (pool) và tự chọn tài k
 
 ## Gemini
 
-Mỗi container `gemini-gateway` giữ **đúng 1 tài khoản Google**. Trang hiện một thẻ cho mỗi container (mặc định có `gemini-1`).
+Một gateway `gemini-gateway` giữ **nhiều tài khoản Google**. Mỗi tài khoản thêm bằng cách dán cookie, giống dán token ChatGPT. Mỗi tài khoản là một thẻ trên trang.
 
-### Dán cookie bằng tay
+### Thêm tài khoản Gemini
 
 Nên dùng **Firefox**: Chrome và Edge có cơ chế làm cookie hết hạn sau vài giờ.
 
 1. Mở Firefox, đăng nhập `https://gemini.google.com` bằng tài khoản dành cho tạo ảnh. Thử tạo một ảnh để chắc tài khoản dùng được.
-2. Nhấn **F12** → tab **Lưu trữ** (Storage) → **Cookie** → `https://gemini.google.com`.
-3. Tìm hai dòng `__Secure-1PSID` và `__Secure-1PSIDTS`, chép **giá trị** của từng dòng.
-4. Trên Gen Image, ở thẻ Gemini, dán hai giá trị vào hai ô tương ứng, bấm lưu. Thẻ có nút **Mở Gemini** và hướng dẫn F12 ngay trên trang.
-5. Bấm **Kết nối lại** nếu thẻ chưa chuyển sang **Hoạt động**.
+2. Nhấn **F12** → tab **Mạng** (Network), tải lại trang, bấm một yêu cầu bất kỳ tới `gemini.google.com`.
+3. Trong **Request Headers**, chép toàn bộ giá trị dòng **Cookie**.
+4. Trên Gen Image bấm **Thêm kết nối** → **Gemini**. Đặt tên gọi (có thể bỏ trống), dán cookie, tích ô chấp nhận rủi ro, nhập mật khẩu của bạn rồi bấm **Thêm tài khoản**.
+5. Gateway thử kết nối Gemini ngay. Cookie không dùng được thì trang báo lỗi và không lưu gì.
 6. Đóng tab Gemini mà **không đăng xuất** (đăng xuất làm cookie vừa chép hết hiệu lực).
 
-### Tự đồng bộ cookie bằng tiện ích "Noti Gemini Sync"
+Ô cookie cũng nhận: file JSON xuất từ tiện ích Cookie-Editor, file `cookies.txt`, hoặc chỉ giá trị `__Secure-1PSID` (nên có thêm `__Secure-1PSIDTS` để cookie bền hơn).
 
-Dùng khi Gen Image đã chạy trên tên miền HTTPS công khai (cài theo [Cài đặt](cai-dat.md)).
+Muốn thêm tài khoản Google thứ hai, thứ ba: làm lại các bước trên với tài khoản đó. Không cần tạo thêm container.
 
-1. Trên thẻ Gemini, trang hiện **token tiện ích** và hướng dẫn cài tiện ích trình duyệt "Noti Gemini Sync".
-2. Cài tiện ích trên trình duyệt đang đăng nhập Gemini, dán địa chỉ Gen Image và token tiện ích.
-3. Tiện ích tự gửi cookie mới về gateway mỗi khi Google đổi cookie. Gateway tự kết nối lại, không cần khởi động lại.
+### Đổi cookie, kết nối lại, xoá
 
-Tiện ích chỉ gửi tới đường dẫn `/api/extension/...` của tên miền, qua HTTPS. Trang quản trị gateway không mở ra Internet. Token tiện ích là bí mật như cookie: không chia sẻ.
-
-### Thêm tài khoản Gemini thứ hai trở lên
-
-Mỗi tài khoản cần thêm một container. Đây là việc trên máy chủ, nên nhờ noti.vn hỗ trợ lần đầu.
-
-1. `sudo gen-image config`, sửa `GEMINI_GATEWAYS` thêm instance mới, cách nhau dấu phẩy:
-
-```
-GEMINI_GATEWAYS=gemini-1=http://gemini-gateway:22222,gemini-2=http://gemini-gateway-2:22222
-```
-
-2. Thêm service `gemini-gateway-2` cùng image với `gemini-gateway`, **volume dữ liệu riêng**, không map cổng host trùng với `gemini-gateway`. Ví dụ file `/opt/gen-image/docker-compose.override.yml`:
-
-```yaml
-services:
-  gemini-gateway-2:
-    extends:
-      file: docker-compose.yml
-      service: gemini-gateway
-    ports: !reset []
-    volumes: !override
-      - gemini_gateway_2_data:/app/data
-volumes:
-  gemini_gateway_2_data:
-```
-
-3. Khởi động: `cd /opt/gen-image && sudo docker compose up -d`.
-4. Trang **Tài khoản AI** hiện thêm thẻ `gemini-2`. Dán cookie của tài khoản Google thứ hai như trên.
-
-Mỗi container dùng thêm khoảng 512 MB RAM.
+- Thẻ báo **Cần đăng nhập lại**: bấm **Đổi cookie** trên thẻ, dán cookie mới. Cookie cũ vẫn giữ nếu cookie mới không dùng được.
+- **Kết nối lại**: thử lại bằng cookie đang lưu (sau khi Google tạm lỗi).
+- **⋯** → **Xoá khỏi gateway**: gỡ tài khoản và cookie khỏi gateway (cần mật khẩu). Ảnh đã tạo vẫn giữ.
 
 ## Trạng thái trên thẻ tài khoản
 
@@ -108,7 +80,7 @@ Mỗi container dùng thêm khoảng 512 MB RAM.
 | --------------------- | ---------------------------------------------------- | --------------------------------------------------------------------------- |
 | **Hoạt động**         | Đang dùng được để tạo ảnh.                           | Không cần làm gì.                                                           |
 | **Hết lượt**          | Đã hết hạn mức tạm thời. Thẻ ghi giờ dùng lại được.  | Chờ. Ảnh tự chuyển sang tài khoản khác.                                     |
-| **Cần đăng nhập lại** | Token hoặc cookie hết hạn, bị đăng xuất.             | ChatGPT: thêm lại bằng Cách 1. Gemini: dán cookie mới hoặc dùng tiện ích.   |
+| **Cần đăng nhập lại** | Token hoặc cookie hết hạn, bị đăng xuất.             | ChatGPT: thêm lại bằng Cách 1. Gemini: bấm **Đổi cookie**.                  |
 | **Bị chặn**           | Nhà cung cấp tạm chặn tài khoản (nghi bot, vi phạm). | Tạm tắt tài khoản vài giờ đến vài ngày. Bị lặp lại thì thay tài khoản khác. |
 | **Đã tắt**            | Quản trị viên tắt bằng công tắc trên thẻ.            | Bật lại khi muốn dùng.                                                      |
 

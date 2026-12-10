@@ -7,6 +7,7 @@ export const overview = {
   newBatch: "Tạo ảnh mới",
   stats: {
     label: "Số liệu hôm nay",
+    title: "Hôm nay",
     batchesToday: "Lô hôm nay",
     imagesToday: "Ảnh xong hôm nay",
     running: "Lô đang chạy",
@@ -14,6 +15,7 @@ export const overview = {
   },
   quickStart: {
     title: "Bắt đầu nhanh",
+    hint: "Mở Tạo ảnh đúng chế độ bạn cần.",
     feedback: {
       title: "Feedback từ ảnh gốc",
       description: "1 ảnh sản phẩm ra 1-20 ảnh khách hàng chụp khoe.",
@@ -24,9 +26,15 @@ export const overview = {
         "Ghép đồ vật với nhân vật trong Kho thành ảnh người dùng thật.",
     },
     open: (title: string) => `Mở Tạo ảnh: ${title}`,
+    guide: {
+      title: "Xem hướng dẫn",
+      description:
+        "Các bước nên làm: nhân vật mẫu, ảnh nền, prompt mẫu, tạo ảnh.",
+    },
   },
   recent: {
     title: "Lô gần đây",
+    hint: "Bấm vào một lô để xem, tải và chèn logo.",
     viewAll: "Xem tất cả",
     emptyTitle: "Chưa có lô ảnh nào",
     emptyDescription:
@@ -70,9 +78,16 @@ export const overview = {
         action: "Thêm logo",
       },
       character: {
-        title: "Thêm nhân vật",
-        description: "Ảnh người mẫu để dùng trong chế độ Ghép UGC.",
-        action: "Thêm nhân vật",
+        title: "Tạo nhân vật mẫu",
+        description:
+          "Một người mẫu cố định để mọi ảnh giữ cùng khuôn mặt và dáng người.",
+        action: "Mở Kho nhân vật",
+      },
+      background: {
+        title: "Thêm ảnh nền",
+        description:
+          "Shop hoặc nơi bạn muốn mọi ảnh cùng một bối cảnh. Không cần thì bỏ qua.",
+        action: "Mở Kho ảnh nền",
       },
       firstBatch: {
         title: "Tạo lô ảnh đầu tiên",
@@ -82,5 +97,6 @@ export const overview = {
     },
     waitForAdmin:
       "Quản trị viên cần thêm tài khoản AI trước khi bạn tạo ảnh được.",
+    guide: "Xem hướng dẫn chi tiết",
   },
 } as const

@@ -1,25 +1,25 @@
-// Tài khoản AI (/settings/ai-accounts, admin only; product.md §4.8): ChatGPT pool accounts and Gemini gateway
-// instances. Every visit syncs the rows with both gateways (short timeout, never fails on a gateway problem), then
-// renders the cards. Tokens and cookies never reach this page: only gateway refs, hints and statuses.
+// Tài khoản AI (/settings/ai-accounts, admin only; product.md §4.8): connections to ChatGPT (pool accounts of the
+// ChatGPT gateway) and Gemini (Google accounts added by cookie to the Gemini gateway). Nothing is listed before the
+// admin adds a connection with "Thêm kết nối". Every visit syncs the rows with both gateways (short timeout, never
+// fails on a gateway problem), then renders the cards. Tokens and cookies never reach this page: only gateway refs,
+// hints and statuses.
 import type { Metadata } from "next"
-import { PlusSignIcon } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
 
 import { PageHeader } from "@/components/app"
-import { AddChatgptDialog } from "@/components/ai-accounts/add-chatgpt-dialog"
+import { AddConnectionDialog } from "@/components/ai-accounts/add-connection-dialog"
 import {
   AiAccountsView,
   CheckConnectionButton,
 } from "@/components/ai-accounts/ai-accounts-view"
 import type { AiAccountActions } from "@/components/ai-accounts/types"
-import { Button } from "@/components/ui/button"
 import { aiAccounts as t } from "@/lib/i18n/vi/ai-accounts"
 import {
   addChatgptTokenAction,
+  addGeminiAccountAction,
   checkGatewaysAction,
   deleteChatgptAccountAction,
+  deleteGeminiAccountAction,
   finishChatgptOAuthAction,
-  geminiExtensionAction,
   reconnectGeminiAction,
   refreshChatgptAccountAction,
   setAiAccountEnabledAction,
@@ -29,7 +29,6 @@ import {
   updateAiAccountAction,
 } from "@/server/actions/ai-accounts"
 import { requireAdmin } from "@/server/auth/session"
-import { isGeminiExtensionAvailable } from "@/server/gateways/admin/gemini-admin"
 import { PROBE_TIMEOUT_MS } from "@/server/gateways/config"
 import { redactSecrets } from "@/server/gateways/gateway-zh"
 import {
@@ -39,7 +38,7 @@ import {
 } from "@/server/services/ai-accounts"
 import { getSetting } from "@/server/settings/app-settings"
 
-import { buildAiAccountsViewData, canAddChatgpt } from "./view-data"
+import { buildAiAccountsViewData } from "./view-data"
 
 export const metadata: Metadata = { title: t.metaTitle }
 export const dynamic = "force-dynamic"
@@ -54,9 +53,10 @@ const actions: AiAccountActions = {
   addToken: addChatgptTokenAction,
   refresh: refreshChatgptAccountAction,
   remove: deleteChatgptAccountAction,
+  addGemini: addGeminiAccountAction,
   setGeminiCookie: setGeminiCookieAction,
   reconnectGemini: reconnectGeminiAction,
-  geminiExtension: geminiExtensionAction,
+  removeGemini: deleteGeminiAccountAction,
 }
 
 /** Sync with both gateways (never throws: a DB error during sync only leaves the rows as they were). */
@@ -90,23 +90,11 @@ export default async function AiAccountsPage() {
     rows,
     snapshot: snap,
     hideImageChats,
-    geminiExtension: isGeminiExtensionAvailable(),
     actorTwoFactor: s.user.twoFactorEnabled,
     now: at,
   })
-  const canAdd = canAddChatgpt(data)
-
-  const addButton = (
-    <Button variant="brand" className="h-10 md:h-9" disabled={!canAdd}>
-      <HugeiconsIcon
-        icon={PlusSignIcon}
-        strokeWidth={2}
-        data-icon="inline-start"
-        aria-hidden
-      />
-      {t.chatgpt.add}
-    </Button>
-  )
+  // with no connection yet the brand button sits in the empty state instead (one brand button per page)
+  const hasAccounts = data.accounts.length > 0
 
   return (
     <div className="flex w-full flex-col">
@@ -115,16 +103,9 @@ export default async function AiAccountsPage() {
         description={t.description}
         actionsExtra={<CheckConnectionButton action={actions.check} />}
         primaryAction={
-          canAdd ? (
-            <AddChatgptDialog
-              actions={actions}
-              actorTwoFactor={data.actorTwoFactor}
-              fake={data.fake}
-              trigger={addButton}
-            />
-          ) : (
-            addButton
-          )
+          hasAccounts ? (
+            <AddConnectionDialog data={data} actions={actions} />
+          ) : undefined
         }
       />
       <AiAccountsView data={data} actions={actions} />

@@ -7,6 +7,17 @@ export const common = {
     description:
       "Ứng dụng chưa nối ChatGPT/Gemini thật (GATEWAY_FAKE=1). Ảnh tạo ra là ảnh màu mẫu có in đoạn prompt, chỉ để thử giao diện. Muốn ra ảnh AI thật, nhờ người cài đặt tắt GATEWAY_FAKE và bật gateway.",
   },
+  /** search box + label chips above short lists (Kho nhân vật, bộ chọn nhân vật / prompt mẫu) */
+  tagFilter: {
+    clearSearch: "Xoá ô tìm",
+    all: "Tất cả",
+    tagsLabel: "Lọc theo nhãn",
+    clearTags: "Bỏ lọc nhãn",
+    noMatch: "Không có kết quả phù hợp.",
+    resetFilters: "Xoá bộ lọc",
+    count: (shown: number, total: number) =>
+      shown === total ? `${total}` : `${shown}/${total}`,
+  },
   appFullName: "Gen Image by noti.vn",
   /** <title> / mô tả mặc định của mọi trang (src/app/layout.tsx) */
   meta: {
@@ -66,8 +77,11 @@ export const common = {
     dashboard: "Tổng quan",
     studio: "Tạo ảnh",
     library: "Thư viện",
+    shares: "Link chia sẻ",
     assets: "Kho",
+    guide: "Hướng dẫn",
     aiAccounts: "Tài khoản AI",
+    prompts: "Prompt mẫu",
     imageProcessing: "Xử lý ảnh",
     users: "Người dùng",
     updates: "Cập nhật",

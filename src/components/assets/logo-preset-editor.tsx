@@ -1,11 +1,13 @@
 "use client"
 
 // Logo preset editor (/assets/logos/new, /assets/logos/[id], admin). Upload PNG/SVG (server trims transparent edges and
-// stores a PNG with alpha), name, 6x6 cell, opacity, size, padding, default. The live preview uses computeLogoRect on a
-// sample photo (1:1 / 4:5 / 9:16) or on the admin's own test image; "Xem ảnh thật" asks the server to composite it with
-// the export code and opens the result in the lightbox. The 6x6 cell picker is laid over the preview (tap a cell on the
-// image, arrow keys), so phone and desktop pick the cell where they see the result. Phone order: file -> preview with
-// grid -> sliders; desktop: settings left, sticky preview right.
+// stores a PNG with alpha), name, free position (logo center anywhere on the image), opacity, size, padding, default.
+// The live preview uses computeLogoRect on a sample photo (1:1 / 4:5 / 9:16) or on the admin's own test image; "Xem ảnh
+// thật" asks the server to composite it with the export code and opens the result in the lightbox. The logo is moved
+// on the preview itself (drag, tap the image, arrow keys; snaps to cell centers, grid lines and the image middle) and
+// in the inspector (quick align left / middle / right and top / middle / bottom, two sliders). Layout of Tạo ảnh: the preview
+// canvas first (phones: with a "Chọn file logo" button while there is no logo), a sticky settings inspector on the right
+// whose footer bar holds the save actions.
 import * as React from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -19,17 +21,16 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { cn } from "cn"
 import { toast } from "sonner"
 
-import { SegmentedControl, SwitchTile } from "@/components/app"
+import {
+  Inspector,
+  PanelHeader,
+  SegmentedControl,
+  SwitchTile,
+} from "@/components/app"
 import { ImageLightbox } from "@/components/media"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
+import { Card } from "@/components/ui/card"
 import {
   Field,
   FieldError,
@@ -42,6 +43,15 @@ import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { assets as tAssets } from "@/lib/i18n/vi/assets"
 import { common } from "@/lib/i18n/vi/common"
+import {
+  alignedCenter,
+  cellCenter,
+  computeLogoRect,
+  LOGO_GRID_SIZE,
+  nearestCell,
+  roundUnit,
+  type AxisAlign,
+} from "@/lib/logo-grid"
 import {
   LOGO_NAME_MAX,
   LOGO_PADDING_MAX,
@@ -144,8 +154,13 @@ export function LogoPresetEditor({
             height: preset.logoHeight,
           }
         : null,
-      row: preset?.row ?? NEW_LOGO_PRESET.row,
-      col: preset?.col ?? NEW_LOGO_PRESET.col,
+      // presets saved before free placement have no x / y: they sit in the middle of their cell
+      pos:
+        preset && preset.x !== null && preset.y !== null
+          ? { x: preset.x, y: preset.y }
+          : preset
+            ? cellCenter(preset.row, preset.col)
+            : { x: NEW_LOGO_PRESET.x, y: NEW_LOGO_PRESET.y },
       opacity: Math.round((preset?.opacity ?? NEW_LOGO_PRESET.opacity) * 100),
       scale: Math.round((preset?.scale ?? NEW_LOGO_PRESET.scale) * 100),
       padding: Math.round((preset?.padding ?? NEW_LOGO_PRESET.padding) * 100),
@@ -155,7 +170,8 @@ export function LogoPresetEditor({
   )
   const [name, setName] = React.useState(initial.name)
   const [logo, setLogo] = React.useState<LogoFile | null>(initial.logo)
-  const [cell, setCell] = React.useState({ row: initial.row, col: initial.col })
+  const [pos, setPos] = React.useState(initial.pos)
+  const [snap, setSnap] = React.useState(true)
   const [opacity, setOpacity] = React.useState(initial.opacity)
   const [scale, setScale] = React.useState(initial.scale)
   const [padding, setPadding] = React.useState(initial.padding)
@@ -193,8 +209,9 @@ export function LogoPresetEditor({
   )
 
   const placement = {
-    row: cell.row,
-    col: cell.col,
+    ...nearestCell(pos.x, pos.y),
+    x: pos.x,
+    y: pos.y,
     opacity: opacity / 100,
     scale: scale / 100,
     padding: padding / 100,
@@ -202,8 +219,8 @@ export function LogoPresetEditor({
   const dirty =
     name !== initial.name ||
     logo?.assetId !== initial.logo?.assetId ||
-    cell.row !== initial.row ||
-    cell.col !== initial.col ||
+    roundUnit(pos.x) !== roundUnit(initial.pos.x) ||
+    roundUnit(pos.y) !== roundUnit(initial.pos.y) ||
     opacity !== initial.opacity ||
     scale !== initial.scale ||
     padding !== initial.padding ||
@@ -264,6 +281,41 @@ export function LogoPresetEditor({
           alt: p.sampleAlt,
         }
 
+  // the logo's size on the shown image: quick align puts its edge `padding` of a cell away from the image edge
+  const logoRect = logo
+    ? computeLogoRect(base.width, base.height, {
+        ...placement,
+        logoW: logo.width,
+        logoH: logo.height,
+      })
+    : null
+  const margin =
+    (placement.padding * Math.min(base.width, base.height)) / LOGO_GRID_SIZE
+  const align = (axis: "x" | "y", where: AxisAlign) => {
+    const v = logoRect
+      ? axis === "x"
+        ? alignedCenter(where, base.width, logoRect.width, margin)
+        : alignedCenter(where, base.height, logoRect.height, margin)
+      : where === "start"
+        ? 0.5 / LOGO_GRID_SIZE
+        : where === "end"
+          ? 1 - 0.5 / LOGO_GRID_SIZE
+          : 0.5
+    setPos((p) => ({ ...p, [axis]: roundUnit(v) }))
+  }
+  const alignedTo = (axis: "x" | "y", where: AxisAlign) => {
+    if (!logoRect) return false
+    const center =
+      axis === "x"
+        ? (logoRect.left + logoRect.width / 2) / base.width
+        : (logoRect.top + logoRect.height / 2) / base.height
+    const target =
+      axis === "x"
+        ? alignedCenter(where, base.width, logoRect.width, margin)
+        : alignedCenter(where, base.height, logoRect.height, margin)
+    return Math.abs(center - target) < 0.004
+  }
+
   async function renderReal() {
     if (!logo) return toast.error(t.logoRequired)
     setRendering(true)
@@ -298,7 +350,11 @@ export function LogoPresetEditor({
     const candidate = {
       name,
       assetId: logo?.assetId ?? "",
-      ...placement,
+      x: roundUnit(pos.x),
+      y: roundUnit(pos.y),
+      opacity: placement.opacity,
+      scale: placement.scale,
+      padding: placement.padding,
       isDefault,
     }
     const parsed = logoPresetSchema.safeParse(candidate)
@@ -338,128 +394,60 @@ export function LogoPresetEditor({
     ...(test ? [{ value: "test" as PreviewSource, label: p.testImage }] : []),
   ]
 
+  const pickLogoButton = (className?: string) => (
+    <Button
+      type="button"
+      variant="outline"
+      className={cn("h-10 md:h-9", className)}
+      onClick={() => logoInput.current?.click()}
+      disabled={uploadProgress !== null}
+    >
+      {uploadProgress !== null && <Spinner aria-hidden />}
+      {logo ? f.replace : f.pick}
+    </Button>
+  )
+
   return (
+    // Tạo ảnh layout: (1) the preview canvas - a stage that keeps the sample photo whole at any size, the 6x6 cell
+    // picker on it, its tools in a toolbar under it; (2) a sticky inspector with the file, the look sliders and the
+    // save bar (Huỷ + brand "Lưu mẫu logo"); phones: canvas, settings, then the bar stuck to the bottom.
     <form
       id="logo-preset-form"
       onSubmit={submit}
       noValidate
-      className="flex flex-col gap-5"
+      className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-5 xl:grid-cols-[minmax(0,1fr)_24rem]"
     >
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 lg:items-start">
-        {/* 1. file + name */}
-        <Card className="lg:col-start-1 lg:row-start-1">
-          <CardHeader>
-            <CardTitle>{t.sections.logo}</CardTitle>
-            <CardDescription>{t.sections.logoHint}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <FieldGroup className="gap-4">
-              <Field data-invalid={errors.assetId ? true : undefined}>
-                <FieldLabel htmlFor="logo-file">{f.file}</FieldLabel>
-                <div
-                  className={cn(
-                    "flex items-center gap-3 rounded-2xl border border-dashed p-3",
-                    logo ? "border-border" : "border-border bg-muted/30",
-                    errors.assetId && "border-destructive"
-                  )}
-                >
-                  {logo ? (
-                    <LogoThumb
-                      assetId={logo.assetId}
-                      alt={t.alt(name || f.file)}
-                    />
-                  ) : (
-                    <span className="flex size-16 shrink-0 items-center justify-center rounded-xl bg-brand-red/10 text-brand-ink">
-                      <HugeiconsIcon
-                        icon={CloudUploadIcon}
-                        strokeWidth={2}
-                        aria-hidden
-                      />
-                    </span>
-                  )}
-                  <div className="flex min-w-0 flex-col gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="h-10 w-fit md:h-9"
-                      onClick={() => logoInput.current?.click()}
-                      disabled={uploadProgress !== null}
-                    >
-                      {uploadProgress !== null && <Spinner aria-hidden />}
-                      {logo ? f.replace : f.pick}
-                    </Button>
-                    <p className="text-[13px] text-muted-foreground">
-                      {f.pickHint}
-                    </p>
-                  </div>
-                </div>
-                {uploadProgress !== null && (
-                  <Progress
-                    value={uploadProgress}
-                    aria-label={tAssets.uploading}
-                  />
-                )}
-                <input
-                  ref={logoInput}
-                  id="logo-file"
-                  type="file"
-                  accept="image/png,image/svg+xml,image/webp,.svg"
-                  className="sr-only"
-                  tabIndex={-1}
-                  onChange={(e) => {
-                    void pickLogo(e.target.files?.[0])
-                    e.target.value = ""
-                  }}
-                />
-                <FieldError>{errors.assetId}</FieldError>
-              </Field>
-              <Field data-invalid={errors.name ? true : undefined}>
-                <FieldLabel htmlFor="logo-name">{f.name}</FieldLabel>
-                <Input
-                  id="logo-name"
-                  value={name}
-                  maxLength={LOGO_NAME_MAX}
-                  placeholder={f.namePlaceholder}
-                  aria-invalid={errors.name ? true : undefined}
-                  autoComplete="off"
-                  onChange={(e) => {
-                    setName(e.target.value)
-                    if (errors.name) setErrors(({ name: _, ...rest }) => rest)
-                  }}
-                />
-                <FieldError>{errors.name}</FieldError>
-              </Field>
-            </FieldGroup>
-          </CardContent>
-        </Card>
-
-        {/* 2. preview (phones: right after the file; desktop: sticky right column) */}
-        <Card className="lg:sticky lg:top-[calc(var(--app-topbar-offset,0px)+1rem)] lg:col-start-2 lg:row-span-2 lg:row-start-1">
-          <CardHeader>
-            <CardTitle>{t.sections.preview}</CardTitle>
-            <CardDescription>{t.sections.previewHint}</CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <SegmentedControl
-                value={source}
-                onValueChange={(v) => setSource(v)}
-                options={sourceOptions}
-                ariaLabel={p.aspectLabel}
+      <Card className="min-w-0 gap-0 overflow-hidden p-0 lg:col-start-1 lg:row-start-1">
+        <PanelHeader
+          titleId="logo-preview-title"
+          title={t.sections.preview}
+          hint={t.sections.previewHint}
+          aside={
+            <label
+              htmlFor="logo-show-grid"
+              className="flex min-h-10 cursor-pointer items-center gap-2 text-sm whitespace-nowrap"
+            >
+              <Switch
+                id="logo-show-grid"
+                checked={showGrid}
+                onCheckedChange={setShowGrid}
               />
-              <label
-                htmlFor="logo-show-grid"
-                className="flex min-h-10 cursor-pointer items-center gap-2 text-sm"
-              >
-                <Switch
-                  id="logo-show-grid"
-                  checked={showGrid}
-                  onCheckedChange={setShowGrid}
-                />
-                {p.showGrid}
-              </label>
-            </div>
-            <div className="mx-auto w-full max-w-md">
+              {p.showGrid}
+            </label>
+          }
+        />
+        <div
+          role="group"
+          aria-labelledby="logo-preview-title"
+          className="relative h-[min(115vw,30rem)] bg-muted/40 sm:h-[32rem] lg:h-[min(calc(100dvh-var(--app-topbar-offset,0px)-17rem),48rem)] lg:min-h-[26rem]"
+        >
+          {/* size container: the preview is as large as fits, at the photo's own aspect ratio */}
+          <div className="[container-type:size] absolute inset-3 flex items-center justify-center lg:inset-4">
+            <div
+              style={{
+                width: `min(100cqw, calc(100cqh * ${base.width} / ${base.height}))`,
+              }}
+            >
               <LogoLivePreview
                 base={base}
                 logo={
@@ -474,21 +462,27 @@ export function LogoPresetEditor({
                 }
                 placement={placement}
                 showGrid={showGrid}
-                onPickCell={setCell}
+                onMove={setPos}
+                snap={snap}
+                className="rounded-lg shadow-sm"
               />
             </div>
-            <p
-              className="text-center text-sm text-muted-foreground"
-              aria-live="polite"
-            >
-              {f.selectedCell(cell.row + 1, cell.col + 1)}
-              {!logo && ` · ${p.noLogo}`}
-            </p>
-            <div className="flex flex-wrap gap-2">
+          </div>
+        </div>
+        <div className="flex flex-col gap-2 border-t px-4 py-3 lg:px-5">
+          <div className="flex flex-wrap items-center gap-2">
+            <SegmentedControl
+              value={source}
+              onValueChange={(v) => setSource(v)}
+              options={sourceOptions}
+              ariaLabel={p.aspectLabel}
+            />
+            <div className="flex flex-1 flex-wrap justify-end gap-2">
+              {!logo && pickLogoButton("flex-1 sm:flex-none lg:hidden")}
               <Button
                 type="button"
-                variant="outline"
-                className="h-10 flex-1 md:h-9 md:flex-none"
+                variant="ghost"
+                className="h-10 flex-1 sm:flex-none md:h-9"
                 onClick={() => testInput.current?.click()}
               >
                 <HugeiconsIcon
@@ -502,7 +496,7 @@ export function LogoPresetEditor({
               <Button
                 type="button"
                 variant="outline"
-                className="h-10 flex-1 md:h-9 md:flex-none"
+                className="h-10 flex-1 sm:flex-none md:h-9"
                 onClick={() => void renderReal()}
                 disabled={!logo || rendering}
               >
@@ -519,104 +513,250 @@ export function LogoPresetEditor({
                 {rendering ? p.rendering : p.real}
               </Button>
             </div>
-            <p className="text-[13px] text-muted-foreground">
-              {p.realHint} {p.testHint}
+          </div>
+          <p className="text-[13px] text-muted-foreground" aria-live="polite">
+            <span className="font-medium text-foreground">
+              {f.positionText(Math.round(pos.x * 100), Math.round(pos.y * 100))}
+            </span>
+            {!logo && ` · ${p.noLogo}`}
+            {` · ${p.realHint} ${p.testHint}`}
+          </p>
+          <input
+            ref={testInput}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            className="sr-only"
+            tabIndex={-1}
+            aria-label={p.pickTest}
+            onChange={(e) => {
+              void pickTest(e.target.files?.[0])
+              e.target.value = ""
+            }}
+          />
+        </div>
+      </Card>
+
+      <Inspector
+        label={t.sections.settings}
+        className="lg:col-start-2 lg:row-start-1"
+        bodyClassName="gap-0 p-0 lg:p-0"
+        bar={
+          <>
+            <p
+              className="min-w-0 flex-1 truncate text-sm font-medium text-muted-foreground max-sm:sr-only lg:basis-full"
+              aria-live="polite"
+            >
+              {dirty ? common.saveBar.unsaved : tAssets.noChanges}
             </p>
-            <input
-              ref={testInput}
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              className="sr-only"
-              tabIndex={-1}
-              aria-label={p.pickTest}
-              onChange={(e) => {
-                void pickTest(e.target.files?.[0])
-                e.target.value = ""
-              }}
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 flex-1 sm:flex-none lg:flex-1"
+              asChild
+            >
+              <Link href="/assets?tab=logos">{common.cancel}</Link>
+            </Button>
+            <Button
+              type="submit"
+              variant="brand"
+              className="h-11 flex-[2] px-5 sm:flex-none lg:flex-[2]"
+              disabled={
+                pending || uploadProgress !== null || (!!preset && !dirty)
+              }
+            >
+              {pending && <Spinner aria-hidden />}
+              {pending ? t.saving : t.save}
+            </Button>
+          </>
+        }
+      >
+        {error && (
+          <div className="border-b p-4 lg:p-5">
+            <Alert variant="destructive" role="alert">
+              <HugeiconsIcon icon={Alert02Icon} strokeWidth={2} aria-hidden />
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          </div>
+        )}
+        {/* 1. file + name */}
+        <section aria-labelledby="logo-file-title">
+          <PanelHeader
+            titleId="logo-file-title"
+            title={t.sections.logo}
+            hint={t.sections.logoHint}
+          />
+          <FieldGroup className="gap-4 p-4 lg:p-5">
+            <Field data-invalid={errors.assetId ? true : undefined}>
+              <FieldLabel htmlFor="logo-file">{f.file}</FieldLabel>
+              <div
+                className={cn(
+                  "flex items-center gap-3 rounded-xl border border-dashed p-3",
+                  logo ? "border-border" : "border-border bg-muted/30",
+                  errors.assetId && "border-destructive"
+                )}
+              >
+                {logo ? (
+                  <LogoThumb
+                    assetId={logo.assetId}
+                    alt={t.alt(name || f.file)}
+                  />
+                ) : (
+                  <span className="flex size-16 shrink-0 items-center justify-center rounded-xl bg-brand-red/10 text-brand-ink">
+                    <HugeiconsIcon
+                      icon={CloudUploadIcon}
+                      strokeWidth={2}
+                      aria-hidden
+                    />
+                  </span>
+                )}
+                <div className="flex min-w-0 flex-col gap-2">
+                  {pickLogoButton("w-fit")}
+                  <p className="text-[13px] text-muted-foreground">
+                    {f.pickHint}
+                  </p>
+                </div>
+              </div>
+              {uploadProgress !== null && (
+                <Progress
+                  value={uploadProgress}
+                  aria-label={tAssets.uploading}
+                />
+              )}
+              <input
+                ref={logoInput}
+                id="logo-file"
+                type="file"
+                accept="image/png,image/svg+xml,image/webp,.svg"
+                className="sr-only"
+                tabIndex={-1}
+                onChange={(e) => {
+                  void pickLogo(e.target.files?.[0])
+                  e.target.value = ""
+                }}
+              />
+              <FieldError>{errors.assetId}</FieldError>
+            </Field>
+            <Field data-invalid={errors.name ? true : undefined}>
+              <FieldLabel htmlFor="logo-name">{f.name}</FieldLabel>
+              <Input
+                id="logo-name"
+                value={name}
+                maxLength={LOGO_NAME_MAX}
+                placeholder={f.namePlaceholder}
+                aria-invalid={errors.name ? true : undefined}
+                autoComplete="off"
+                onChange={(e) => {
+                  setName(e.target.value)
+                  if (errors.name) setErrors(({ name: _, ...rest }) => rest)
+                }}
+              />
+              <FieldError>{errors.name}</FieldError>
+            </Field>
+          </FieldGroup>
+        </section>
+
+        {/* 2. position */}
+        <section aria-labelledby="logo-position-title">
+          <PanelHeader
+            titleId="logo-position-title"
+            title={t.sections.position}
+            hint={t.sections.positionHint}
+            className="border-t"
+          />
+          <FieldGroup className="gap-3 p-4 lg:p-5">
+            <AlignRow
+              label={f.alignH}
+              options={[
+                ["start", f.alignLeft],
+                ["center", f.alignCenterH],
+                ["end", f.alignRight],
+              ]}
+              isActive={(w) => alignedTo("x", w)}
+              onPick={(w) => align("x", w)}
             />
-          </CardContent>
-        </Card>
+            <AlignRow
+              label={f.alignV}
+              options={[
+                ["start", f.alignTop],
+                ["center", f.alignMiddle],
+                ["end", f.alignBottom],
+              ]}
+              isActive={(w) => alignedTo("y", w)}
+              onPick={(w) => align("y", w)}
+            />
+            <Slider
+              id="logo-pos-x"
+              label={f.positionX}
+              value={Math.round(pos.x * 100)}
+              min={0}
+              max={100}
+              onChange={(v) => setPos((p) => ({ ...p, x: v / 100 }))}
+              error={errors.x}
+            />
+            <Slider
+              id="logo-pos-y"
+              label={f.positionY}
+              value={Math.round(pos.y * 100)}
+              min={0}
+              max={100}
+              onChange={(v) => setPos((p) => ({ ...p, y: v / 100 }))}
+              error={errors.y}
+            />
+            <SwitchTile
+              id="logo-snap"
+              label={f.snap}
+              description={f.snapHint}
+              checked={snap}
+              onCheckedChange={setSnap}
+            />
+          </FieldGroup>
+        </section>
 
         {/* 3. look */}
-        <Card className="lg:col-start-1 lg:row-start-2">
-          <CardHeader>
-            <CardTitle>{t.sections.look}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <FieldGroup className="gap-3">
-              <Slider
-                id="logo-opacity"
-                label={f.opacity}
-                value={opacity}
-                min={5}
-                max={100}
-                onChange={setOpacity}
-                error={errors.opacity}
-              />
-              <Slider
-                id="logo-scale"
-                label={f.scale}
-                value={scale}
-                min={10}
-                max={100}
-                onChange={setScale}
-                error={errors.scale}
-              />
-              <Slider
-                id="logo-padding"
-                label={f.padding}
-                value={padding}
-                min={0}
-                max={Math.round(LOGO_PADDING_MAX * 100)}
-                onChange={setPadding}
-                error={errors.padding}
-              />
-              <SwitchTile
-                id="logo-default"
-                label={f.isDefault}
-                description={f.isDefaultHint}
-                checked={isDefault}
-                onCheckedChange={setIsDefault}
-              />
-            </FieldGroup>
-          </CardContent>
-        </Card>
-      </div>
-
-      {error && (
-        <Alert variant="destructive" role="alert">
-          <HugeiconsIcon icon={Alert02Icon} strokeWidth={2} aria-hidden />
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
-
-      <div className="glass-strong sticky bottom-[calc(var(--app-bottom-offset,0px)+0.5rem)] z-30 flex items-center justify-end gap-2 rounded-2xl px-3 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] md:px-4">
-        {dirty && (
-          <p
-            className="mr-auto hidden text-sm font-medium text-muted-foreground sm:block"
-            aria-live="polite"
-          >
-            {common.saveBar.unsaved}
-          </p>
-        )}
-        <Button
-          type="button"
-          variant="outline"
-          className="h-11 flex-1 sm:h-9 sm:flex-none"
-          asChild
-        >
-          <Link href="/assets?tab=logos">{common.cancel}</Link>
-        </Button>
-        <Button
-          type="submit"
-          variant="brand"
-          className="h-11 flex-[2] sm:h-9 sm:flex-none"
-          disabled={pending || uploadProgress !== null || (!!preset && !dirty)}
-        >
-          {pending && <Spinner aria-hidden />}
-          {pending ? t.saving : t.save}
-        </Button>
-      </div>
+        <section aria-labelledby="logo-look-title">
+          <PanelHeader
+            titleId="logo-look-title"
+            title={t.sections.look}
+            className="border-t"
+          />
+          <FieldGroup className="gap-3 p-4 lg:p-5">
+            <Slider
+              id="logo-opacity"
+              label={f.opacity}
+              value={opacity}
+              min={5}
+              max={100}
+              onChange={setOpacity}
+              error={errors.opacity}
+            />
+            <Slider
+              id="logo-scale"
+              label={f.scale}
+              value={scale}
+              min={10}
+              max={100}
+              onChange={setScale}
+              error={errors.scale}
+            />
+            <Slider
+              id="logo-padding"
+              label={f.padding}
+              value={padding}
+              min={0}
+              max={Math.round(LOGO_PADDING_MAX * 100)}
+              onChange={setPadding}
+              error={errors.padding}
+            />
+            <SwitchTile
+              id="logo-default"
+              label={f.isDefault}
+              description={f.isDefaultHint}
+              checked={isDefault}
+              onCheckedChange={setIsDefault}
+            />
+          </FieldGroup>
+        </section>
+      </Inspector>
 
       {real && (
         <ImageLightbox
@@ -634,6 +774,45 @@ export function LogoPresetEditor({
         />
       )}
     </form>
+  )
+}
+
+function AlignRow({
+  label,
+  options,
+  isActive,
+  onPick,
+}: {
+  label: string
+  options: [AxisAlign, string][]
+  isActive: (where: AxisAlign) => boolean
+  onPick: (where: AxisAlign) => void
+}) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <span className="text-sm font-medium">{label}</span>
+      <div role="group" aria-label={label} className="flex gap-1">
+        {options.map(([where, text]) => {
+          const on = isActive(where)
+          return (
+            <Button
+              key={where}
+              type="button"
+              variant={on ? "secondary" : "outline"}
+              aria-pressed={on}
+              aria-label={f.alignLabel(label, text)}
+              className={cn(
+                "h-10 min-w-14 px-3 md:h-9",
+                on && "ring-1 ring-brand-red/50"
+              )}
+              onClick={() => onPick(where)}
+            >
+              {text}
+            </Button>
+          )
+        })}
+      </div>
+    </div>
   )
 }
 

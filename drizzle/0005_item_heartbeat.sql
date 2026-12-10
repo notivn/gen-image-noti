@@ -1,0 +1,1 @@
+ALTER TABLE "generation_items" ADD COLUMN "heartbeat_at" timestamp with time zone;

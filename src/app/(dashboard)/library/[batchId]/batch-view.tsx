@@ -1,11 +1,12 @@
 "use client"
 // Client view of one batch: header actions, live progress (polling), the image grid, the shared lightbox over every
 // finished image (with an action bar: download / logo / recreate / delete), multi-select with a sticky action bar
-// (zip / share / logo / delete), logo + version dialogs, "Sửa thông tin lô" (name / folder / tags) and the confirmations. Server actions come in as props
+// (zip / share / logo / delete), logo + version dialogs, "Tạo link chia sẻ" (share-link dialog, components/share-links), "Sửa thông tin lô" (name / folder / tags) and the confirmations. Server actions come in as props
 // (types.ts); after each mutation the page data is refreshed.
 // The one brand button follows the batch state: running -> "Tạo ảnh mới" (the batch keeps running in the
 // background), failures that a retry can fix -> "Thử lại N ảnh lỗi", refused content -> "Sửa mô tả và tạo lại",
-// otherwise "Tạo lại với cài đặt này".
+// otherwise "Tạo lại với cài đặt này". Layout of Tạo ảnh: the images in a panel on the left, a sticky inspector on the
+// right (progress + details) whose footer bar holds that brand button (a glass bar stuck to the bottom on phones).
 import * as React from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -16,6 +17,7 @@ import {
   Delete02Icon,
   Download04Icon,
   Edit02Icon,
+  Link04Icon,
   PencilEdit02Icon,
   RefreshIcon,
   Share08Icon,
@@ -33,6 +35,7 @@ import {
   StatusBadge,
   type PageHeaderAction,
 } from "@/components/app"
+import { InspectorBar, Panel } from "@/components/app/panel"
 import {
   countItems,
   isEditToRetryItem,
@@ -49,6 +52,12 @@ import {
   shareImages,
   triggerDownload,
 } from "@/components/library/share"
+import { SelectionBarButton } from "@/components/library/selection-bar-button"
+import { ShareLinkDialog } from "@/components/share-links/share-link-dialog"
+import type {
+  ShareLinkActions,
+  ShareTarget,
+} from "@/components/share-links/types"
 import { useBatchStatus } from "@/components/library/use-batch-status"
 import {
   ImageLightbox,
@@ -61,18 +70,20 @@ import type { ActionResult } from "@/lib/action-result"
 import { batchTitle } from "@/lib/batch-title"
 import { common } from "@/lib/i18n/vi/common"
 import { library as t } from "@/lib/i18n/vi/library"
+import { shareLinks as tShare } from "@/lib/i18n/vi/share-links"
 
 import { BatchInfoDialog } from "./batch-info-dialog"
 import { BatchSummary } from "./batch-summary"
 import { ItemTile, type TileAction } from "./item-tile"
 import { LogoDialog } from "./logo-dialog"
-import type {
-  BatchActions,
-  BatchDetail,
-  BatchItemView,
-  BatchStatusPayload,
-  FolderOption,
-  LogoPresetOption,
+import {
+  itemGridClass,
+  type BatchActions,
+  type BatchDetail,
+  type BatchItemView,
+  type BatchStatusPayload,
+  type FolderOption,
+  type LogoPresetOption,
 } from "./types"
 import { VersionsDialog } from "./versions-dialog"
 
@@ -111,10 +122,13 @@ function finishedToast(data: BatchStatusPayload) {
   }
 }
 
+/** Brand button of the inspector bar (same size as Tạo ảnh "Tạo N ảnh"). */
+const BRAND_CLASS = "h-11 shrink-0 px-5 lg:flex-1"
+
 /** Icon-led brand link (Studio). */
 function BrandLink({ href, label }: { href: string; label: string }) {
   return (
-    <Button variant="brand" className="h-10 md:h-9" asChild>
+    <Button variant="brand" className={BRAND_CLASS} asChild>
       <Link href={href}>
         <HugeiconsIcon
           icon={AiMagicIcon}
@@ -137,6 +151,7 @@ export function BatchView({
   folders,
   tagSuggestions,
   actions,
+  shareActions,
 }: {
   batch: BatchDetail
   presets: LogoPresetOption[]
@@ -149,6 +164,8 @@ export function BatchView({
   /** existing tags the viewer can see (managers only) */
   tagSuggestions: string[]
   actions: BatchActions
+  /** "Tạo link chia sẻ" (managers only) */
+  shareActions: ShareLinkActions
 }) {
   const router = useRouter()
   const [refreshing, startRefresh] = React.useTransition()
@@ -236,6 +253,13 @@ export function BatchView({
   const [versionsFor, setVersionsFor] = React.useState<string | null>(null)
   const [versionsOpen, setVersionsOpen] = React.useState(false)
   const [infoOpen, setInfoOpen] = React.useState(false)
+  // share dialog: the target stays while the dialog animates out
+  const [shareFor, setShareFor] = React.useState<ShareTarget | null>(null)
+  const [shareOpen, setShareOpen] = React.useState(false)
+  const openShareLink = (item: BatchItemView) => {
+    setShareFor({ itemId: item.id, n: item.idx + 1 })
+    setShareOpen(true)
+  }
   const [confirm, setConfirm] = React.useState<Confirm | null>(null)
   const [confirmOpen, setConfirmOpen] = React.useState(false)
   const ask = (c: Confirm) => {
@@ -326,6 +350,9 @@ export function BatchView({
       case "share":
         void share([item])
         break
+      case "shareLink":
+        openShareLink(item)
+        break
       case "logo":
         setLogoFor([item])
         break
@@ -355,6 +382,13 @@ export function BatchView({
         onSelect: () => download([item]),
       },
     ]
+    if (canManage)
+      list.push({
+        key: "shareLink",
+        label: tShare.item.viewer,
+        icon: Link04Icon,
+        onSelect: () => openShareLink(item),
+      })
     if (canManage)
       list.push({
         key: "logo",
@@ -399,7 +433,7 @@ export function BatchView({
     primaryAction = (
       <Button
         variant="brand"
-        className="h-10 md:h-9"
+        className={BRAND_CLASS}
         onClick={() => void retryFailed()}
         disabled={retryingAll}
       >
@@ -429,7 +463,7 @@ export function BatchView({
     })
   } else if (canManage && failedEdit.length > 0) {
     primaryAction = (
-      <Button variant="brand" className="h-10 md:h-9" asChild>
+      <Button variant="brand" className={BRAND_CLASS} asChild>
         <Link href={editHref}>
           <HugeiconsIcon
             icon={Edit02Icon}
@@ -504,7 +538,10 @@ export function BatchView({
     : null
 
   return (
-    <div className="flex w-full flex-col gap-4 md:gap-5" aria-busy={refreshing}>
+    <div
+      className="flex w-full flex-col gap-4 md:gap-5 lg:min-h-0 lg:flex-1"
+      aria-busy={refreshing}
+    >
       <PageHeader
         // phones: a smaller title that fits one line more often; up to lg the actions go under the title so a
         // long template name is not squeezed into a narrow column
@@ -528,13 +565,18 @@ export function BatchView({
         }
         actionsExtra={actionsExtra}
         secondaryActions={secondary}
-        primaryAction={primaryAction}
       />
 
-      {/* phones: summary above the grid; lg+: grid left, sticky summary right (same columns as Tạo ảnh) */}
-      <div className="flex flex-col gap-4 md:gap-5 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-6">
-        <aside className="lg:sticky lg:top-[calc(var(--app-topbar-offset,0px)+1rem)] lg:col-start-2 lg:row-start-1">
+      {/* phones: progress card, images, then the action bar stuck to the bottom (order-last). lg+: a full-height
+        workspace (page.tsx sets the height): images panel left (its body scrolls), inspector right filling the
+        height (body scrolls, the bar is its footer), same columns as Tạo ảnh */}
+      <div className="flex flex-col gap-4 lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[minmax(0,1fr)] lg:gap-5 2xl:grid-cols-[minmax(0,1fr)_24rem]">
+        <aside
+          aria-label={t.batch.inspectorLabel}
+          className="max-lg:contents lg:col-start-2 lg:row-start-1 lg:flex lg:min-h-0 lg:min-w-0 lg:flex-col"
+        >
           <BatchSummary
+            className="lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:rounded-b-none"
             batch={batch}
             items={items}
             counts={counts}
@@ -545,45 +587,71 @@ export function BatchView({
             timeZone={timeZone}
             onEditInfo={canManage ? () => setInfoOpen(true) : undefined}
           />
+          <InspectorBar
+            // phones: after the images (sticky to the bottom), hidden while the selection bar takes that place
+            className={cn("max-lg:order-last", selecting && "max-lg:hidden")}
+          >
+            <div className="min-w-0 flex-1 lg:basis-full">
+              <p className="truncate text-sm font-semibold tabular-nums">
+                {t.batch.barSummary(
+                  batch.count,
+                  batch.aspect,
+                  t.providers[batch.providerPref]
+                )}
+              </p>
+              {/* not live: the progress card already announces the batch state */}
+              <p className="truncate text-xs text-muted-foreground tabular-nums">
+                {running
+                  ? t.batch.progress(counts.finished, counts.total)
+                  : t.batch.barDone(counts.done, counts.total)}
+              </p>
+            </div>
+            {primaryAction}
+          </InspectorBar>
         </aside>
 
-        <div className="flex min-w-0 flex-col gap-4 lg:col-start-1 lg:row-start-1">
-          <section
-            aria-labelledby="batch-items-title"
-            className="flex flex-col gap-3"
-          >
-            <div className="flex min-h-10 items-center justify-between gap-3">
-              <h2 id="batch-items-title" className="text-base font-semibold">
+        <div className="flex min-w-0 flex-col gap-4 lg:col-start-1 lg:row-start-1 lg:min-h-0">
+          <Panel
+            id="batch-items"
+            // lg+: fills the column; the header strip stays, the body scrolls (many images)
+            className="lg:min-h-0 lg:flex-1"
+            title={
+              <>
                 {t.batch.itemsLabel}{" "}
                 <span className="font-normal text-muted-foreground tabular-nums">
                   ({items.length})
                 </span>
-              </h2>
-              {doneItems.length > 0 &&
-                (selecting ? (
-                  <Button
-                    variant="ghost"
-                    onClick={endSelect}
-                    className="pointer-coarse:h-10"
-                  >
-                    {t.selection.done}
-                  </Button>
-                ) : (
-                  <Button
-                    variant="ghost"
-                    onClick={() => startSelect()}
-                    className="pointer-coarse:h-10"
-                  >
-                    <HugeiconsIcon
-                      icon={CheckListIcon}
-                      strokeWidth={2}
-                      data-icon="inline-start"
-                      aria-hidden
-                    />
-                    {t.actions.select}
-                  </Button>
-                ))}
-            </div>
+              </>
+            }
+            hint={doneItems.length > 0 ? t.batch.itemsHint : t.batch.pending}
+            aside={
+              doneItems.length > 0 &&
+              (selecting ? (
+                <Button
+                  variant="ghost"
+                  onClick={endSelect}
+                  className="pointer-coarse:h-10"
+                >
+                  {t.selection.done}
+                </Button>
+              ) : (
+                <Button
+                  variant="ghost"
+                  onClick={() => startSelect()}
+                  className="pointer-coarse:h-10"
+                >
+                  <HugeiconsIcon
+                    icon={CheckListIcon}
+                    strokeWidth={2}
+                    data-icon="inline-start"
+                    aria-hidden
+                  />
+                  {t.actions.select}
+                </Button>
+              ))
+            }
+            bodyClassName="gap-3 p-3 sm:p-4 lg:overflow-y-auto lg:overscroll-contain lg:p-5"
+          >
             {doneItems.length > 1 && !selecting && (
               <p className="text-[13px] leading-5 text-muted-foreground pointer-fine:hidden">
                 {t.selection.hintLongPress}
@@ -591,9 +659,8 @@ export function BatchView({
             )}
             <ul
               aria-label={t.batch.itemsLabel}
-              // fixed-size tiles that fill rows (auto-fill), so a 2-image batch stays 2 normal tiles instead of
-              // stretching each one to a fifth of a wide screen
-              className="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] sm:gap-3 xl:grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] 2xl:grid-cols-[repeat(auto-fill,minmax(16rem,1fr))]"
+              // auto-fill by a min tile width (larger for <= 4 images): many images pack several columns
+              className={itemGridClass(items.length)}
             >
               {items.map((item) => (
                 <ItemTile
@@ -615,13 +682,14 @@ export function BatchView({
                 />
               ))}
             </ul>
-          </section>
+          </Panel>
 
           {selecting && (
             <div
               role="toolbar"
               aria-label={t.selection.label}
-              className="glass-strong sticky bottom-[calc(var(--app-bottom-offset)+0.5rem)] z-30 flex flex-col gap-2 rounded-2xl p-2 shadow-lg ring-1 ring-foreground/10 sm:flex-row sm:items-center sm:justify-between sm:p-3"
+              // phones: stuck to the bottom of the screen; lg+: under the images panel (which shrinks to make room)
+              className="glass-strong sticky bottom-[calc(var(--app-bottom-offset,0px)+0.5rem)] z-30 flex shrink-0 flex-col gap-2 rounded-2xl p-2 shadow-lg ring-1 ring-foreground/10 sm:flex-row sm:items-center sm:justify-between sm:p-3"
             >
               <div className="flex items-center justify-between gap-2 px-2 sm:justify-start">
                 <p
@@ -650,14 +718,14 @@ export function BatchView({
                 </Button>
               </div>
               <div className="grid auto-cols-fr grid-flow-col gap-1 sm:flex sm:items-center sm:gap-2">
-                <BarButton
+                <SelectionBarButton
                   icon={Download04Icon}
                   label={t.selection.download}
                   disabled={selectedItems.length === 0}
                   onClick={() => download(selectedItems)}
                 />
                 {canShare && (
-                  <BarButton
+                  <SelectionBarButton
                     icon={Share08Icon}
                     label={t.selection.share}
                     disabled={selectedItems.length === 0}
@@ -665,7 +733,7 @@ export function BatchView({
                   />
                 )}
                 {canManage && (
-                  <BarButton
+                  <SelectionBarButton
                     icon={Stamp01Icon}
                     label={t.selection.logo}
                     disabled={selectedItems.length === 0}
@@ -673,7 +741,7 @@ export function BatchView({
                   />
                 )}
                 {canManage && (
-                  <BarButton
+                  <SelectionBarButton
                     icon={Delete02Icon}
                     label={t.selection.delete}
                     destructive
@@ -686,7 +754,7 @@ export function BatchView({
                     }
                   />
                 )}
-                <BarButton
+                <SelectionBarButton
                   icon={Cancel01Icon}
                   label={t.selection.done}
                   onClick={endSelect}
@@ -747,6 +815,16 @@ export function BatchView({
           open={infoOpen}
           onOpenChange={setInfoOpen}
           actions={actions}
+        />
+      )}
+
+      {canManage && (
+        <ShareLinkDialog
+          target={shareFor}
+          open={shareOpen && !!shareFor}
+          onOpenChange={setShareOpen}
+          actions={shareActions}
+          timeZone={timeZone}
         />
       )}
 
@@ -833,41 +911,5 @@ export function BatchView({
         }}
       />
     </div>
-  )
-}
-
-function BarButton({
-  icon,
-  label,
-  onClick,
-  disabled,
-  destructive,
-}: {
-  icon: typeof Download04Icon
-  label: string
-  onClick: () => void
-  disabled?: boolean
-  destructive?: boolean
-}) {
-  return (
-    <Button
-      // delete is not the main action of the bar: quiet red text, no filled red button
-      variant="ghost"
-      onClick={onClick}
-      disabled={disabled}
-      className={cn(
-        "h-14 flex-col gap-1 rounded-2xl px-2 text-xs sm:h-9 sm:flex-row sm:gap-1.5 sm:rounded-4xl sm:px-3 sm:text-sm",
-        destructive &&
-          "text-destructive hover:bg-destructive/10 hover:text-destructive"
-      )}
-    >
-      <HugeiconsIcon
-        icon={icon}
-        strokeWidth={2}
-        className="size-5 sm:size-4"
-        aria-hidden
-      />
-      {label}
-    </Button>
   )
 }

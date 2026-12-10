@@ -11,7 +11,13 @@ import {
 import { getSetting } from "@/server/settings/app-settings"
 import { getAsset, saveAsset } from "@/server/storage/media-store"
 
-export const UPLOAD_KINDS = ["source", "product", "character", "mask"] as const
+export const UPLOAD_KINDS = [
+  "source",
+  "product",
+  "character",
+  "background",
+  "mask",
+] as const
 export type UploadKind = (typeof UPLOAD_KINDS)[number]
 
 export function isUploadKind(v: unknown): v is UploadKind {

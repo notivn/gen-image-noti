@@ -40,7 +40,7 @@ export const aiAccounts = {
   metaTitle: "Tài khoản AI",
   title: "Tài khoản AI",
   description:
-    "Tài khoản ChatGPT và Gemini dùng để tạo ảnh. Token và cookie chỉ nằm trong gateway, ứng dụng không lưu.",
+    "Các kết nối ChatGPT và Gemini dùng để tạo ảnh. Token và cookie chỉ nằm trong gateway, ứng dụng không lưu.",
   providers: { chatgpt: "ChatGPT", gemini: "Gemini" },
 
   /** GatewayError.userMessage by code (shown on failed images and in account cards). */
@@ -49,7 +49,7 @@ export const aiAccounts = {
       chatgpt:
         "Tài khoản ChatGPT cần đăng nhập lại. Quản trị viên vào Tài khoản AI để gia hạn hoặc thêm lại tài khoản.",
       gemini:
-        "Cookie Gemini đã hết hạn. Quản trị viên vào Tài khoản AI để dán cookie mới.",
+        "Cookie Gemini đã hết hạn. Quản trị viên vào Tài khoản AI, bấm Đổi cookie trên tài khoản đó.",
     },
     usage_limit:
       "Tài khoản AI đã hết lượt tạo ảnh. Ảnh sẽ chạy bằng tài khoản khác hoặc chờ tới lúc được cấp lại.",
@@ -70,8 +70,8 @@ export const aiAccounts = {
         "Chưa cấu hình gateway ChatGPT (thiếu CHATGPT_GATEWAY_AUTH_KEY).",
       gemini: "Chưa cấu hình gateway Gemini (thiếu GEMINI_GATEWAY_API_KEY).",
     },
-    unknownInstance: (name: string) =>
-      `Không tìm thấy Gemini "${name}" trong cấu hình GEMINI_GATEWAYS.`,
+    geminiAccountGone:
+      "Tài khoản Gemini này không còn trên gateway. Quản trị viên vào Tài khoản AI để thêm lại.",
     unknownAccount: "Mã tài khoản ChatGPT không hợp lệ.",
   },
 
@@ -133,6 +133,8 @@ export const aiAccounts = {
       "Chưa đặt CHATGPT_GATEWAY_AUTH_KEY. Thêm khóa vào .env (giống khóa của gateway) rồi khởi động lại ứng dụng.",
     notConfiguredGeminiKey:
       "Chưa đặt GEMINI_GATEWAY_API_KEY. Thêm khóa vào .env (giống API_KEYS của gateway) rồi khởi động lại ứng dụng.",
+    notConfiguredGemini:
+      "Chưa cấu hình gateway Gemini (GEMINI_GATEWAYS hoặc GEMINI_GATEWAY_URL trong .env).",
     notConfiguredGeminiAdmin:
       "Chưa đặt GEMINI_GATEWAY_ADMIN_PASSWORD. Đặt bằng mật khẩu quản trị của gateway Gemini rồi khởi động lại ứng dụng.",
     unreachable: (what: string) =>
@@ -188,14 +190,6 @@ export const aiAccounts = {
     geminiLoginFailed: (status: number) =>
       `Đăng nhập quản trị gateway Gemini lỗi (${status}).`,
     geminiNoToken: "Gateway Gemini không trả token đăng nhập.",
-    geminiCookieRejected: (detail: string) =>
-      detail
-        ? `Gemini chưa nhận cookie: ${detail}`
-        : "Gemini chưa nhận cookie. Kiểm tra lại 2 giá trị cookie.",
-    geminiReconnectFailed: (detail: string) =>
-      detail
-        ? `Kết nối lại Gemini chưa được: ${detail}`
-        : "Kết nối lại Gemini chưa được.",
     geminiError: (status: number) => `Gateway Gemini trả lỗi ${status}.`,
   },
 
@@ -215,10 +209,9 @@ export const aiAccounts = {
   },
 
   sync: {
-    geminiRemoved: "Không còn trong cấu hình GEMINI_GATEWAYS.",
-    geminiNoCookie: "Chưa có cookie Gemini. Bấm Dán cookie.",
     geminiNotReady:
-      "Gemini chưa sẵn sàng (đang khởi động hoặc cookie lỗi). Bấm Kết nối lại.",
+      "Gemini chưa sẵn sàng (cookie lỗi hoặc hết hạn). Bấm Đổi cookie hoặc Kết nối lại.",
+    geminiDisabled: "Tài khoản đang tắt trên gateway Gemini.",
   },
 
   validation: {
@@ -232,8 +225,10 @@ export const aiAccounts = {
     tokenFormat: 'Access token không đúng dạng (chuỗi dài bắt đầu bằng "eyJ").',
     sessionInvalid: "Phiên đăng nhập không hợp lệ. Bấm tạo lại link đăng nhập.",
     callbackRequired: "Dán địa chỉ trang sau khi đăng nhập.",
-    psidRequired: "Dán giá trị cookie __Secure-1PSID.",
-    cookieFormat: "Giá trị cookie không hợp lệ. Copy lại đúng cột Value.",
+    cookiesRequired: "Dán cookie của tài khoản Google.",
+    cookiesTooLong: "Nội dung dán quá dài. Chỉ copy dòng Cookie.",
+    cookiesNoPsid:
+      "Không thấy cookie __Secure-1PSID trong nội dung đã dán. Copy lại toàn bộ dòng Cookie.",
   },
 
   // ---------------------------------------------------------------- page UI
@@ -250,7 +245,7 @@ export const aiAccounts = {
       geminiReady: number,
       geminiTotal: number
     ) =>
-      `ChatGPT: ${chatgpt ? "kết nối được" : "chưa kết nối được"}. Gemini: ${geminiReady}/${geminiTotal} sẵn sàng.`,
+      `ChatGPT: ${chatgpt ? "kết nối được" : "chưa kết nối được"}. Gemini: ${geminiReady}/${geminiTotal} tài khoản sẵn sàng.`,
     risk: {
       title: "Rủi ro khi dùng tài khoản web",
       items: [
@@ -265,8 +260,8 @@ export const aiAccounts = {
     reauthHint: "Thao tác nhạy cảm: cần mật khẩu (và mã 2FA nếu đã bật).",
     techDetails: "Chi tiết kỹ thuật",
     techDetailsHint: "Dành cho người cài đặt máy chủ.",
+    accountCount: (n: number) => `${n} tài khoản`,
     docsHint: "Hướng dẫn: docs/tai-khoan-ai.md",
-    providerIcon: { chatgpt: "ChatGPT", gemini: "Gemini" },
   },
 
   connection: {
@@ -278,13 +273,9 @@ export const aiAccounts = {
 
   chatgpt: {
     title: "ChatGPT",
-    description:
-      "Mỗi ảnh tự dùng một tài khoản ChatGPT còn lượt trong danh sách dưới. Tắt một tài khoản để không dùng nó nữa.",
-    add: "Thêm tài khoản ChatGPT",
+    /** short line in the panel header strip (2 lines max on a phone) */
+    hint: "Mỗi ảnh tự dùng 1 tài khoản còn lượt. Tắt tài khoản để ngừng dùng.",
     listLabel: "Tài khoản ChatGPT",
-    emptyTitle: "Chưa có tài khoản ChatGPT",
-    emptyDescription:
-      "Thêm tài khoản bằng Đăng nhập OpenAI (tự gia hạn) hoặc dán access token.",
     downTitle: "Chưa kết nối được ChatGPT",
     downPlain:
       "Dịch vụ ChatGPT trên máy chủ đang tắt hoặc gặp lỗi. Bấm Thử lại, nếu vẫn lỗi thì nhờ người cài đặt kiểm tra giúp bạn. Tài khoản đã có vẫn hiện bên dưới nhưng chưa cập nhật.",
@@ -326,62 +317,80 @@ export const aiAccounts = {
 
   gemini: {
     title: "Gemini",
-    description:
-      "Mỗi thẻ dưới đây là 1 tài khoản Google dùng Gemini. Muốn thêm tài khoản Google, nhờ người cài đặt thêm giúp bạn.",
-    addHelp:
-      "Thêm tài khoản Google = chạy thêm 1 container gemini-gateway (mỗi container 1 tài khoản) và khai báo nó trong GEMINI_GATEWAYS, rồi khởi động lại ứng dụng.",
-    listLabel: "Gateway Gemini",
+    /** short line in the panel header strip */
+    hint: "Mỗi thẻ là 1 tài khoản Google, thêm bằng cookie.",
+    listLabel: "Tài khoản Gemini",
     downTitle: "Chưa kết nối được Gemini",
     downPlain:
-      "Dịch vụ Gemini trên máy chủ đang tắt hoặc gặp lỗi. Bấm Thử lại, nếu vẫn lỗi thì nhờ người cài đặt kiểm tra giúp bạn.",
+      "Dịch vụ Gemini trên máy chủ đang tắt hoặc gặp lỗi. Bấm Thử lại, nếu vẫn lỗi thì nhờ người cài đặt kiểm tra giúp bạn. Tài khoản đã có vẫn hiện bên dưới nhưng chưa cập nhật.",
     downHelp:
-      "Kiểm tra container gemini-gateway đang chạy (docker compose ps) và GEMINI_GATEWAYS đúng địa chỉ, rồi bấm Thử lại.",
-    emptyTitle: "Chưa bật Gemini",
-    emptyPlain: "Nhờ người cài đặt bật giúp bạn.",
-    emptyDescription:
-      "Khai báo GEMINI_GATEWAYS (ví dụ gemini-1=http://gemini-gateway:22222) và GEMINI_GATEWAY_API_KEY trong .env, bật profile gemini-gateway rồi khởi động lại.",
-    notConfiguredTitle: "Gemini chưa bật xong",
+      "Kiểm tra container gemini-gateway đang chạy (docker compose ps), GEMINI_GATEWAYS đúng địa chỉ và GEMINI_GATEWAY_ADMIN_PASSWORD giống mật khẩu quản trị của gateway, rồi bấm Thử lại.",
+    notConfiguredTitle: "Chưa bật Gemini",
+    notConfiguredPlain: "Nhờ người cài đặt bật giúp bạn.",
     notConfiguredHelp:
-      "Thiếu GEMINI_GATEWAY_API_KEY: ứng dụng chưa gọi được gateway Gemini. Đặt bằng API_KEYS của gateway rồi khởi động lại.",
-    readyCount: (ready: number, total: number) =>
-      `${ready}/${total} đã kết nối`,
+      "Đặt GEMINI_GATEWAY_API_KEY (giống API_KEYS của gateway) và GEMINI_GATEWAY_ADMIN_PASSWORD trong .env, bật profile gemini-gateway rồi khởi động lại.",
+    readyCount: (ready: number, total: number) => `${ready}/${total} sẵn sàng`,
     connected: "Đã kết nối",
+    starting: "Đang kết nối…",
     notReady: "Chưa sẵn sàng",
-    unreachable: "Không kết nối được",
-    noCookie: "Chưa có cookie",
-    hasCookie: "Đã có cookie",
-    adminMissing:
-      "Chưa bật đổi cookie và kết nối lại ngay trên trang này. Nhờ người cài đặt bật giúp bạn (GEMINI_GATEWAY_ADMIN_PASSWORD).",
-    pasteCookie: "Dán cookie",
+    cookieHint: (hint: string) => `Cookie ${hint}`,
+    updateCookie: "Đổi cookie",
     reconnect: "Kết nối lại",
     reconnecting: "Đang kết nối lại…",
     reconnected: "Gemini đã kết nối lại",
-    cookieTitle: "Dán cookie Gemini",
-    cookieDescription: (name: string) =>
-      `Cookie của tài khoản Google dùng cho "${name}". Gateway tự kết nối lại sau khi lưu.`,
+    addTitle: "Thêm tài khoản Gemini",
+    addDescription:
+      "Dán cookie của 1 tài khoản Google đã đăng nhập Gemini. Cookie chỉ lưu trong gateway, ứng dụng không giữ.",
+    updateTitle: "Đổi cookie Gemini",
+    updateDescription: (name: string) =>
+      `Dán cookie mới của tài khoản "${name}". Cookie cũ vẫn dùng nếu cookie mới không hợp lệ.`,
     cookieSteps: [
-      "Mở Gemini bằng Firefox (khuyên dùng: cookie Chrome hay hết hạn sau vài giờ) và đăng nhập tài khoản riêng.",
-      "Nhấn F12, chọn Storage (Lưu trữ) rồi Cookies, chọn https://gemini.google.com.",
-      "Copy cột Value của __Secure-1PSID và __Secure-1PSIDTS, dán vào 2 ô dưới.",
+      "Mở Gemini bằng Firefox (khuyên dùng: cookie Chrome hay hết hạn sau vài giờ) và đăng nhập tài khoản Google riêng.",
+      "Nhấn F12, chọn tab Network (Mạng), tải lại trang, bấm 1 yêu cầu bất kỳ tới gemini.google.com.",
+      "Trong Request Headers, copy toàn bộ giá trị dòng Cookie rồi dán vào ô dưới.",
     ],
+    cookieStepsAlt:
+      "Cũng nhận: file JSON xuất từ extension Cookie-Editor, file cookies.txt, hoặc chỉ giá trị __Secure-1PSID.",
     openGemini: "Mở Gemini",
-    psid: "__Secure-1PSID",
-    psidts: "__Secure-1PSIDTS",
-    psidtsHint: "Bỏ trống nếu tài khoản không có cookie này.",
+    label: "Tên gọi",
+    labelPlaceholder: "Ví dụ: Gemini shop 1",
+    labelHint: "Bỏ trống để tự đặt tên.",
+    cookies: "Cookie",
+    cookiesHint:
+      "Cần có __Secure-1PSID (và nên có __Secure-1PSIDTS). Giá trị được ẩn khi gõ.",
+    addSubmit: "Thêm tài khoản",
     saveCookie: "Lưu và kết nối",
-    savingCookie: "Đang kết nối…",
-    cookieSaved: "Gemini đã nhận cookie và kết nối được",
-    extension: "Đồng bộ cookie tự động",
-    extensionTitle: "Extension Noti Gemini Sync",
-    extensionDescription:
-      "Cài extension trên trình duyệt đang đăng nhập Gemini, dán địa chỉ và token dưới đây: cookie tự gửi lên gateway khi đổi.",
-    extensionReveal: "Hiện token",
-    extensionRotate: "Đổi token",
-    extensionRotated: "Đã đổi token. Cập nhật token mới trong extension.",
-    extensionEndpoint: "Địa chỉ nhận cookie",
-    extensionToken: "Token extension",
-    extensionHint:
-      "Token cho phép gửi cookie lên gateway. Không chia sẻ. Đổi token nếu nghi bị lộ.",
+    savingCookie: "Đang kết nối Gemini…",
+    added: (label: string) => `Đã thêm "${label}" và kết nối được Gemini`,
+    cookieSaved: "Gemini đã nhận cookie mới và kết nối được",
+    deleteTitle: "Xoá tài khoản Gemini?",
+    deleteDescription: (label: string) =>
+      `Gỡ "${label}" khỏi gateway (cookie bị xoá). Ảnh đã tạo vẫn giữ nguyên. Muốn dùng lại phải dán cookie lại. Nhập mật khẩu của bạn để xác nhận.`,
+    deleted: "Đã xoá tài khoản Gemini khỏi gateway",
+  },
+
+  /** "Thêm kết nối": choose ChatGPT or Gemini first */
+  connect: {
+    button: "Thêm kết nối",
+    title: "Thêm kết nối AI",
+    description:
+      "Chọn loại tài khoản. Có thể thêm nhiều kết nối: khi 1 kết nối lỗi hoặc hết lượt, ảnh tự chạy bằng kết nối còn lại.",
+    chatgpt: "ChatGPT",
+    chatgptHint: "Đăng nhập OpenAI hoặc dán access token.",
+    gemini: "Gemini",
+    geminiHint: "Dán cookie của tài khoản Google.",
+    unavailable: "Gateway chưa chạy trên máy chủ, vẫn có thể thêm",
+    unavailableDown: "Gateway đang mất kết nối, vẫn có thể thử",
+    /** shown inside the add dialog when the gateway is off / down (the dialog stays usable) */
+    warnOff: (name: string, cmd: string) =>
+      `Gateway ${name} chưa chạy trên máy chủ nên lúc này lưu sẽ chưa thành công. Nhờ người cài đặt bật bằng lệnh: sudo gen-image gateway enable ${cmd}`,
+    warnDown: (name: string) =>
+      `Chưa kết nối được tới gateway ${name}. Bạn vẫn có thể thử; nếu báo lỗi, đợi vài phút rồi thử lại.`,
+    emptyTitle: "Chưa có kết nối AI nào",
+    emptyDescription:
+      "Thêm ít nhất 1 tài khoản ChatGPT hoặc Gemini để tạo ảnh. Nên thêm vài kết nối: khi 1 kết nối lỗi hoặc hết lượt, hệ thống tự chuyển sang kết nối còn lại.",
+    failoverNote:
+      "Mỗi ảnh tự chọn 1 kết nối đang sẵn sàng. Kết nối nào lỗi hoặc hết lượt thì ảnh tự chuyển sang kết nối còn lại.",
   },
 
   card: {
@@ -455,8 +464,6 @@ export const aiAccounts = {
       d
         ? `Đã thêm tài khoản. Token hết hạn ${d}.`
         : "Đã thêm tài khoản ChatGPT",
-    gatewayDown:
-      "ChatGPT chưa kết nối được nên chưa thêm tài khoản được. Thử lại sau ít phút.",
   },
 
   loadingLabel: "Đang tải tài khoản AI",

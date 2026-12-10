@@ -1,5 +1,7 @@
-// Tổng quan -> "Bắt đầu nhanh": the two ways to create images, each opening the studio in its mode.
-// Server-safe (no hooks); big tappable cards on phones, side by side from `sm`.
+// Tổng quan -> "Bắt đầu nhanh": the two ways to create images, each opening the studio in its mode, and a row to
+// the Hướng dẫn page (/guide).
+// Server-safe (no hooks). A Panel of link rows in the Tạo ảnh slot look (48px icon tile, name, one line, chevron);
+// the whole row is the link.
 import Link from "next/link"
 import {
   AiMagicIcon,
@@ -8,61 +10,95 @@ import {
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
 
+import { NAV_ICONS } from "@/components/app"
+import { Panel } from "@/components/app/panel"
 import { overview as t } from "@/lib/i18n/vi/overview"
 
 const CARDS: {
-  mode: "feedback" | "compose"
+  key: string
+  href: string
   icon: IconSvgElement
   title: string
   description: string
+  label: string
+  /** the two studio modes get the brand tile; the guide row stays neutral */
+  brandTile: boolean
 }[] = [
-  { mode: "feedback", icon: AiMagicIcon, ...t.quickStart.feedback },
-  { mode: "compose", icon: UserGroupIcon, ...t.quickStart.compose },
+  {
+    key: "feedback",
+    href: "/studio?mode=feedback",
+    icon: AiMagicIcon,
+    ...t.quickStart.feedback,
+    label: t.quickStart.open(t.quickStart.feedback.title),
+    brandTile: true,
+  },
+  {
+    key: "compose",
+    href: "/studio?mode=compose",
+    icon: UserGroupIcon,
+    ...t.quickStart.compose,
+    label: t.quickStart.open(t.quickStart.compose.title),
+    brandTile: true,
+  },
+  {
+    key: "guide",
+    href: "/guide",
+    icon: NAV_ICONS.guide,
+    ...t.quickStart.guide,
+    label: t.quickStart.guide.title,
+    brandTile: false,
+  },
 ]
 
-export function QuickStart() {
+export function QuickStart({ className }: { className?: string }) {
   return (
-    <section
-      aria-labelledby="quick-start-title"
-      className="flex flex-col gap-3"
+    <Panel
+      id="quick-start"
+      title={t.quickStart.title}
+      hint={t.quickStart.hint}
+      className={className}
+      bodyClassName="gap-2"
     >
-      <h2 id="quick-start-title" className="text-base font-semibold">
-        {t.quickStart.title}
-      </h2>
-      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <ul className="flex flex-col gap-2">
         {CARDS.map((c) => (
-          <li key={c.mode}>
+          <li key={c.key}>
             <Link
-              href={`/studio?mode=${c.mode}`}
-              aria-label={t.quickStart.open(c.title)}
-              className="group flex h-full min-h-20 items-center gap-4 rounded-2xl bg-card px-4 py-4 ring-1 ring-foreground/10 transition-colors hover:bg-muted/40 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none lg:px-5"
+              href={c.href}
+              aria-label={c.label}
+              className="group flex min-h-16 items-center gap-3 rounded-xl border bg-card px-3 py-2.5 transition-colors outline-none hover:bg-muted/40 focus-visible:ring-[3px] focus-visible:ring-ring/50"
             >
-              <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-brand-red/10 text-brand-ink">
+              <span
+                aria-hidden
+                className={
+                  c.brandTile
+                    ? "flex size-12 shrink-0 items-center justify-center rounded-lg bg-brand-red/10 text-brand-ink"
+                    : "flex size-12 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"
+                }
+              >
                 <HugeiconsIcon
                   icon={c.icon}
                   strokeWidth={2}
-                  className="size-6"
-                  aria-hidden
+                  className="size-5"
                 />
               </span>
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="text-[15px] leading-6 font-semibold">
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate text-sm leading-5 font-semibold">
                   {c.title}
                 </span>
-                <span className="text-[13px] leading-5 text-muted-foreground">
+                <span className="line-clamp-2 text-xs leading-5 text-muted-foreground">
                   {c.description}
                 </span>
               </span>
               <HugeiconsIcon
                 icon={ArrowRight01Icon}
                 strokeWidth={2}
-                className="size-5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
+                className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
                 aria-hidden
               />
             </Link>
           </li>
         ))}
       </ul>
-    </section>
+    </Panel>
   )
 }

@@ -1,6 +1,7 @@
 // Navigation config + pure helpers (no React, no icon imports - icons live in components/app/nav-icons.ts so tests
 // stay light). Adapted from Ads-Agent-Simple src/lib/nav.ts (v0.19.0, 9b85898) for this app's menu (product.md §3):
-// Tổng quan, Tạo ảnh, Thư viện, Kho + "Quản trị" (admins only): Tài khoản AI, Xử lý ảnh, Người dùng, Cập nhật.
+// Tổng quan, Tạo ảnh, Thư viện, Link chia sẻ, Kho, Hướng dẫn + "Quản trị" (admins only): Tài khoản AI, Prompt mẫu, Xử lý ảnh,
+// Người dùng, Cập nhật.
 
 import { common } from "@/lib/i18n/vi/common"
 
@@ -10,8 +11,11 @@ export type NavIconKey =
   | "dashboard"
   | "studio"
   | "library"
+  | "shares"
   | "assets"
+  | "guide"
   | "aiAccounts"
+  | "prompts"
   | "imageProcessing"
   | "users"
   | "updates"
@@ -60,6 +64,21 @@ export const NAV_MAIN: NavItem[] = [
     keywords: ["thu vien", "thư viện", "library", "lich su", "lịch sử", "tai"],
   },
   {
+    title: common.nav.shares,
+    href: "/library/shares",
+    icon: "shares",
+    keywords: [
+      "link",
+      "chia se",
+      "chia sẻ",
+      "share",
+      "cong khai",
+      "công khai",
+      "thu hoi",
+      "thu hồi",
+    ],
+  },
+  {
     title: common.nav.assets,
     href: "/assets",
     icon: "assets",
@@ -74,6 +93,21 @@ export const NAV_MAIN: NavItem[] = [
       "mẫu",
     ],
   },
+  {
+    title: common.nav.guide,
+    href: "/guide",
+    icon: "guide",
+    keywords: [
+      "huong dan",
+      "hướng dẫn",
+      "guide",
+      "help",
+      "tro giup",
+      "trợ giúp",
+      "bat dau",
+      "bắt đầu",
+    ],
+  },
 ]
 
 /** Sidebar group 2 ("Quản trị"): admins only. */
@@ -84,6 +118,21 @@ export const NAV_ADMIN: NavItem[] = [
     icon: "aiAccounts",
     adminOnly: true,
     keywords: ["tai khoan ai", "tài khoản ai", "chatgpt", "gemini", "gateway"],
+  },
+  {
+    title: common.nav.prompts,
+    href: "/settings/prompts",
+    icon: "prompts",
+    adminOnly: true,
+    keywords: [
+      "prompt",
+      "prompt mau",
+      "prompt mẫu",
+      "mau",
+      "mẫu",
+      "bien the",
+      "biến thể",
+    ],
   },
   {
     title: common.nav.imageProcessing,

@@ -5,7 +5,7 @@
 import { eq } from "drizzle-orm"
 
 import { library as t } from "@/lib/i18n/vi/library"
-import { logoPlacementSchema } from "@/lib/logo-grid"
+import { logoPlacementSchema, nearestCell } from "@/lib/logo-grid"
 import type { ApplyLogoInput } from "@/lib/schemas/library"
 import { actorOf, logActivity } from "@/server/audit/activity"
 import { db, withTx, type DbOrTx } from "@/server/db"
@@ -103,7 +103,11 @@ export async function applyLogo(
   let placement = presetPlacement(preset)
   // admins may move the logo / change its opacity for this render (staff: preset only, product.md §4.5)
   if (input.override && actor.role === "admin") {
-    placement = logoPlacementSchema.parse({ ...placement, ...input.override })
+    placement = logoPlacementSchema.parse({
+      ...placement,
+      ...input.override,
+      ...nearestCell(input.override.x, input.override.y),
+    })
   }
 
   const rendered: {

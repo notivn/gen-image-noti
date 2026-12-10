@@ -67,6 +67,25 @@ describe("redact", () => {
     ).toBe("postgres://genimage:[redacted]@127.0.0.1:5434/genimage")
   })
 
+  it("redacts share-link tokens in paths, URLs and an encoded ?next=", () => {
+    const token = "Ab0_-".repeat(8) + "xyz"
+    expect(token).toHaveLength(43)
+    expect(redactString(`GET /s/${token}/image 200`)).toBe(
+      "GET /s/[redacted]/image 200"
+    )
+    expect(redactString(`https://anh.example.vn/s/${token}`)).toBe(
+      "https://anh.example.vn/s/[redacted]"
+    )
+    expect(redactString(`/login?next=%2Fs%2F${token}`)).toBe(
+      "/login?next=%2Fs%2F[redacted]"
+    )
+    expect(containsSecretValue(`/s/${token}`)).toBe(true)
+    // ordinary paths are kept
+    expect(redactString("/settings/users /library/shares")).toBe(
+      "/settings/users /library/shares"
+    )
+  })
+
   it("redactUrl keeps scheme/host/path and drops the query string", () => {
     expect(redactUrl("https://x.example/a/b?sig=1&x=2")).toBe(
       "https://x.example/a/b?[redacted]"

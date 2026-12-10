@@ -1,24 +1,26 @@
 "use client"
 
-// Body of /settings/ai-accounts: fake-mode banner, ChatGPT section (gateway connection, "ảnh không lưu lịch sử"
-// switch, account cards) and Gemini section (one card per configured instance). The page header (with the single
-// brand button "Thêm tài khoản ChatGPT") is rendered by the server page. Problems are said plainly first ("Chưa bật
-// Gemini. Nhờ người cài đặt bật giúp bạn."); env / docker details sit in a collapsed "Chi tiết kỹ thuật".
+// Body of /settings/ai-accounts: fake-mode banner, then either one empty state (no connection yet, with the page's
+// single brand button "Thêm kết nối") or the failover note + one Panel per provider THAT HAS connections (nothing is
+// shown for a provider before the admin adds one): ChatGPT (gateway badge, "ảnh không lưu lịch sử" switch, cards)
+// and Gemini (gateway badge, one card per Google account added by cookie). Both panels side by side on xl. Problems
+// are said plainly first ("Chưa kết nối được Gemini..."); env / docker details sit in a collapsed "Chi tiết kỹ thuật".
 import * as React from "react"
 import {
   AiBrain01Icon,
   Alert02Icon,
   ArrowDown01Icon,
+  ChatGptIcon,
+  GoogleGeminiIcon,
   InformationCircleIcon,
-  PlusSignIcon,
-  ServerStack01Icon,
   Wifi01Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { cn } from "cn"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 
-import { EmptyState, SwitchTile, ToneBadge } from "@/components/app"
+import { EmptyState, Panel, SwitchTile, ToneBadge } from "@/components/app"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
@@ -26,10 +28,15 @@ import { aiAccounts as t } from "@/lib/i18n/vi/ai-accounts"
 import { common } from "@/lib/i18n/vi/common"
 
 import { AccountCard } from "./account-card"
-import { AddChatgptDialog } from "./add-chatgpt-dialog"
+import { AddConnectionDialog } from "./add-connection-dialog"
 import type { AccountView, AiAccountActions, AiAccountsViewData } from "./types"
 
-const GRID = "grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3"
+// cards inside a provider panel. Two panels side by side (xl): 1 per row, 2 on very wide screens. One panel alone
+// (full width): 2 per row from md, 3 from xl, 4 on very wide screens.
+const GRID_SPLIT =
+  "grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-1 min-[1800px]:grid-cols-2"
+const GRID_FULL =
+  "grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3 min-[1800px]:grid-cols-4"
 
 /** "Kiểm tra kết nối": re-reads both gateways and syncs the account list. */
 export function CheckConnectionButton({
@@ -76,34 +83,21 @@ export function CheckConnectionButton({
   )
 }
 
-function SectionHeader({
-  id,
-  title,
-  description,
-  badge,
+/** Collapsed env / docker details for whoever installed the server (the owner reads the plain sentence above it). */
+function TechDetails({
+  children,
+  className,
 }: {
-  id: string
-  title: string
-  description: string
-  badge: React.ReactNode
+  children: React.ReactNode
+  className?: string
 }) {
   return (
-    <div className="flex flex-col gap-1">
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 id={id} className="text-lg leading-7 font-semibold">
-          {title}
-        </h2>
-        {badge}
-      </div>
-      <p className="text-sm text-pretty text-muted-foreground">{description}</p>
-    </div>
-  )
-}
-
-/** Collapsed env / docker details for whoever installed the server (the owner reads the plain sentence above it). */
-function TechDetails({ children }: { children: React.ReactNode }) {
-  return (
-    <details className="group mt-1 w-full text-left text-[13px] leading-5">
+    <details
+      className={cn(
+        "group mt-1 w-full text-left text-[13px] leading-5",
+        className
+      )}
+    >
       <summary className="flex min-h-10 w-fit cursor-pointer list-none items-center gap-1.5 rounded-lg font-medium text-foreground/80 outline-none focus-visible:ring-3 focus-visible:ring-ring/30 [&::-webkit-details-marker]:hidden">
         <HugeiconsIcon
           icon={ArrowDown01Icon}
@@ -182,30 +176,41 @@ function AccountGrid({
   accounts,
   data,
   actions,
-  modelsOf,
+  models,
   gatewayUsable,
+  className,
 }: {
   label: string
   accounts: AccountView[]
   data: AiAccountsViewData
   actions: AiAccountActions
-  modelsOf: (a: AccountView) => string[]
-  gatewayUsable: (a: AccountView) => boolean
+  models: string[]
+  gatewayUsable: boolean
+  className: string
 }) {
   return (
-    <ul aria-label={label} className={GRID}>
+    <ul aria-label={label} className={className}>
       {accounts.map((a) => (
         <AccountCard
           key={a.id}
           account={a}
-          models={modelsOf(a)}
+          models={models}
           actions={actions}
           actorTwoFactor={data.actorTwoFactor}
-          extensionAvailable={data.geminiExtension}
-          gatewayUsable={gatewayUsable(a)}
+          gatewayUsable={gatewayUsable}
         />
       ))}
     </ul>
+  )
+}
+
+function FakeBanner() {
+  return (
+    <Alert className="rounded-2xl">
+      <HugeiconsIcon icon={InformationCircleIcon} strokeWidth={2} aria-hidden />
+      <AlertTitle>{t.page.fakeTitle}</AlertTitle>
+      <AlertDescription>{t.page.fakeDescription}</AlertDescription>
+    </Alert>
   )
 }
 
@@ -219,7 +224,27 @@ export function AiAccountsView({
   const chatgpt = data.accounts.filter((a) => a.provider === "chatgpt")
   const gemini = data.accounts.filter((a) => a.provider === "gemini")
   const cg = data.chatgpt
+  const gm = data.gemini
   const cgUsable = data.fake || (cg.configured && cg.reachable)
+  const gmOff = !gm.configured || !gm.adminConfigured
+  const gmUsable = data.fake || (!gmOff && gm.reachable)
+
+  if (chatgpt.length === 0 && gemini.length === 0)
+    return (
+      <div className="flex flex-col gap-4 lg:gap-5">
+        {data.fake && <FakeBanner />}
+        <EmptyState
+          bordered
+          icon={AiBrain01Icon}
+          title={t.connect.emptyTitle}
+          description={t.connect.emptyDescription}
+          action={<AddConnectionDialog data={data} actions={actions} />}
+        />
+      </div>
+    )
+
+  const both = chatgpt.length > 0 && gemini.length > 0
+  const grid = both ? GRID_SPLIT : GRID_FULL
 
   const cgBadge = data.fake ? (
     <ToneBadge tone="info">{t.connection.fake}</ToneBadge>
@@ -231,183 +256,150 @@ export function AiAccountsView({
     <ToneBadge tone="danger">{t.connection.down}</ToneBadge>
   )
 
-  const geminiLive = gemini.filter((a) => a.gemini)
-  const geminiReady = geminiLive.filter((a) => a.gemini?.ready).length
+  const geminiReady = gemini.filter((a) => a.gemini?.ready).length
   const gmBadge = data.fake ? (
     <ToneBadge tone="info">{t.connection.fake}</ToneBadge>
-  ) : !data.geminiConfigured ? (
+  ) : gmOff ? (
     <ToneBadge tone="neutral">{t.connection.notConfigured}</ToneBadge>
-  ) : geminiLive.length > 0 && geminiReady === geminiLive.length ? (
+  ) : !gm.reachable ? (
+    <ToneBadge tone="danger">{t.connection.down}</ToneBadge>
+  ) : geminiReady === gemini.length ? (
     <ToneBadge tone="success">{t.connection.ok}</ToneBadge>
   ) : (
     <ToneBadge tone={geminiReady > 0 ? "warning" : "danger"}>
-      {t.gemini.readyCount(geminiReady, geminiLive.length)}
+      {t.gemini.readyCount(geminiReady, gemini.length)}
     </ToneBadge>
   )
 
   return (
-    <div className="flex flex-col gap-8">
-      {data.fake && (
-        <Alert>
-          <HugeiconsIcon
-            icon={InformationCircleIcon}
-            strokeWidth={2}
-            aria-hidden
-          />
-          <AlertTitle>{t.page.fakeTitle}</AlertTitle>
-          <AlertDescription>{t.page.fakeDescription}</AlertDescription>
-        </Alert>
-      )}
+    <div className="flex flex-col gap-4 lg:gap-5">
+      {data.fake && <FakeBanner />}
 
-      <section aria-labelledby="ai-chatgpt" className="flex flex-col gap-4">
-        <SectionHeader
-          id="ai-chatgpt"
-          title={t.chatgpt.title}
-          description={t.chatgpt.description}
-          badge={cgBadge}
+      <p className="flex items-start gap-2 text-[13px] leading-5 text-muted-foreground">
+        <HugeiconsIcon
+          icon={InformationCircleIcon}
+          strokeWidth={2}
+          className="mt-0.5 size-4 shrink-0"
+          aria-hidden
         />
+        {t.connect.failoverNote}
+      </p>
 
-        {!data.fake && !cg.configured && (
-          <Alert>
-            <HugeiconsIcon icon={Alert02Icon} strokeWidth={2} aria-hidden />
-            <AlertTitle>{t.chatgpt.notConfiguredTitle}</AlertTitle>
-            <AlertDescription>
-              <p>{t.chatgpt.notConfiguredPlain}</p>
-              <TechDetails>
-                <p>{t.chatgpt.notConfiguredHelp}</p>
-              </TechDetails>
-            </AlertDescription>
-          </Alert>
+      <div
+        className={cn(
+          "flex flex-col gap-4 lg:gap-5",
+          both && "xl:grid xl:grid-cols-2 xl:items-start"
         )}
-        {!data.fake && cg.configured && !cg.reachable && (
-          <Alert variant="destructive">
-            <HugeiconsIcon icon={Alert02Icon} strokeWidth={2} aria-hidden />
-            <AlertTitle>{t.chatgpt.downTitle}</AlertTitle>
-            <AlertDescription>
-              <p>{t.chatgpt.downPlain}</p>
-              <RetryButton />
-              <TechDetails>
-                {cg.error && <p>{cg.error}</p>}
-                <p>{t.chatgpt.downHelp}</p>
-              </TechDetails>
-            </AlertDescription>
-          </Alert>
-        )}
-
-        {(data.fake || cg.configured) && (
-          <HideChatsTile data={data} action={actions.setHideImageChats} />
-        )}
-
-        {chatgpt.length > 0 ? (
-          <AccountGrid
-            label={t.chatgpt.listLabel}
-            accounts={chatgpt}
-            data={data}
-            actions={actions}
-            modelsOf={() => cg.imageModels}
-            gatewayUsable={() => cgUsable}
-          />
-        ) : (
-          <div className="rounded-xl border bg-card">
-            <EmptyState
-              icon={AiBrain01Icon}
-              title={t.chatgpt.emptyTitle}
-              description={
-                cgUsable ? t.chatgpt.emptyDescription : t.add.gatewayDown
-              }
-              action={
-                cgUsable ? (
-                  <AddChatgptDialog
-                    actions={actions}
-                    actorTwoFactor={data.actorTwoFactor}
-                    fake={data.fake}
-                    trigger={
-                      <Button variant="outline" className="h-10 md:h-9">
-                        <HugeiconsIcon
-                          icon={PlusSignIcon}
-                          strokeWidth={2}
-                          data-icon="inline-start"
-                          aria-hidden
-                        />
-                        {t.chatgpt.add}
-                      </Button>
-                    }
-                  />
-                ) : (
-                  <RetryButton />
-                )
-              }
-            />
-          </div>
-        )}
-      </section>
-
-      <section aria-labelledby="ai-gemini" className="flex flex-col gap-4">
-        <SectionHeader
-          id="ai-gemini"
-          title={t.gemini.title}
-          description={t.gemini.description}
-          badge={gmBadge}
-        />
-        {!data.fake && !data.geminiConfigured && gemini.length > 0 && (
-          <Alert>
-            <HugeiconsIcon icon={Alert02Icon} strokeWidth={2} aria-hidden />
-            <AlertTitle>{t.gemini.notConfiguredTitle}</AlertTitle>
-            <AlertDescription>
-              <p>{t.gemini.emptyPlain}</p>
-              <TechDetails>
-                <p>{t.gemini.notConfiguredHelp}</p>
-              </TechDetails>
-            </AlertDescription>
-          </Alert>
-        )}
-        {!data.fake &&
-          geminiLive.length > 0 &&
-          geminiLive.every((a) => !a.gemini?.reachable) && (
-            <Alert variant="destructive">
-              <HugeiconsIcon icon={Alert02Icon} strokeWidth={2} aria-hidden />
-              <AlertTitle>{t.gemini.downTitle}</AlertTitle>
-              <AlertDescription>
-                <p>{t.gemini.downPlain}</p>
-                <RetryButton />
-                <TechDetails>
-                  <p>{t.gemini.downHelp}</p>
-                </TechDetails>
-              </AlertDescription>
-            </Alert>
-          )}
-        {gemini.length > 0 ? (
-          <AccountGrid
-            label={t.gemini.listLabel}
-            accounts={gemini}
-            data={data}
-            actions={actions}
-            modelsOf={(a) => a.gemini?.models ?? []}
-            gatewayUsable={(a) => data.fake || !!a.gemini?.reachable}
-          />
-        ) : null}
-        {gemini.length > 0 ? (
-          <TechDetails>
-            <p>{t.gemini.addHelp}</p>
-          </TechDetails>
-        ) : (
-          <div className="rounded-xl border bg-card">
-            <EmptyState
-              icon={ServerStack01Icon}
-              title={t.gemini.emptyTitle}
-              description={t.gemini.emptyPlain}
-              action={
-                <div className="flex flex-col items-center gap-1">
+      >
+        {chatgpt.length > 0 && (
+          <Panel
+            id="ai-chatgpt"
+            icon={<HugeiconsIcon icon={ChatGptIcon} strokeWidth={2} />}
+            title={t.chatgpt.title}
+            hint={t.chatgpt.hint}
+            aside={
+              <>
+                <span className="hidden text-[13px] text-muted-foreground tabular-nums sm:inline">
+                  {t.page.accountCount(chatgpt.length)}
+                </span>
+                {cgBadge}
+              </>
+            }
+          >
+            {!data.fake && !cg.configured && (
+              <Alert>
+                <HugeiconsIcon icon={Alert02Icon} strokeWidth={2} aria-hidden />
+                <AlertTitle>{t.chatgpt.notConfiguredTitle}</AlertTitle>
+                <AlertDescription>
+                  <p>{t.chatgpt.notConfiguredPlain}</p>
+                  <TechDetails>
+                    <p>{t.chatgpt.notConfiguredHelp}</p>
+                  </TechDetails>
+                </AlertDescription>
+              </Alert>
+            )}
+            {!data.fake && cg.configured && !cg.reachable && (
+              <Alert variant="destructive">
+                <HugeiconsIcon icon={Alert02Icon} strokeWidth={2} aria-hidden />
+                <AlertTitle>{t.chatgpt.downTitle}</AlertTitle>
+                <AlertDescription>
+                  <p>{t.chatgpt.downPlain}</p>
                   <RetryButton />
                   <TechDetails>
-                    <p>{t.gemini.emptyDescription}</p>
+                    {cg.error && <p>{cg.error}</p>}
+                    <p>{t.chatgpt.downHelp}</p>
                   </TechDetails>
-                </div>
-              }
+                </AlertDescription>
+              </Alert>
+            )}
+            {(data.fake || cg.configured) && (
+              <HideChatsTile data={data} action={actions.setHideImageChats} />
+            )}
+            <AccountGrid
+              label={t.chatgpt.listLabel}
+              accounts={chatgpt}
+              data={data}
+              actions={actions}
+              models={cg.imageModels}
+              gatewayUsable={cgUsable}
+              className={grid}
             />
-          </div>
+          </Panel>
         )}
-      </section>
+
+        {gemini.length > 0 && (
+          <Panel
+            id="ai-gemini"
+            icon={<HugeiconsIcon icon={GoogleGeminiIcon} strokeWidth={2} />}
+            title={t.gemini.title}
+            hint={t.gemini.hint}
+            aside={
+              <>
+                <span className="hidden text-[13px] text-muted-foreground tabular-nums sm:inline">
+                  {t.page.accountCount(gemini.length)}
+                </span>
+                {gmBadge}
+              </>
+            }
+          >
+            {!data.fake && gmOff && (
+              <Alert>
+                <HugeiconsIcon icon={Alert02Icon} strokeWidth={2} aria-hidden />
+                <AlertTitle>{t.gemini.notConfiguredTitle}</AlertTitle>
+                <AlertDescription>
+                  <p>{t.gemini.notConfiguredPlain}</p>
+                  <TechDetails>
+                    <p>{t.gemini.notConfiguredHelp}</p>
+                  </TechDetails>
+                </AlertDescription>
+              </Alert>
+            )}
+            {!data.fake && !gmOff && !gm.reachable && (
+              <Alert variant="destructive">
+                <HugeiconsIcon icon={Alert02Icon} strokeWidth={2} aria-hidden />
+                <AlertTitle>{t.gemini.downTitle}</AlertTitle>
+                <AlertDescription>
+                  <p>{t.gemini.downPlain}</p>
+                  <RetryButton />
+                  <TechDetails>
+                    {gm.error && <p>{gm.error}</p>}
+                    <p>{t.gemini.downHelp}</p>
+                  </TechDetails>
+                </AlertDescription>
+              </Alert>
+            )}
+            <AccountGrid
+              label={t.gemini.listLabel}
+              accounts={gemini}
+              data={data}
+              actions={actions}
+              models={gm.models}
+              gatewayUsable={gmUsable}
+              className={grid}
+            />
+          </Panel>
+        )}
+      </div>
     </div>
   )
 }

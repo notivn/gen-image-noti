@@ -37,8 +37,25 @@ export const library = {
     description: "Thử bỏ bớt bộ lọc hoặc đổi từ khoá tìm kiếm.",
     action: "Xoá bộ lọc",
   },
+  /** the list panel of /library (header strip: count, Lưới / Danh sách, Chọn lô) */
+  panel: {
+    title: "Lô ảnh",
+    shown: (n: number, more: boolean) =>
+      more ? `${n} lô mới nhất, còn thêm bên dưới` : `${n} lô, mới nhất trước`,
+    none: "Không có lô nào khớp bộ lọc",
+  },
   filters: {
     label: "Lọc lô ảnh",
+    /** the filter column (wide screens) */
+    title: "Bộ lọc",
+    clear: "Xoá lọc",
+    /** phones: the button that opens the other filters in a bottom sheet */
+    more: "Lọc",
+    moreLabel: (n: number) =>
+      n > 0 ? `Lọc thêm, đang dùng ${n} bộ lọc` : "Lọc thêm",
+    sheetTitle: "Lọc lô ảnh",
+    sheetDescription: "Chế độ, người tạo, thư mục và thẻ.",
+    sheetDone: "Xem kết quả",
     search: "Tìm theo tên lô, prompt mẫu, ghi chú...",
     searchLabel: "Tìm lô ảnh",
     clearSearch: "Xoá từ khoá",
@@ -162,6 +179,7 @@ export const library = {
     source: "Ảnh gốc",
     product: "Ảnh đồ vật",
     character: "Nhân vật",
+    background: "Ảnh nền",
     details: "Chi tiết lô",
     createMore: "Tạo thêm giống lô này",
     createMoreShort: "Tạo thêm",
@@ -194,6 +212,15 @@ export const library = {
       "Không cập nhật được tiến độ: lô này không còn (có thể vừa bị xoá). Hãy tải lại trang.",
     reload: "Tải lại trang",
     viewOnly: "Bạn chỉ xem được lô này (lô của người khác).",
+    /** right column (Tạo ảnh inspector look): progress + details, action bar with the brand button */
+    inspectorLabel: "Tiến độ và chi tiết lô",
+    progressTitle: "Tiến độ",
+    itemsHint: "Bấm vào ảnh để phóng to và tải về.",
+    detailsSummary: (mode: string, aspect: string, provider: string) =>
+      `${mode} · ${aspect} · ${provider}`,
+    barSummary: (count: number, aspect: string, provider: string) =>
+      `${count} ảnh · ${aspect} · ${provider}`,
+    barDone: (done: number, total: number) => `${done}/${total} ảnh tạo xong`,
   },
   item: {
     queued: "Đang chờ",
@@ -250,6 +277,20 @@ export const library = {
     delete: "Xoá",
     hintLongPress: "Nhấn giữ một ảnh để chọn nhiều ảnh.",
   },
+  /** multi-select of batches on /library (same pattern as the images of a batch) */
+  batchSelection: {
+    start: "Chọn lô",
+    label: "Thanh thao tác lô đã chọn",
+    count: (n: number) => `Đã chọn ${n} lô`,
+    none: "Chạm vào lô để chọn",
+    selectAll: "Chọn tất cả",
+    clear: "Bỏ chọn",
+    done: "Xong",
+    delete: "Xoá",
+    toggle: (title: string) => `Chọn lô ${title}`,
+    notManageable: (title: string) =>
+      `Lô ${title} của người khác, bạn không xoá được`,
+  },
   confirm: {
     cancelTitle: "Huỷ lô ảnh này?",
     cancelDescription:
@@ -266,6 +307,15 @@ export const library = {
     deleteItemsDescription:
       "Ảnh và các phiên bản có logo của ảnh sẽ bị xoá khỏi lô.",
     deleteItemsConfirm: "Xoá ảnh",
+    deleteBatchesTitle: (n: number) =>
+      n === 1 ? "Xoá lô ảnh đã chọn?" : `Xoá ${n} lô ảnh đã chọn?`,
+    deleteBatchesDescription: (images: number) =>
+      `Các lô đã chọn và ${images} ảnh trong đó sẽ bị xoá khỏi Thư viện.`,
+    deleteBatchesRunning: (n: number) =>
+      n === 1
+        ? "Có 1 lô đang chạy, lô đó sẽ được huỷ trước khi xoá."
+        : `Có ${n} lô đang chạy, các lô đó sẽ được huỷ trước khi xoá.`,
+    deleteBatchesConfirm: (n: number) => `Xoá ${n} lô`,
   },
   toast: {
     retried: (n: number) =>
@@ -274,6 +324,8 @@ export const library = {
         : `Đã đưa ${n} ảnh vào hàng chờ tạo lại.`,
     cancelled: "Đã huỷ lô. Ảnh đang tạo dở sẽ chạy cho xong.",
     batchDeleted: "Đã xoá lô ảnh.",
+    batchesDeleted: (n: number) =>
+      n === 1 ? "Đã xoá lô ảnh." : `Đã xoá ${n} lô ảnh.`,
     itemsDeleted: (n: number) => (n === 1 ? "Đã xoá ảnh." : `Đã xoá ${n} ảnh.`),
     logoApplied: (n: number) =>
       n === 1 ? "Đã chèn logo vào ảnh." : `Đã chèn logo vào ${n} ảnh.`,
@@ -299,6 +351,10 @@ export const library = {
     notFound: "Không tìm thấy lô ảnh hoặc bạn không có quyền với lô này.",
     itemNotFound: "Không tìm thấy ảnh hoặc bạn không có quyền với ảnh này.",
     notManageable: "Chỉ người tạo lô hoặc quản trị viên mới làm được việc này.",
+    bulkNotFound:
+      "Có lô không còn hoặc bạn không xem được (có thể vừa bị xoá). Chưa xoá lô nào, hãy tải lại trang rồi thử lại.",
+    bulkNotManageable:
+      "Có lô bạn không có quyền xoá (chỉ người tạo lô hoặc quản trị viên). Chưa xoá lô nào.",
     noFailed: "Không có ảnh lỗi nào để thử lại.",
     notRunning: "Lô này đã chạy xong, không cần huỷ.",
     itemsBusy: "Chỉ xoá được ảnh đã xong, bị lỗi hoặc đã huỷ.",
@@ -322,6 +378,9 @@ export const library = {
     folderNameTooLong: (max: number) => `Tên thư mục tối đa ${max} ký tự.`,
     tagTooLong: (max: number) => `Mỗi thẻ tối đa ${max} ký tự.`,
     tagsMax: (max: number) => `Mỗi lô có tối đa ${max} thẻ.`,
+    batchIdsRequired: "Chọn ít nhất một lô.",
+    batchIdsMax: (max: number) =>
+      `Mỗi lần xoá được tối đa ${max} lô. Hãy bỏ chọn bớt.`,
   },
   logo: {
     title: "Chèn logo",
@@ -331,12 +390,10 @@ export const library = {
     previewLabel: "Xem trước trên ảnh thật",
     presetsLabel: "Logo trong Kho",
     defaultBadge: "Mặc định",
-    cellLabel: (row: number, col: number) => `Hàng ${row + 1}, cột ${col + 1}`,
     opacity: "Độ đậm",
     adjust: "Chỉnh vị trí và độ đậm (quản trị viên)",
-    adjustHint: "Bấm một ô trên ảnh để đặt logo vào ô đó.",
-    pickCell: (row: number, col: number) =>
-      `Đặt logo vào hàng ${row + 1}, cột ${col + 1}`,
+    adjustHint:
+      "Kéo logo hoặc bấm vào ảnh để đặt logo. Logo tự bắt dính vào giữa ô, đường lưới và chính giữa ảnh.",
     reset: "Về cài đặt của logo",
     apply: "Áp dụng",
     applyMany: (n: number) => `Áp dụng cho ${n} ảnh`,

@@ -1,7 +1,10 @@
 // Main flow at 1440 and 390 px with the fake gateway (GATEWAY_FAKE=1, real worker + image pipeline):
-// Studio upload -> create a batch of 2 -> live progress on the batch page -> images done -> lightbox -> zip download.
+// Studio upload -> create a batch of 2 -> live progress on the batch page -> images done -> lightbox -> zip download ->
+// bulk delete of that batch on /library (select, type DELETE).
 import sharp from "sharp"
 import { expect, test } from "@playwright/test"
+
+import { openPicker } from "./support/studio"
 
 async function productPhoto(): Promise<Buffer> {
   // a plain "product" photo: coloured box on a light background (no AI involved)
@@ -33,11 +36,9 @@ test("tạo lô 2 ảnh từ Studio, xem tiến độ, phóng to và tải zip",
   await expect(page.getByRole("button", { name: "Tô đồ vật" })).toBeVisible({
     timeout: 30_000,
   })
-  await page
-    .getByRole("radiogroup", { name: "Prompt mẫu" })
-    .getByRole("radio")
-    .first()
-    .click()
+  const templates = await openPicker(page, "Prompt mẫu")
+  await templates.getByRole("radio").first().click()
+  await expect(templates).toBeHidden()
   await page.fill("#studio-count", "2")
   await page.getByRole("button", { name: /^Tạo 2 ảnh$/ }).click()
 
@@ -61,6 +62,27 @@ test("tạo lô 2 ảnh từ Studio, xem tiến độ, phóng to và tải zip",
     .first()
     .click()
   expect((await download).suggestedFilename()).toMatch(/\.zip$/)
+
+  // bulk delete on /library: "Chọn lô" -> tap the batch -> Xoá -> type DELETE
+  const batchId = page.url().split("/").pop()!
+  await page.goto("/library")
+  await page.getByRole("button", { name: "Chọn lô", exact: true }).click()
+  const toggle = page.locator(
+    `[data-batch-id="${batchId}"] button[aria-pressed]`
+  )
+  await toggle.click()
+  const bar = page.getByRole("toolbar", { name: "Thanh thao tác lô đã chọn" })
+  await expect(bar).toContainText("Đã chọn 1 lô")
+  await bar.getByRole("button", { name: "Xoá" }).click()
+  const dialog = page.getByRole("alertdialog")
+  const confirm = dialog.getByRole("button", { name: "Xoá 1 lô" })
+  await expect(confirm).toBeDisabled()
+  await dialog.getByRole("textbox").fill("DELETE")
+  await confirm.click()
+  await expect(page.getByText("Đã xoá lô ảnh.")).toBeVisible()
+  await expect(
+    page.locator(`[data-batch-id="${batchId}"]`).filter({ visible: true })
+  ).toHaveCount(0)
 
   expect(errors).toEqual([])
 })

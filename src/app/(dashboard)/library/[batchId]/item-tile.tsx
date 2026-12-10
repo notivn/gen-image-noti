@@ -13,6 +13,7 @@ import {
   Delete02Icon,
   Download04Icon,
   Layers01Icon,
+  Link04Icon,
   MoreVerticalIcon,
   RefreshIcon,
   Share08Icon,
@@ -39,10 +40,12 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Spinner } from "@/components/ui/spinner"
 import { library as t } from "@/lib/i18n/vi/library"
+import { shareLinks as tShare } from "@/lib/i18n/vi/share-links"
 
 import type { BatchItemView } from "./types"
 
-export type TileAction = "share" | "logo" | "removeLogo" | "versions" | "delete"
+export type TileAction =
+  "share" | "shareLink" | "logo" | "removeLogo" | "versions" | "delete"
 
 const LONG_PRESS_MS = 450
 const MOVE_TOLERANCE_PX = 10
@@ -392,6 +395,12 @@ export function ItemTile({
                     aria-hidden
                   />
                   {t.item.share}
+                </DropdownMenuItem>
+              )}
+              {canManage && (
+                <DropdownMenuItem onSelect={() => onAction("shareLink")}>
+                  <HugeiconsIcon icon={Link04Icon} strokeWidth={2} aria-hidden />
+                  {tShare.item.action}
                 </DropdownMenuItem>
               )}
               {canManage && canLogo && (

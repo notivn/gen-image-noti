@@ -48,6 +48,12 @@ export interface ImageUploadFieldProps {
   invalid?: boolean
   describedBy?: string
   className?: string
+  /**
+   * "canvas" (/studio): the photo sits centred in a fixed-height neutral stage (`stageClassName` sets the height), the
+   * actions in a toolbar under it; the empty dropzone and the progress fill the same stage, so nothing jumps.
+   */
+  variant?: "field" | "canvas"
+  stageClassName?: string
 }
 
 export function ImageUploadField({
@@ -63,7 +69,10 @@ export function ImageUploadField({
   invalid,
   describedBy,
   className,
+  variant = "field",
+  stageClassName,
 }: ImageUploadFieldProps) {
+  const canvas = variant === "canvas"
   const fileRef = React.useRef<HTMLInputElement>(null)
   const cameraRef = React.useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = React.useState(false)
@@ -162,7 +171,10 @@ export function ImageUploadField({
     return (
       <div
         className={cn(
-          "flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border bg-muted/30 px-4 py-8 text-center",
+          "flex flex-col items-center gap-3 px-4 py-8 text-center",
+          canvas
+            ? cn("justify-center bg-muted/40", stageClassName)
+            : "rounded-2xl border border-dashed border-border bg-muted/30",
           className
         )}
         aria-live="polite"
@@ -179,6 +191,87 @@ export function ImageUploadField({
         >
           {t.cancel}
         </Button>
+        {inputs}
+      </div>
+    )
+  }
+
+  if (value && canvas) {
+    return (
+      <div className={cn("flex flex-col", className)}>
+        <div
+          className={cn(
+            "relative flex items-center justify-center overflow-hidden bg-muted/40",
+            stageClassName
+          )}
+        >
+          <ZoomableImage
+            images={[
+              {
+                src: value.url,
+                alt: t.previewAlt(label),
+                width: value.width,
+                height: value.height,
+              },
+            ]}
+            className="absolute inset-0 flex items-center justify-center p-3 lg:p-4"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element -- authenticated media URL */}
+            <img
+              src={value.url}
+              alt={t.previewAlt(label)}
+              width={value.width}
+              height={value.height}
+              className="h-auto max-h-full w-auto max-w-full rounded-lg shadow-sm ring-1 ring-foreground/5"
+            />
+          </ZoomableImage>
+          {badge && (
+            <div className="pointer-events-none absolute top-3 left-3">
+              {badge}
+            </div>
+          )}
+          <span className="pointer-events-none absolute right-3 bottom-3 rounded-md bg-background/85 px-1.5 py-0.5 text-[11px] text-muted-foreground tabular-nums shadow-sm">
+            {value.width} × {value.height}
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 border-t px-3 py-2.5 lg:px-4">
+          {actions}
+          <div className="ms-auto flex gap-1">
+            <Button
+              type="button"
+              variant="ghost"
+              className="pointer-coarse:h-10"
+              onClick={() => fileRef.current?.click()}
+            >
+              <HugeiconsIcon
+                icon={RefreshIcon}
+                strokeWidth={2}
+                data-icon="inline-start"
+                aria-hidden
+              />
+              {t.change}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              className="text-muted-foreground pointer-coarse:h-10"
+              onClick={() => onChange(null)}
+            >
+              <HugeiconsIcon
+                icon={Delete02Icon}
+                strokeWidth={2}
+                data-icon="inline-start"
+                aria-hidden
+              />
+              {t.remove}
+            </Button>
+          </div>
+        </div>
+        {error && (
+          <p role="alert" className="px-4 pb-3 text-sm text-destructive">
+            {error}
+          </p>
+        )}
         {inputs}
       </div>
     )
@@ -261,7 +354,7 @@ export function ImageUploadField({
   }
 
   return (
-    <div className={className}>
+    <div className={cn(canvas && "flex flex-col p-3 lg:p-4", className)}>
       <div
         onDragOver={(e) => {
           e.preventDefault()
@@ -275,15 +368,24 @@ export function ImageUploadField({
         }}
         className={cn(
           "flex flex-col items-center gap-3 rounded-2xl border border-dashed px-4 py-6 text-center transition-colors",
+          canvas && cn("justify-center", stageClassName),
           dragging
             ? "border-primary bg-primary/5"
             : "border-border bg-muted/30",
           invalid && !dragging && "border-destructive/60"
         )}
       >
-        <span className="flex size-10 items-center justify-center rounded-xl bg-brand-red/10 text-brand-ink">
+        <span
+          className={cn(
+            "flex items-center justify-center rounded-xl bg-brand-red/10 text-brand-ink",
+            canvas ? "size-12" : "size-10"
+          )}
+        >
           <HugeiconsIcon icon={CloudUploadIcon} strokeWidth={2} aria-hidden />
         </span>
+        {canvas && (
+          <p className="text-base font-semibold">{t.canvasTitle(label)}</p>
+        )}
         <p className="hidden text-sm text-muted-foreground pointer-fine:block">
           {t.drop}
         </p>

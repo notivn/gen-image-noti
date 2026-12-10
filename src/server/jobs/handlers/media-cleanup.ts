@@ -1,5 +1,5 @@
 // Job "media-cleanup" (daily, idempotent): frees disk space taken by images nobody can open any more.
-//   0. Orphan uploads (source / product / mask / character / logo) older than 24 h that nothing references are
+//   0. Orphan uploads (source / product / mask / character / background / logo) older than 24 h that nothing references are
 //      soft-deleted (their files go with step 3 after the grace period).
 //   1. Retention (image_processing.retentionDays, null = keep forever, product.md §4.9): finished batches created
 //      more than N days ago are soft-deleted (like "Xoá" in the library).
@@ -8,6 +8,7 @@
 //   3. Hidden characters (one-off people of a compose batch, or deleted-but-used ones) last changed more than
 //      GRACE_DAYS ago that no live batch uses any more: the row goes (generation_batches.character_id of soft-deleted
 //      batches is ON DELETE SET NULL) and its photo is soft-deleted (file removed by step 4 after the grace period).
+//      Same for hidden backgrounds (generation_batches.background_id).
 //   4. Assets soft-deleted more than GRACE_DAYS ago (deleted characters, logos, single images...): the file is
 //      removed; the row too when no other row references it (a referenced row stays, its file is gone).
 // Files are removed AFTER the transaction that deleted their rows committed (a crash leaves at worst an orphan file,
@@ -18,6 +19,9 @@ import { logActivity, SYSTEM_ACTOR } from "@/server/audit/activity"
 import { db, type DbOrTx } from "@/server/db"
 import {
   assets,
+  backgroundImages,
+  backgrounds,
+  characterImages,
   characters,
   generationBatches,
   generationItems,
@@ -42,6 +46,7 @@ export interface MediaCleanupResult {
   retentionSoftDeleted: number
   batchesPurged: number
   hiddenCharactersPurged: number
+  hiddenBackgroundsPurged: number
   assetsPurged: number
   filesRemoved: number
   fileErrors: number
@@ -74,14 +79,16 @@ export const ORPHAN_UPLOAD_KINDS = [
   "product",
   "mask",
   "character",
+  "background",
   "logo",
 ] as const
 /** an upload nothing references is soft-deleted after this long (the studio may still be about to use it) */
 export const ORPHAN_UPLOAD_HOURS = 24
 
 /**
- * Step 0: soft-delete uploads (source / product / mask / character / logo) older than ORPHAN_UPLOAD_HOURS that no
- * row references: no batch input (source / product / product_mask), no character, no logo preset, no
+ * Step 0: soft-delete uploads (source / product / mask / character / background / logo) older than ORPHAN_UPLOAD_HOURS
+ * that no row references: no batch input (source / product / product_mask), no character or background (cover or
+ * photo), no logo preset, no
  * output_versions.logo_config->>'logoAssetId', no generation item, no prompt preview. Step 3 later removes their files
  * after the grace period, so a mistake stays recoverable for MEDIA_CLEANUP_GRACE_DAYS. Idempotent.
  */
@@ -101,6 +108,9 @@ export async function softDeleteOrphanUploads(now: Date): Promise<number> {
         and not exists (select 1 from generation_batches b
           where b.source_asset_id = a2.id or b.product_asset_id = a2.id or b.product_mask_asset_id = a2.id)
         and not exists (select 1 from characters c where c.asset_id = a2.id)
+        and not exists (select 1 from character_images ci where ci.asset_id = a2.id)
+        and not exists (select 1 from backgrounds g where g.asset_id = a2.id)
+        and not exists (select 1 from background_images gi where gi.asset_id = a2.id)
         and not exists (select 1 from logo_presets l where l.asset_id = a2.id)
         and not exists (select 1 from output_versions v
           where v.output_asset_id = a2.id or v.logo_config->>'logoAssetId' = a2.id::text)
@@ -216,20 +226,30 @@ export async function purgeHiddenCharacters(
   now: Date
 ): Promise<number> {
   return db.transaction(async (tx) => {
+    // the sample photos go with the row (character_images cascades): collect them first
+    const doomed = sql`${characters.id} in (select c2.id from characters c2
+            where c2.hidden and c2.updated_at < ${cutoff}
+              and not exists (select 1 from generation_batches b
+                where b.character_id = c2.id and b.deleted_at is null)
+            limit ${MAX_ASSETS_PER_RUN})`
+    const ids = (
+      await tx.select({ id: characters.id }).from(characters).where(doomed)
+    ).map((r) => r.id)
+    if (!ids.length) return 0
+    const photos = await tx
+      .select({ assetId: characterImages.assetId })
+      .from(characterImages)
+      .where(inArray(characterImages.characterId, ids))
     const gone = await tx
       .delete(characters)
-      .where(
-        and(
-          eq(characters.hidden, true),
-          lt(characters.updatedAt, cutoff),
-          sql`not exists (select 1 from generation_batches b
-            where b.character_id = ${characters.id} and b.deleted_at is null)`,
-          sql`${characters.id} in (select c2.id from characters c2
-            where c2.hidden and c2.updated_at < ${cutoff} limit ${MAX_ASSETS_PER_RUN})`
-        )
-      )
+      .where(inArray(characters.id, ids))
       .returning({ assetId: characters.assetId })
-    const assetIds = [...new Set(gone.map((g) => g.assetId))]
+    const assetIds = [
+      ...new Set([
+        ...gone.map((g) => g.assetId),
+        ...photos.map((p) => p.assetId),
+      ]),
+    ]
     if (assetIds.length)
       await tx.execute(sql`
         update assets a set deleted_at = ${now}
@@ -238,7 +258,55 @@ export async function purgeHiddenCharacters(
           sql`, `
         )})
           and a.deleted_at is null
-          and not exists (select 1 from characters c where c.asset_id = a.id)`)
+          and not exists (select 1 from characters c where c.asset_id = a.id)
+          and not exists (select 1 from character_images ci where ci.asset_id = a.id)`)
+    return gone.length
+  })
+}
+
+/**
+ * Step 3b: hidden backgrounds (not in the Kho) unchanged since before `cutoff` and used by no live batch: row deleted,
+ * photo soft-deleted (`now`) unless another background still uses the same asset. Returns how many rows went.
+ */
+export async function purgeHiddenBackgrounds(
+  cutoff: Date,
+  now: Date
+): Promise<number> {
+  return db.transaction(async (tx) => {
+    // the sample photos go with the row (background_images cascades): collect them first
+    const doomed = sql`${backgrounds.id} in (select c2.id from backgrounds c2
+            where c2.hidden and c2.updated_at < ${cutoff}
+              and not exists (select 1 from generation_batches b
+                where b.background_id = c2.id and b.deleted_at is null)
+            limit ${MAX_ASSETS_PER_RUN})`
+    const ids = (
+      await tx.select({ id: backgrounds.id }).from(backgrounds).where(doomed)
+    ).map((r) => r.id)
+    if (!ids.length) return 0
+    const photos = await tx
+      .select({ assetId: backgroundImages.assetId })
+      .from(backgroundImages)
+      .where(inArray(backgroundImages.backgroundId, ids))
+    const gone = await tx
+      .delete(backgrounds)
+      .where(inArray(backgrounds.id, ids))
+      .returning({ assetId: backgrounds.assetId })
+    const assetIds = [
+      ...new Set([
+        ...gone.map((g) => g.assetId),
+        ...photos.map((p) => p.assetId),
+      ]),
+    ]
+    if (assetIds.length)
+      await tx.execute(sql`
+        update assets a set deleted_at = ${now}
+        where a.id in (${sql.join(
+          assetIds.map((id) => sql`${id}::uuid`),
+          sql`, `
+        )})
+          and a.deleted_at is null
+          and not exists (select 1 from backgrounds c where c.asset_id = a.id)
+          and not exists (select 1 from background_images ci where ci.asset_id = a.id)`)
     return gone.length
   })
 }
@@ -273,6 +341,7 @@ export async function runMediaCleanup(
   const cutoff = new Date(now.getTime() - MEDIA_CLEANUP_GRACE_DAYS * DAY_MS)
   const fromBatches = await purgeDeletedBatches(cutoff)
   const hiddenCharactersPurged = await purgeHiddenCharacters(cutoff, now)
+  const hiddenBackgroundsPurged = await purgeHiddenBackgrounds(cutoff, now)
   const fromAssets = opts.signal?.aborted
     ? { assets: 0, paths: [] }
     : await purgeDeletedAssets(cutoff)
@@ -293,6 +362,7 @@ export async function runMediaCleanup(
     retentionSoftDeleted,
     batchesPurged: fromBatches.batches,
     hiddenCharactersPurged,
+    hiddenBackgroundsPurged,
     assetsPurged: fromBatches.assets + fromAssets.assets,
     filesRemoved,
     fileErrors,

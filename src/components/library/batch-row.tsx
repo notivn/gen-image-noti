@@ -1,7 +1,7 @@
 // "Danh sách" view of /library: one row per batch with a small input thumbnail, display name, tags, folder, image
-// counts + status, owner (team view) and the absolute creation date-time. Phones: stacked rows (thumbnail left, the
-// facts in lines under the name, no horizontal scroll). md+: aligned columns with a header row; the folder and owner
-// columns appear from lg (below lg they sit under the name). The whole row opens the batch (stretched link).
+// counts + status, owner (team view) and the absolute creation date-time. Narrow list (container query): stacked rows (thumbnail left, the
+// facts in lines under the name, no horizontal scroll). @2xl+: aligned columns with a header row; the folder and owner
+// columns appear from @5xl (below they sit under the name). The whole row opens the batch (stretched link).
 // Server-safe (no hooks).
 import Image from "next/image"
 import Link from "next/link"
@@ -17,10 +17,10 @@ import type { BatchCard as BatchCardData } from "@/server/services/library"
 import { mediaUrl } from "./batch-card"
 import { BatchCreatedAt, BatchFolderLabel, BatchTagChips } from "./batch-meta"
 
-const COLS = "md:grid-cols-[3.5rem_minmax(0,1fr)_9rem_8.5rem]"
-const COLS_LG = "lg:grid-cols-[3.5rem_minmax(0,1fr)_10rem_9rem_8.5rem]"
+const COLS = "@2xl:grid-cols-[3.5rem_minmax(0,1fr)_9rem_8.5rem]"
+const COLS_LG = "@5xl:grid-cols-[3.5rem_minmax(0,1fr)_10rem_9rem_8.5rem]"
 const COLS_LG_OWNER =
-  "lg:grid-cols-[3.5rem_minmax(0,1fr)_10rem_9rem_8rem_8.5rem]"
+  "@5xl:grid-cols-[3.5rem_minmax(0,1fr)_10rem_9rem_8rem_8.5rem]"
 
 function Counts({ batch }: { batch: BatchCardData }) {
   return (
@@ -49,7 +49,7 @@ export function BatchRow({
   return (
     <div
       className={cn(
-        "relative flex gap-3 p-3 transition-colors hover:bg-muted/40 has-[[data-row-link]:focus-visible]:ring-[3px] has-[[data-row-link]:focus-visible]:ring-ring/50 has-[[data-row-link]:focus-visible]:ring-inset md:grid md:items-center md:gap-4 md:px-4",
+        "relative flex gap-3 p-3 transition-colors hover:bg-muted/40 has-[[data-row-link]:focus-visible]:ring-[3px] has-[[data-row-link]:focus-visible]:ring-ring/50 has-[[data-row-link]:focus-visible]:ring-inset @2xl:grid @2xl:items-center @2xl:gap-4 @2xl:px-4",
         COLS,
         showOwner ? COLS_LG_OWNER : COLS_LG
       )}
@@ -88,7 +88,7 @@ export function BatchRow({
           </Link>
         </p>
         {/* phones: status + counts under the name */}
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 md:hidden">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 @2xl:hidden">
           <StatusBadge kind="batch" status={batch.status} />
           <Counts batch={batch} />
         </div>
@@ -97,14 +97,14 @@ export function BatchRow({
             {batch.folderName && (
               <BatchFolderLabel
                 name={batch.folderName}
-                className="max-w-48 lg:hidden"
+                className="max-w-48 @5xl:hidden"
               />
             )}
             <BatchTagChips tags={batch.tags} max={4} />
           </div>
         )}
         {/* phones: date (+ owner) last */}
-        <p className="flex flex-wrap items-center gap-x-1.5 text-[13px] leading-5 text-muted-foreground md:hidden">
+        <p className="flex flex-wrap items-center gap-x-1.5 text-[13px] leading-5 text-muted-foreground @2xl:hidden">
           <BatchCreatedAt value={batch.createdAt} timeZone={timeZone} />
           {showOwner && batch.ownerName && (
             <>
@@ -116,13 +116,13 @@ export function BatchRow({
           )}
         </p>
         {showOwner && batch.ownerName && (
-          <p className="truncate text-[13px] leading-5 text-muted-foreground max-md:hidden lg:hidden">
+          <p className="truncate text-[13px] leading-5 text-muted-foreground @max-2xl:hidden @5xl:hidden">
             {t.card.by(batch.ownerName)}
           </p>
         )}
       </div>
 
-      <div className="min-w-0 max-lg:hidden">
+      <div className="min-w-0 @max-5xl:hidden">
         {batch.folderName ? (
           <BatchFolderLabel
             name={batch.folderName}
@@ -135,18 +135,18 @@ export function BatchRow({
         )}
       </div>
 
-      <div className="flex min-w-0 flex-col items-start gap-1 max-md:hidden">
+      <div className="flex min-w-0 flex-col items-start gap-1 @max-2xl:hidden">
         <StatusBadge kind="batch" status={batch.status} />
         <Counts batch={batch} />
       </div>
 
       {showOwner && (
-        <p className="min-w-0 truncate text-sm text-foreground/80 max-lg:hidden">
+        <p className="min-w-0 truncate text-sm text-foreground/80 @max-5xl:hidden">
           {batch.ownerName ?? "-"}
         </p>
       )}
 
-      <p className="text-sm text-foreground/80 max-md:hidden">
+      <p className="text-sm text-foreground/80 @max-2xl:hidden">
         <BatchCreatedAt value={batch.createdAt} timeZone={timeZone} />
       </p>
     </div>
@@ -158,26 +158,35 @@ export function BatchRowList({
   children,
   label,
   showOwner,
+  flush,
 }: {
   children: React.ReactNode
   label: string
   showOwner?: boolean
+  /** edge to edge inside a Panel (no own card frame) */
+  flush?: boolean
 }) {
   return (
-    <div className="overflow-hidden rounded-2xl bg-card ring-1 ring-foreground/10">
+    <div
+      className={
+        flush
+          ? "@container overflow-hidden"
+          : "@container overflow-hidden rounded-2xl bg-card ring-1 ring-foreground/10"
+      }
+    >
       <div
         aria-hidden
         className={cn(
-          "hidden gap-4 border-b px-4 py-2 text-xs font-medium text-muted-foreground md:grid",
+          "hidden gap-4 border-b px-4 py-2 text-xs font-medium text-muted-foreground @2xl:grid",
           COLS,
           showOwner ? COLS_LG_OWNER : COLS_LG
         )}
       >
         <span />
         <span>{t.list.name}</span>
-        <span className="max-lg:hidden">{t.list.folder}</span>
+        <span className="@max-5xl:hidden">{t.list.folder}</span>
         <span>{t.list.images}</span>
-        {showOwner && <span className="max-lg:hidden">{t.list.owner}</span>}
+        {showOwner && <span className="@max-5xl:hidden">{t.list.owner}</span>}
         <span>{t.list.createdAt}</span>
       </div>
       <ul aria-label={label} className="divide-y">

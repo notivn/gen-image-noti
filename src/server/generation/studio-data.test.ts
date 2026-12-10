@@ -19,7 +19,10 @@ describe.skipIf(!hasDb)("getStudioPrefill (DB)", () => {
   let owner: BatchActor
   let teammate: BatchActor
   let admin: BatchActor
-  let data: Pick<StudioData, "templates" | "characters" | "logos">
+  let data: Pick<
+    StudioData,
+    "templates" | "characters" | "backgrounds" | "logos"
+  >
   let feedbackTpl: { id: string }
   let logo: { id: string }
 
@@ -35,6 +38,7 @@ describe.skipIf(!hasDb)("getStudioPrefill (DB)", () => {
     data = {
       templates: [tpl(feedbackTpl.id, "feedback")],
       characters: [],
+      backgrounds: [],
       logos: [{ id: logo.id, name: "l", assetId: "x", isDefault: false }],
     }
   })
@@ -83,6 +87,7 @@ describe.skipIf(!hasDb)("getStudioPrefill (DB)", () => {
       },
       mask: { assetId: mask.id, url: `/api/media/${mask.id}` },
       character: null,
+      background: null,
       missing: [],
     })
   })
@@ -107,6 +112,7 @@ describe.skipIf(!hasDb)("getStudioPrefill (DB)", () => {
     const p = await getStudioPrefill(owner, batchId, {
       templates: [],
       characters: [],
+      backgrounds: [],
       logos: [],
     })
     expect(p!.templateId).toBeNull()
@@ -176,6 +182,8 @@ describe.skipIf(!hasDb)("getStudioPrefill (DB)", () => {
           assetId: ch.assetId,
           width: 400,
           height: 400,
+          imageIds: [ch.assetId],
+          imageCount: 1,
         },
       ],
     })

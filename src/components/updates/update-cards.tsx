@@ -1,6 +1,7 @@
 "use client"
 
-// Cards of /settings/updates: version, release notes, progress (+ technical log tail), history, updater.
+// Cards of /settings/updates: version, release notes, progress (+ technical log tail), history, updater. Each one is a
+// Panel (Tạo ảnh card language: header strip with title + one-line hint, padded body).
 // Adapted from Ads-Agent-Simple src/components/settings/update-cards.tsx (v0.19.0): release mode only, ToneBadge
 // instead of the Ads status kinds, log tail toggle, manual commands with a copy button.
 import * as React from "react"
@@ -14,18 +15,11 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 import { cn } from "cn"
 
-import { EmptyState, RelativeTime, ToneBadge } from "@/components/app"
+import { EmptyState, Panel, RelativeTime, ToneBadge } from "@/components/app"
 import type { StatusTone } from "@/components/app/status"
 import { useCopy } from "@/components/app/use-copy"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
 import { Spinner } from "@/components/ui/spinner"
 import { formatDateTime } from "@/lib/format"
 import { common } from "@/lib/i18n/vi/common"
@@ -87,124 +81,129 @@ export function VersionCard({
     status.currentIsRelease && !status.hasUpdate && (!!latest || noRelease)
   const lastCheckedAt = latest?.checkedAt ?? status.checkError?.at ?? null
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t.versionCard.title}</CardTitle>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-6 gap-y-2.5 text-sm">
-          <dt className="text-muted-foreground">{t.versionCard.running}</dt>
-          <dd className="flex flex-wrap items-center gap-2">
-            <VersionCode>{displayVersion(current)}</VersionCode>
-            {status.currentIsRelease && latest && !status.hasUpdate && (
-              <ToneBadge tone="success">{t.menu.badgeUpToDate}</ToneBadge>
-            )}
-          </dd>
-          <dt className="text-muted-foreground">{t.versionCard.latest}</dt>
-          <dd className="flex flex-wrap items-center gap-2">
-            {latest ? (
-              <>
-                <VersionCode>{displayVersion(latest.version)}</VersionCode>
-                {status.hasUpdate && (
-                  <ToneBadge tone="warning">{t.menu.badgeNew}</ToneBadge>
-                )}
-              </>
-            ) : (
-              <span className="text-muted-foreground">
-                {noRelease
-                  ? t.versionCard.noRelease
-                  : failed
-                    ? t.versionCard.latestUnknown
-                    : t.versionCard.neverChecked}
+    <Panel
+      title={t.versionCard.title}
+      hint={t.versionCard.hint}
+      aside={
+        status.hasUpdate ? (
+          <ToneBadge tone="warning">{t.menu.badgeNew}</ToneBadge>
+        ) : status.currentIsRelease && latest ? (
+          <ToneBadge tone="success">{t.menu.badgeUpToDate}</ToneBadge>
+        ) : undefined
+      }
+    >
+      {/* label left, value right, one row each (same rows as the Xử lý ảnh summary) */}
+      <dl className="flex flex-col divide-y text-sm">
+        <VersionRow label={t.versionCard.running}>
+          <VersionCode>{displayVersion(current)}</VersionCode>
+        </VersionRow>
+        <VersionRow label={t.versionCard.latest}>
+          {latest ? (
+            <VersionCode>{displayVersion(latest.version)}</VersionCode>
+          ) : (
+            <span className="text-muted-foreground">
+              {noRelease
+                ? t.versionCard.noRelease
+                : failed
+                  ? t.versionCard.latestUnknown
+                  : t.versionCard.neverChecked}
+            </span>
+          )}
+        </VersionRow>
+        {latest?.publishedAt && (
+          <VersionRow label={t.versionCard.published}>
+            {formatDateTime(latest.publishedAt)}
+          </VersionRow>
+        )}
+        {lastCheckedAt && (
+          <VersionRow label={t.versionCard.lastChecked}>
+            <RelativeTime value={lastCheckedAt} />
+          </VersionRow>
+        )}
+      </dl>
+
+      <p
+        aria-live="polite"
+        className={cn(
+          "flex items-center gap-2 text-[13px] text-muted-foreground",
+          !checking && "sr-only"
+        )}
+      >
+        {checking && (
+          <>
+            <Spinner className="size-3.5" aria-hidden />
+            {t.versionCard.checking}
+          </>
+        )}
+      </p>
+
+      {!status.currentIsRelease && (
+        <Alert className="border-info/40 bg-info/10">
+          <AlertDescription className="text-info-strong">
+            {t.versionCard.devBuild}
+          </AlertDescription>
+        </Alert>
+      )}
+      {upToDate && !checking && (
+        <p className="flex items-start gap-2 text-sm">
+          <HugeiconsIcon
+            icon={CheckmarkCircle02Icon}
+            strokeWidth={2}
+            className="mt-0.5 size-4 shrink-0 text-success-strong"
+            aria-hidden
+          />
+          <span>
+            {t.versionCard.upToDate}
+            {noRelease && (
+              <span className="block text-[13px] text-muted-foreground">
+                {t.versionCard.noReleaseHint}
               </span>
             )}
-          </dd>
-          {latest?.publishedAt && (
-            <>
-              <dt className="text-muted-foreground">
-                {t.versionCard.published}
-              </dt>
-              <dd>{formatDateTime(latest.publishedAt)}</dd>
-            </>
-          )}
-          {lastCheckedAt && (
-            <>
-              <dt className="text-muted-foreground">
-                {t.versionCard.lastChecked}
-              </dt>
-              <dd>
-                <RelativeTime value={lastCheckedAt} />
-              </dd>
-            </>
-          )}
-        </dl>
-
-        <p
-          aria-live="polite"
-          className={cn(
-            "flex items-center gap-2 text-[13px] text-muted-foreground",
-            !checking && "sr-only"
-          )}
-        >
-          {checking && (
-            <>
-              <Spinner className="size-3.5" aria-hidden />
-              {t.versionCard.checking}
-            </>
-          )}
+          </span>
         </p>
+      )}
+      {failed && (
+        <Alert variant="destructive">
+          <HugeiconsIcon icon={AlertCircleIcon} strokeWidth={2} aria-hidden />
+          <AlertTitle>
+            {t.versionCard.checkErrorTitle(formatDateTime(failed.at))}
+          </AlertTitle>
+          <AlertDescription>{failed.message}</AlertDescription>
+        </Alert>
+      )}
+      {status.currentIsRelease && !latest && !status.checkError && (
+        <p className="text-[13px] text-muted-foreground">
+          {t.versionCard.noLatest}
+        </p>
+      )}
+      {status.hasUpdate &&
+        status.blockReason &&
+        status.blockReason !== "no_update" && (
+          <p
+            id="update-block-reason"
+            className="text-[13px] text-muted-foreground"
+          >
+            {t.apply.blocked[status.blockReason]}
+          </p>
+        )}
+    </Panel>
+  )
+}
 
-        {!status.currentIsRelease && (
-          <Alert className="border-info/40 bg-info/10">
-            <AlertDescription className="text-info-strong">
-              {t.versionCard.devBuild}
-            </AlertDescription>
-          </Alert>
-        )}
-        {upToDate && !checking && (
-          <p className="flex items-start gap-2 text-sm">
-            <HugeiconsIcon
-              icon={CheckmarkCircle02Icon}
-              strokeWidth={2}
-              className="mt-0.5 size-4 shrink-0 text-success-strong"
-              aria-hidden
-            />
-            <span>
-              {t.versionCard.upToDate}
-              {noRelease && (
-                <span className="block text-[13px] text-muted-foreground">
-                  {t.versionCard.noReleaseHint}
-                </span>
-              )}
-            </span>
-          </p>
-        )}
-        {failed && (
-          <Alert variant="destructive">
-            <HugeiconsIcon icon={AlertCircleIcon} strokeWidth={2} aria-hidden />
-            <AlertTitle>
-              {t.versionCard.checkErrorTitle(formatDateTime(failed.at))}
-            </AlertTitle>
-            <AlertDescription>{failed.message}</AlertDescription>
-          </Alert>
-        )}
-        {status.currentIsRelease && !latest && !status.checkError && (
-          <p className="text-[13px] text-muted-foreground">
-            {t.versionCard.noLatest}
-          </p>
-        )}
-        {status.hasUpdate &&
-          status.blockReason &&
-          status.blockReason !== "no_update" && (
-            <p
-              id="update-block-reason"
-              className="text-[13px] text-muted-foreground"
-            >
-              {t.apply.blocked[status.blockReason]}
-            </p>
-          )}
-      </CardContent>
-    </Card>
+function VersionRow({
+  label,
+  children,
+}: {
+  label: string
+  children: React.ReactNode
+}) {
+  return (
+    <div className="flex items-baseline justify-between gap-3 py-2 first:pt-0 last:pb-0">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="flex min-w-0 flex-wrap items-center justify-end gap-2 text-right font-medium">
+        {children}
+      </dd>
+    </div>
   )
 }
 
@@ -213,40 +212,35 @@ export function ReleaseNotesCard({ latest }: { latest: LatestRelease }) {
   const url = safeReleaseUrl(latest.url)
   const title = t.release.title(displayVersion(latest.version))
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{title}</CardTitle>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-        {latest.notes ? (
-          <pre
-            tabIndex={0}
-            aria-label={title}
-            className="max-h-80 overflow-y-auto rounded-xl bg-muted/50 p-3 font-sans text-sm leading-6 break-words whitespace-pre-wrap outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-          >
-            {noEmDash(latest.notes)}
-          </pre>
-        ) : (
-          <p className="text-sm text-muted-foreground">{t.release.empty}</p>
-        )}
-        {url && (
-          <div>
-            <Button className="h-10 md:h-9" variant="outline" size="sm" asChild>
-              <a href={url} target="_blank" rel="noopener noreferrer">
-                {t.release.viewOnGithub}
-                <span className="sr-only"> {t.release.newTab}</span>
-                <HugeiconsIcon
-                  icon={LinkSquare02Icon}
-                  strokeWidth={2}
-                  data-icon="inline-end"
-                  aria-hidden
-                />
-              </a>
-            </Button>
-          </div>
-        )}
-      </CardContent>
-    </Card>
+    <Panel title={title} hint={t.release.hint} bodyClassName="gap-3">
+      {latest.notes ? (
+        <pre
+          tabIndex={0}
+          aria-label={title}
+          className="max-h-80 overflow-y-auto rounded-xl bg-muted/50 p-3 font-sans text-sm leading-6 break-words whitespace-pre-wrap outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        >
+          {noEmDash(latest.notes)}
+        </pre>
+      ) : (
+        <p className="text-sm text-muted-foreground">{t.release.empty}</p>
+      )}
+      {url && (
+        <div>
+          <Button className="h-10 md:h-9" variant="outline" size="sm" asChild>
+            <a href={url} target="_blank" rel="noopener noreferrer">
+              {t.release.viewOnGithub}
+              <span className="sr-only"> {t.release.newTab}</span>
+              <HugeiconsIcon
+                icon={LinkSquare02Icon}
+                strokeWidth={2}
+                data-icon="inline-end"
+                aria-hidden
+              />
+            </a>
+          </Button>
+        </div>
+      )}
+    </Panel>
   )
 }
 
@@ -438,23 +432,17 @@ export function ProgressCard({
   onReload: () => void
 }) {
   return (
-    <Card data-slot="update-progress">
-      <CardHeader>
-        <CardTitle className="flex flex-wrap items-center gap-2">
-          {t.progress.title}
-          <RequestStatusBadge status={req.status} />
-        </CardTitle>
-        <CardDescription>
-          {t.progress.description(
-            displayVersion(req.fromVersion),
-            displayVersion(req.targetVersion)
-          )}
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <ProgressBody req={req} link={link} onReload={onReload} />
-      </CardContent>
-    </Card>
+    <Panel
+      data-slot="update-progress"
+      title={t.progress.title}
+      hint={t.progress.description(
+        displayVersion(req.fromVersion),
+        displayVersion(req.targetVersion)
+      )}
+      aside={<RequestStatusBadge status={req.status} />}
+    >
+      <ProgressBody req={req} link={link} onReload={onReload} />
+    </Panel>
   )
 }
 
@@ -466,51 +454,45 @@ export function HistoryCard({
   emptyAction?: React.ReactNode
 }) {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t.history.title}</CardTitle>
-        <CardDescription>{t.history.description}</CardDescription>
-      </CardHeader>
-      <CardContent>
-        {history.length === 0 ? (
-          <EmptyState
-            title={t.history.empty}
-            description={t.history.emptyDescription}
-            action={emptyAction}
-            bordered
-            className="py-8"
-          />
-        ) : (
-          <ul className="flex flex-col divide-y">
-            {history.map((h) => (
-              <li
-                key={h.id}
-                className="flex flex-col gap-1 py-3 first:pt-0 last:pb-0"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-sm tabular-nums">
-                    {t.history.fromTo(
-                      displayVersion(h.fromVersion),
-                      displayVersion(h.targetVersion)
-                    )}
-                  </span>
-                  <RequestStatusBadge status={h.status} />
-                </div>
-                <p className="text-[13px] text-muted-foreground">
-                  <RelativeTime value={h.finishedAt ?? h.createdAt} />
-                  {h.requestedBy ? ` · ${t.history.by(h.requestedBy)}` : ""}
+    <Panel title={t.history.title} hint={t.history.description}>
+      {history.length === 0 ? (
+        <EmptyState
+          title={t.history.empty}
+          description={t.history.emptyDescription}
+          action={emptyAction}
+          bordered
+          className="py-8"
+        />
+      ) : (
+        <ul className="flex flex-col divide-y">
+          {history.map((h) => (
+            <li
+              key={h.id}
+              className="flex flex-col gap-1 py-3 first:pt-0 last:pb-0"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-sm tabular-nums">
+                  {t.history.fromTo(
+                    displayVersion(h.fromVersion),
+                    displayVersion(h.targetVersion)
+                  )}
+                </span>
+                <RequestStatusBadge status={h.status} />
+              </div>
+              <p className="text-[13px] text-muted-foreground">
+                <RelativeTime value={h.finishedAt ?? h.createdAt} />
+                {h.requestedBy ? ` · ${t.history.by(h.requestedBy)}` : ""}
+              </p>
+              {h.message && (
+                <p className="text-[13px] break-words text-muted-foreground">
+                  {h.message}
                 </p>
-                {h.message && (
-                  <p className="text-[13px] break-words text-muted-foreground">
-                    {h.message}
-                  </p>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </CardContent>
-    </Card>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
   )
 }
 
@@ -559,7 +541,17 @@ export function ManualUpdateCommands({
   )
 }
 
-export function UpdaterCard({
+/** Badge of the updater service (header strip of the "Bộ cập nhật" column). */
+export function UpdaterBadge({ online }: { online: boolean }) {
+  return (
+    <ToneBadge tone={online ? "success" : "neutral"}>
+      {online ? t.updater.online : t.updater.offline}
+    </ToneBadge>
+  )
+}
+
+/** Body of the "Bộ cập nhật" inspector column (title, badge and hint are its header strip). */
+export function UpdaterBody({
   updater,
   manualCommands,
 }: {
@@ -567,42 +559,34 @@ export function UpdaterCard({
   manualCommands: readonly string[] | null
 }) {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex flex-wrap items-center gap-2">
-          {t.updater.title}
-          <ToneBadge tone={updater.online ? "success" : "neutral"}>
-            {updater.online ? t.updater.online : t.updater.offline}
-          </ToneBadge>
-        </CardTitle>
-        <CardDescription>
-          {updater.online ? t.updater.onlineHint : t.updater.offlineHint}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4 text-sm">
-        {updater.online ? (
-          <p className="text-[13px] text-muted-foreground">
-            {updater.version
-              ? `${t.updater.onlineVersion(displayVersion(updater.version))} · `
-              : ""}
-            {t.updater.lastSeen}:{" "}
-            <RelativeTime value={updater.lastSeenAt} refreshMs={15_000} />
-          </p>
-        ) : (
-          <>
-            <ManualUpdateCommands commands={manualCommands} />
-            <div className="flex flex-col gap-2 border-t pt-4">
-              <h3 className="font-medium">{t.updater.enableTitle}</h3>
-              <ol className="list-decimal space-y-1 pl-5 text-[13px] text-muted-foreground">
-                {t.updater.enableSteps.map((s) => (
-                  <li key={s}>{s}</li>
-                ))}
-              </ol>
-            </div>
-          </>
-        )}
-        <p className="text-xs text-muted-foreground">{t.updater.note}</p>
-      </CardContent>
-    </Card>
+    <div className="flex flex-col gap-4 text-sm">
+      <p className="text-pretty">
+        {updater.online ? t.updater.onlineHint : t.updater.offlineHint}
+      </p>
+      {updater.online ? (
+        <p className="text-[13px] text-muted-foreground">
+          {updater.version
+            ? `${t.updater.onlineVersion(displayVersion(updater.version))} · `
+            : ""}
+          {t.updater.lastSeen}:{" "}
+          <RelativeTime value={updater.lastSeenAt} refreshMs={15_000} />
+        </p>
+      ) : (
+        <>
+          <ManualUpdateCommands commands={manualCommands} />
+          <div className="flex flex-col gap-2 border-t pt-4">
+            <h3 className="font-medium">{t.updater.enableTitle}</h3>
+            <ol className="list-decimal space-y-1 pl-5 text-[13px] text-muted-foreground">
+              {t.updater.enableSteps.map((s) => (
+                <li key={s}>{s}</li>
+              ))}
+            </ol>
+          </div>
+        </>
+      )}
+      <p className="border-t pt-3 text-xs text-muted-foreground">
+        {t.updater.note}
+      </p>
+    </div>
   )
 }

@@ -32,12 +32,12 @@ export function isChatgptGatewayConfigured(): boolean {
   return !!env().CHATGPT_GATEWAY_AUTH_KEY
 }
 
-export function geminiInstances(): GeminiGatewayInstance[] {
-  return env().GEMINI_GATEWAYS
-}
-
-export function geminiInstance(name: string): GeminiGatewayInstance | null {
-  return geminiInstances().find((i) => i.name === name) ?? null
+/**
+ * The Gemini gateway: ONE container holding every Google account (cookie accounts, gemini-admin.ts). The first entry of
+ * GEMINI_GATEWAYS (.env) is used; null when Gemini is not configured.
+ */
+export function geminiGateway(): GeminiGatewayInstance | null {
+  return env().GEMINI_GATEWAYS[0] ?? null
 }
 
 export function geminiApiKey(): string | undefined {
@@ -52,6 +52,11 @@ export function geminiAdminCreds(): { email: string; password: string } | null {
     email: e.GEMINI_GATEWAY_ADMIN_EMAIL ?? "admin@noti.vn",
     password: e.GEMINI_GATEWAY_ADMIN_PASSWORD,
   }
+}
+
+/** Internal base URL of the raiw-gateway (SynthID removal). */
+export function raiwGatewayUrl(): string {
+  return env().RAIW_GATEWAY_URL.replace(/\/+$/, "")
 }
 
 /** Public base URL of the Gemini gateway (extension endpoint), when set. */

@@ -183,10 +183,40 @@ describe.skipIf(!hasDb)("runGenerateItem (DB, GATEWAY_FAKE=1)", () => {
     expect(it0.promptFinal).toContain(
       "Output aspect ratio 9:16 (tall portrait)."
     )
-    expect(it0.promptFinal).toContain("outlined/highlighted in red")
+    expect(it0.promptFinal).toContain("the object outlined in red")
+    expect(it0.promptFinal).toContain("Color is critical")
     expect(it0.promptFinal).toContain("Image 3 shows the person.")
     expect(it0.logoPresetId).toBe(logo.id)
     expect(it0.watermarkRemoved).toBeNull()
+  })
+
+  it("background: sent last as its own reference; with mask + person the crop is left out (3 refs)", async () => {
+    only = [chatgpt]
+    const product = await fx.photo(staff.id, "product")
+    const mask = await fx.mask(staff.id)
+    const person = await fx.character(staff.id)
+    const place = await fx.background(staff.id)
+    const res = await createBatch(
+      createBatchSchema.parse({
+        mode: "compose",
+        count: 1,
+        aspect: "4:5",
+        providerPref: "chatgpt",
+        productAssetId: product.id,
+        maskAssetId: mask.id,
+        characterId: person.id,
+        backgroundId: place.id,
+        scene: "[[fake:delay=5]] đang cầm trên tay",
+      }),
+      staff
+    )
+    expect((await batch(res.batchId)).backgroundId).toBe(place.id)
+    const out = await runGenerateItem({ itemId: res.itemIds[0]! }, ctx, deps)
+    expect(out).toMatchObject({ result: "done" })
+    const it0 = await item(res.itemIds[0]!)
+    expect(it0.promptFinal).toContain("Image 2 shows the person.")
+    expect(it0.promptFinal).toContain("Image 3 shows the background location.")
+    expect(it0.promptFinal).not.toContain("close-up crop")
   })
 
   it("no free slot: stays queued with a neutral waiting reason and the job is sent again later", async () => {

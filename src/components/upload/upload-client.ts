@@ -3,7 +3,8 @@
 // progress). Messages are Vietnamese (studio.upload).
 import { studio } from "@/lib/i18n/vi/studio"
 
-export type UploadKind = "source" | "product" | "character" | "mask"
+export type UploadKind =
+  "source" | "product" | "character" | "background" | "mask"
 
 export interface UploadedImage {
   assetId: string

@@ -20,8 +20,7 @@ vi.mock("./config", async (importOriginal) => {
       url: "http://chatgpt.test",
       authKey: CHATGPT_KEY,
     }),
-    geminiInstance: (name: string) =>
-      name === "gemini-1" ? { name, url: "http://gemini-1.test" } : null,
+    geminiGateway: () => ({ name: "gemini", url: "http://gemini.test" }),
     geminiApiKey: () => GEMINI_KEY,
   }
 })
@@ -46,7 +45,7 @@ const chatgpt: GatewayAccountRef = {
 const gemini: GatewayAccountRef = {
   id: "00000000-0000-7000-8000-000000000002",
   provider: "gemini",
-  gatewayRef: "gemini-1",
+  gatewayRef: "gacc_00000000000000000000000a",
 }
 
 const okBody = () =>
@@ -207,7 +206,7 @@ describe("generateChatgptImage", () => {
 })
 
 describe("generateGeminiImage", () => {
-  it("references -> multipart edits on the instance URL, size sent, no mask", async () => {
+  it("references -> multipart edits with the account header, size sent, no mask", async () => {
     fetchMock.mockResolvedValue(okBody())
     await generateGeminiImage({
       account: { ...gemini, defaultModel: "gemini-pro" },
@@ -217,10 +216,10 @@ describe("generateGeminiImage", () => {
       size: "1024x1536",
     })
     const { url, init } = call()
-    expect(url).toBe("http://gemini-1.test/v1/images/edits")
-    expect((init.headers as Record<string, string>).Authorization).toBe(
-      `Bearer ${GEMINI_KEY}`
-    )
+    expect(url).toBe("http://gemini.test/v1/images/edits")
+    const headers = init.headers as Record<string, string>
+    expect(headers.Authorization).toBe(`Bearer ${GEMINI_KEY}`)
+    expect(headers["X-Gemini-Account"]).toBe(gemini.gatewayRef)
     const form = init.body as FormData
     expect(form.get("size")).toBe("1024x1536")
     expect(form.get("model")).toBe("gemini-pro")
@@ -237,7 +236,10 @@ describe("generateGeminiImage", () => {
       size: "huge",
     })
     const { url, init } = call()
-    expect(url).toBe("http://gemini-1.test/v1/images/generations")
+    expect(url).toBe("http://gemini.test/v1/images/generations")
+    expect((init.headers as Record<string, string>)["X-Gemini-Account"]).toBe(
+      gemini.gatewayRef
+    )
     expect(JSON.parse(init.body as string)).toEqual({
       prompt: "x",
       n: 1,
@@ -245,15 +247,37 @@ describe("generateGeminiImage", () => {
     })
   })
 
-  it("unknown instance -> GATEWAY_UNAVAILABLE without calling fetch", async () => {
+  it("old instance-name ref -> auth_failed without calling fetch", async () => {
     await expect(
       generateGeminiImage({
-        account: { ...gemini, gatewayRef: "gemini-9" },
+        account: { ...gemini, gatewayRef: "gemini-1" },
         prompt: "x",
         images: [],
       })
-    ).rejects.toMatchObject({ code: "GATEWAY_UNAVAILABLE" })
+    ).rejects.toMatchObject({ code: "auth_failed" })
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it("account unknown to the gateway (404) -> auth_failed; not ready (503) -> busy", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          detail: `Không có tài khoản Gemini '${gemini.gatewayRef}'.`,
+        }),
+        { status: 404 }
+      )
+    )
+    await expect(
+      generateGeminiImage({ account: gemini, prompt: "x", images: [] })
+    ).rejects.toMatchObject({ code: "auth_failed" })
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ detail: "Gemini chưa sẵn sàng" }), {
+        status: 503,
+      })
+    )
+    await expect(
+      generateGeminiImage({ account: gemini, prompt: "x", images: [] })
+    ).rejects.toMatchObject({ code: "busy" })
   })
 
   it("cookie 401 -> auth_failed; 422 -> no_image", async () => {

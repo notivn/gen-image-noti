@@ -37,7 +37,7 @@ import {
 } from "./_shared"
 import { aiAccounts } from "./ai"
 import { user } from "./auth"
-import { assets, characters, logoPresets } from "./media"
+import { assets, backgrounds, characters, logoPresets } from "./media"
 import { promptTemplates } from "./prompts"
 
 const countRange = (col: Parameters<typeof inList>[0]) =>
@@ -101,6 +101,10 @@ export const generationBatches = pgTable(
     characterId: uuid("character_id").references(() => characters.id, {
       onDelete: "set null",
     }),
+    /** optional fixed background (both modes) */
+    backgroundId: uuid("background_id").references(() => backgrounds.id, {
+      onDelete: "set null",
+    }),
     status: text("status").notNull().default("queued"),
     doneCount: integer("done_count").notNull().default(0),
     failedCount: integer("failed_count").notNull().default(0),
@@ -143,6 +147,7 @@ export const generationBatches = pgTable(
     index("generation_batches_template_idx").on(t.templateId),
     index("generation_batches_logo_idx").on(t.logoPresetId),
     index("generation_batches_character_idx").on(t.characterId),
+    index("generation_batches_background_idx").on(t.backgroundId),
     index("generation_batches_folder_idx").on(t.folderId),
   ]
 )
@@ -196,6 +201,11 @@ export const generationItems = pgTable(
     thumbAssetId: uuid("thumb_asset_id").references(() => assets.id),
     watermarkRemoved: boolean("watermark_removed"),
     watermarkTier: text("watermark_tier"),
+    /**
+     * SynthID step: true = the raiw-gateway returned a regenerated image that replaced the master (not a proof that no
+     * detector finds it), false = attempted and the original was kept, null = step off
+     */
+    synthidRemoved: boolean("synthid_removed"),
     /** EXIF written into the output (make, model, date...) */
     exif: jsonb("exif").$type<Record<string, unknown>>(),
     logoPresetId: uuid("logo_preset_id").references(() => logoPresets.id, {
@@ -203,6 +213,12 @@ export const generationItems = pgTable(
     }),
     queuedAt: tz("queued_at").notNull().defaultNow(),
     startedAt: tz("started_at"),
+    /**
+     * last sign of life of the worker running this item ("generating" / "processing"), refreshed every HEARTBEAT_MS
+     * (runner.ts). Older than HEARTBEAT_STALE_MS = the worker died (restart, crash, OOM): the reaper re-queues the item
+     * within minutes instead of waiting STALE_AFTER_MS. null = claimed before heartbeats existed.
+     */
+    heartbeatAt: tz("heartbeat_at"),
     finishedAt: tz("finished_at"),
   },
   (t) => [

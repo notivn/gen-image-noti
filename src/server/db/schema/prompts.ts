@@ -6,6 +6,7 @@ import {
   index,
   integer,
   pgTable,
+  primaryKey,
   text,
   uuid,
 } from "drizzle-orm/pg-core"
@@ -32,6 +33,11 @@ export const promptTemplates = pgTable(
     body: text("body").notNull(),
     /** one variation per entry (angle / scene / light / person) */
     variations: text("variations")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    /** labels for finding a template (giới tính, ngành hàng, cách dùng); studio filters by them */
+    tags: text("tags")
       .array()
       .notNull()
       .default(sql`'{}'::text[]`),
@@ -66,6 +72,24 @@ export const promptTemplates = pgTable(
     index("prompt_templates_list_idx").on(t.mode, t.active, t.sort),
     index("prompt_templates_preview_idx").on(t.previewAssetId),
     index("prompt_templates_updated_by_idx").on(t.updatedBy),
+  ]
+)
+
+/** Templates a user starred: shown first in that user's /studio picker (a personal preference, not shared). */
+export const promptTemplateStars = pgTable(
+  "prompt_template_stars",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    templateId: uuid("template_id")
+      .notNull()
+      .references(() => promptTemplates.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.templateId] }),
+    index("prompt_template_stars_template_idx").on(t.templateId),
   ]
 )
 

@@ -4,6 +4,9 @@ import { describe, expect, it } from "vitest"
 
 import {
   appendPoint,
+  BRUSH_MAX,
+  BRUSH_MIN,
+  effectiveTool,
   brushPx,
   canRedo,
   canUndo,
@@ -26,6 +29,7 @@ import {
   toImage,
   toStage,
   undo,
+  wheelBrush,
   zoomAt,
   type GestureState,
   type Stroke,
@@ -114,6 +118,26 @@ describe("brush", () => {
     const pts = appendPoint([{ x: 0, y: 0 }], { x: 0.5, y: 0 }, 1)
     expect(pts).toHaveLength(1)
     expect(appendPoint(pts, { x: 3, y: 0 }, 1)).toHaveLength(2)
+  })
+})
+
+describe("keyboard / wheel shortcuts", () => {
+  it("Shift + wheel grows the brush when scrolling up and shrinks it down", () => {
+    expect(wheelBrush(0.05, -100)).toBeGreaterThan(0.05)
+    expect(wheelBrush(0.05, 100)).toBeLessThan(0.05)
+    expect(wheelBrush(0.05, 0)).toBe(0.05)
+  })
+  it("keeps the brush within its limits", () => {
+    expect(wheelBrush(0.19, -5000)).toBe(BRUSH_MAX)
+    expect(wheelBrush(0.02, 5000)).toBe(BRUSH_MIN)
+  })
+  it("Space pans, Alt erases, Space wins over Alt", () => {
+    const none = { space: false, alt: false }
+    expect(effectiveTool("paint", none)).toBe("paint")
+    expect(effectiveTool("pan", none)).toBe("pan")
+    expect(effectiveTool("paint", { space: false, alt: true })).toBe("erase")
+    expect(effectiveTool("paint", { space: true, alt: false })).toBe("pan")
+    expect(effectiveTool("erase", { space: true, alt: true })).toBe("pan")
   })
 })
 

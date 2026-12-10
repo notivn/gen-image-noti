@@ -10,7 +10,7 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm"
 
 import { common } from "@/lib/i18n/vi/common"
 import { actorOf, logActivity } from "@/server/audit/activity"
-import { withTx } from "@/server/db"
+import { withTx, type Tx } from "@/server/db"
 import type { BatchStatus } from "@/server/db/enums"
 import { generationBatches, generationItems } from "@/server/db/schema"
 
@@ -135,44 +135,51 @@ export async function cancelBatch(
   batchId: string,
   actor: BatchActor
 ): Promise<CancelResult> {
-  return withTx(async (tx) => {
-    const [batch] = await tx
-      .select({
-        id: generationBatches.id,
-        ownerId: generationBatches.ownerId,
-      })
-      .from(generationBatches)
-      .where(
-        and(
-          eq(generationBatches.id, batchId),
-          isNull(generationBatches.deletedAt)
-        )
-      )
-      .for("update")
-    if (!batch || !canAccessOwned(actor, batch.ownerId))
-      throw new BatchAccessError()
-    // remembered so a running item is not re-queued after the cancel (batch-state.ts itemCancelRequested)
-    await tx
-      .update(generationBatches)
-      .set({ cancelRequestedAt: sql`now()` })
-      .where(eq(generationBatches.id, batchId))
-    const cancelled = await tx
-      .update(generationItems)
-      .set({ status: "cancelled", finishedAt: new Date() })
-      .where(
-        and(
-          eq(generationItems.batchId, batchId),
-          eq(generationItems.status, "queued")
-        )
-      )
-      .returning({ id: generationItems.id })
-    const status = (await recomputeBatch(tx, batchId))!
-    await logActivity(tx, {
-      actor: actorOf(actor),
-      action: "batch.cancel",
-      target: { type: "generation_batch", id: batchId },
-      metadata: { cancelled: cancelled.length },
+  return withTx((tx) => cancelBatchInTx(tx, batchId, actor))
+}
+
+/** cancelBatch inside the caller's transaction (bulk delete on /library: cancel + delete all-or-nothing). */
+export async function cancelBatchInTx(
+  tx: Tx,
+  batchId: string,
+  actor: BatchActor
+): Promise<CancelResult> {
+  const [batch] = await tx
+    .select({
+      id: generationBatches.id,
+      ownerId: generationBatches.ownerId,
     })
-    return { cancelled: cancelled.length, status }
+    .from(generationBatches)
+    .where(
+      and(
+        eq(generationBatches.id, batchId),
+        isNull(generationBatches.deletedAt)
+      )
+    )
+    .for("update")
+  if (!batch || !canAccessOwned(actor, batch.ownerId))
+    throw new BatchAccessError()
+  // remembered so a running item is not re-queued after the cancel (batch-state.ts itemCancelRequested)
+  await tx
+    .update(generationBatches)
+    .set({ cancelRequestedAt: sql`now()` })
+    .where(eq(generationBatches.id, batchId))
+  const cancelled = await tx
+    .update(generationItems)
+    .set({ status: "cancelled", finishedAt: new Date() })
+    .where(
+      and(
+        eq(generationItems.batchId, batchId),
+        eq(generationItems.status, "queued")
+      )
+    )
+    .returning({ id: generationItems.id })
+  const status = (await recomputeBatch(tx, batchId))!
+  await logActivity(tx, {
+    actor: actorOf(actor),
+    action: "batch.cancel",
+    target: { type: "generation_batch", id: batchId },
+    metadata: { cancelled: cancelled.length },
   })
+  return { cancelled: cancelled.length, status }
 }

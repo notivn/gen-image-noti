@@ -3,8 +3,9 @@
 // stopped updating) and the batch details: facts (absolute creation time in APP_TIMEZONE), folder + tags (with
 // "Sửa thông tin lô" for managers), note / scene text, the input images (each opens the shared lightbox) and the
 // final prompt sent to the AI (collapsed).
-// Phones/tablets: the card sits above the grid and the details are collapsible. lg+: it is the sticky right column
-// next to the grid and the details are always shown (the toggle is only a phone affordance).
+// Same look as the Tạo ảnh "Xuất ảnh" inspector: a header strip ("Tiến độ"), then the details section.
+// Phones/tablets: the card sits above the grid and the details are collapsible (a row like "Tùy chọn nâng cao" with a
+// one-line summary). lg+: it is the sticky right column next to the grid and the details are always shown.
 import * as React from "react"
 import { ArrowDown01Icon, PencilEdit02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -18,7 +19,8 @@ import { mediaSrc, type ItemCounts } from "@/components/library/batch-poll"
 import type { BatchStatusLost } from "@/components/library/use-batch-status"
 import { ZoomableImage } from "@/components/media"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
+import { PanelHeader } from "@/components/app/panel"
+import { Card } from "@/components/ui/card"
 import {
   Collapsible,
   CollapsibleContent,
@@ -123,6 +125,7 @@ export function BatchSummary({
   isOwner,
   timeZone,
   onEditInfo,
+  className,
 }: {
   batch: BatchDetail
   /** live items (merged with the poll) */
@@ -136,6 +139,7 @@ export function BatchSummary({
   timeZone: string
   /** opens "Sửa thông tin lô" (owner / admin only) */
   onEditInfo?: () => void
+  className?: string
 }) {
   const [open, setOpen] = React.useState(false)
   const detailsId = React.useId()
@@ -182,21 +186,26 @@ export function BatchSummary({
       id: batch.characterAssetId,
       label: batch.characterName ?? t.batch.character,
     },
+    batch.backgroundAssetId && {
+      id: batch.backgroundAssetId,
+      label: batch.backgroundName ?? t.batch.background,
+    },
   ].filter(Boolean) as { id: string; label: string }[]
 
   return (
-    <Card className="gap-0 py-0">
-      <CardContent className="flex flex-col gap-3 p-4 lg:p-5">
-        <div className="flex items-baseline justify-between gap-3">
-          <p className="text-sm font-medium tabular-nums">
-            {t.batch.progress(counts.finished, counts.total)}
-          </p>
-          {running && (
-            <p className="text-sm text-muted-foreground tabular-nums">
+    <Card className={cn("min-w-0 gap-0 p-0", className)}>
+      <PanelHeader
+        title={t.batch.progressTitle}
+        hint={t.batch.progress(counts.finished, counts.total)}
+        aside={
+          running && (
+            <span className="text-sm font-semibold text-muted-foreground tabular-nums">
               {counts.percent}%
-            </p>
-          )}
-        </div>
+            </span>
+          )
+        }
+      />
+      <div className="flex flex-col gap-3 p-4 lg:p-5">
         {/* a finished batch already says "Hoàn tất" in the header: no full-width 100% bar, only the counters */}
         {running && (
           <Progress
@@ -246,7 +255,7 @@ export function BatchSummary({
             {t.batch.viewOnly}
           </p>
         )}
-      </CardContent>
+      </div>
       <div className="border-t">
         {/* phones / tablets: a toggle; lg+: a plain heading, the details are always shown */}
         <button
@@ -254,14 +263,25 @@ export function BatchSummary({
           aria-expanded={open}
           aria-controls={detailsId}
           onClick={() => setOpen((o) => !o)}
-          className="flex min-h-11 w-full items-center justify-between gap-2 px-4 text-sm font-medium outline-none hover:bg-muted/40 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset lg:hidden"
+          className="flex min-h-14 w-full items-center justify-between gap-3 px-4 py-3 text-left outline-none hover:bg-muted/40 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset lg:hidden"
         >
-          {t.batch.details}
+          <span className="min-w-0">
+            <span className="block text-sm font-semibold">
+              {t.batch.details}
+            </span>
+            <span className="block truncate text-[13px] text-muted-foreground">
+              {t.batch.detailsSummary(
+                t.modes[batch.mode],
+                batch.aspect,
+                t.providers[batch.providerPref]
+              )}
+            </span>
+          </span>
           <HugeiconsIcon
             icon={ArrowDown01Icon}
             strokeWidth={2}
             className={cn(
-              "size-4 transition-transform motion-reduce:transition-none",
+              "size-5 shrink-0 transition-transform motion-reduce:transition-none",
               open && "rotate-180"
             )}
             aria-hidden

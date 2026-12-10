@@ -32,6 +32,8 @@ x-env-runtime:
   GEMINI_GATEWAY_ADMIN_EMAIL: "${GEMINI_GATEWAY_ADMIN_EMAIL:-admin@noti.vn}"
   GEMINI_GATEWAY_ADMIN_PASSWORD: "${GEMINI_GATEWAY_ADMIN_PASSWORD:-}"
   GEMINI_GATEWAY_PUBLIC_URL: "${GEMINI_GATEWAY_PUBLIC_URL:-https://${APP_DOMAIN:-localhost}}"
+  RAIW_GATEWAY_URL: "${RAIW_GATEWAY_URL:-http://raiw-gateway:8000}"
+  RAIW_GATEWAY_API_KEY: "${RAIW_GATEWAY_API_KEY:-}"
   UPDATE_REPO: "${UPDATE_REPO:-}"
   APP_IMAGE: "${APP_IMAGE:-}"
   APP_VERSION: "${APP_VERSION:-}"
@@ -232,6 +234,35 @@ services:
       retries: 3
       start_period: 30s
 
+  raiw-gateway:
+    <<: *gateway
+    profiles: ["raiw-gateway"]
+    image: "${APP_IMAGE:-}-gateway-raiw:${APP_VERSION:-}"
+    environment:
+      TZ: "${APP_TIMEZONE:-Asia/Ho_Chi_Minh}"
+      RAIW_API_KEY: "${RAIW_GATEWAY_API_KEY:-}"
+      RAIW_BACKEND: "${RAIW_BACKEND:-qwen-zimage}"
+      RAIW_TIMEOUT: "${RAIW_TIMEOUT:-300}"
+      RAIW_PRELOAD: "${RAIW_PRELOAD:-0}"
+    volumes: ["raiw_gateway_cache:/app/cache"]
+    ports: ["127.0.0.1:${RAIW_GATEWAY_HOST_PORT:-44454}:8000"]
+    networks: [ai]
+    pids_limit: 256
+    mem_limit: ${RAIW_GATEWAY_MEM_LIMIT:-8g}
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 300s
+
   updater:
     profiles: ["updater"]
     image: "${APP_IMAGE:-}-updater:${APP_VERSION:-}"
@@ -328,6 +359,7 @@ volumes:
   caddy_config: {}
   chatgpt_gateway_data: {}
   gemini_gateway_data: {}
+  raiw_gateway_cache: {}
 
 networks:
   # caddy <-> web

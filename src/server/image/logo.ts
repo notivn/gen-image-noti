@@ -1,5 +1,5 @@
 // Prepares a logo overlay for sharp `composite`: rasterize (SVG at target
-// size), resize into the 6x6 grid rect from computeLogoRect, multiply alpha by
+// size), resize into the rect from computeLogoRect (free center or 6x6 cell), multiply alpha by
 // opacity. The logo is always composited on master pixels, never on a JPG.
 import sharp, { type Metadata } from "sharp"
 
@@ -50,6 +50,8 @@ export async function prepareLogoOverlay(
   const rect = computeLogoRect(imageW, imageH, {
     row: placement.row,
     col: placement.col,
+    x: placement.x,
+    y: placement.y,
     scale: placement.scale,
     padding: placement.padding,
     logoW,

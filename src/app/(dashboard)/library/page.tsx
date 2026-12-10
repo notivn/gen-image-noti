@@ -1,6 +1,8 @@
-// Thư viện (/library): batches newest first (product.md §4.4) as cards (Lưới) or rows (Danh sách, ?view=list) with
-// filters in the URL (mode, status, owner scope, folder, tags, search by name / template / note) and keyset
+// Thư viện (/library): batches newest first (product.md §4.4) as flat tiles (Lưới) or rows (Danh sách, ?view=list) in
+// one flat full-height workspace (filters strip / xl left column + results), with filters in the URL (mode, status,
+// owner scope, folder, tags, search by name / template / note) and keyset
 // "Xem thêm" paging. "Thư mục" opens the shared folder manager. Empty library: one action to create the first batch.
+// "Chọn lô" selects several batches to delete them at once (batch-list.tsx, confirm by typing DELETE).
 import type { Metadata } from "next"
 import Link from "next/link"
 import {
@@ -12,7 +14,6 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import { EmptyState, PageHeader } from "@/components/app"
 import { Button } from "@/components/ui/button"
-import { Card } from "@/components/ui/card"
 import { library as t } from "@/lib/i18n/vi/library"
 import {
   hasActiveFilters,
@@ -22,6 +23,7 @@ import {
   UNFILED_FOLDER,
 } from "@/lib/schemas/library"
 import {
+  deleteBatchesAction,
   loadMoreBatchesAction,
   retryFailedAction,
 } from "@/server/actions/library"
@@ -45,6 +47,8 @@ import {
 import { BatchList } from "./batch-list"
 import { FoldersDialog } from "./folders-dialog"
 import { LibraryFiltersBar } from "./library-filters"
+import { RESULTS_HEADING_ID, ResultsToolbar } from "./results-toolbar"
+import { LibraryViewToggle } from "./view-toggle"
 
 export const metadata: Metadata = { title: t.metaTitle }
 
@@ -91,10 +95,16 @@ export default async function LibraryPage({
   const queryKey = libraryFiltersQuery({ ...filters, view: undefined })
   const timeZone = env().APP_TIMEZONE
 
+  // staff on "Của tôi" with nothing yet can still switch to "Cả đội"
+  const withFilters = !libraryEmpty || (showScope && scope === "mine")
+  const viewToggle = <LibraryViewToggle filters={filters} />
+
   // exactly one brand button: in the header, or in the empty state when the library is empty.
   // While the filters load a new list, the old one is dimmed (the bar marks itself data-filters-pending).
+  // One flat workspace that fills the screen height (md+: a single framed surface, no cards in cards): the filters
+  // (a strip on top; xl+ the left column, full height) and the results (toolbar strip + batches). Phones: no frame.
   return (
-    <div className="flex w-full flex-col [&_[data-batch-results]]:transition-opacity [&:has([data-filters-pending])_[data-batch-results]]:opacity-60">
+    <div className="flex w-full flex-col md:flex-1 [&_[data-batch-results]]:transition-opacity [&:has([data-filters-pending])_[data-batch-results]]:opacity-60">
       <PageHeader
         title={t.title}
         description={t.description}
@@ -112,57 +122,73 @@ export default async function LibraryPage({
           libraryEmpty ? undefined : <NewBatchButton label={t.newBatch} />
         }
       />
-      {/* staff on "Của tôi" with nothing yet can still switch to "Cả đội" */}
-      {(!libraryEmpty || (showScope && scope === "mine")) && (
-        // no key: the bar must survive navigation (search focus + typed text)
-        <LibraryFiltersBar
-          filters={filters}
-          scope={scope}
-          showScope={showScope}
-          folders={folderList.folders}
-          unfiledCount={folderList.unfiledCount}
-          tagOptions={tagOptions}
-        />
-      )}
-      <div data-batch-results="">
-        {libraryEmpty ? (
-          <Card className="py-0">
-            <EmptyState
-              icon={Album01Icon}
-              title={t.empty.title}
-              description={t.empty.description}
-              action={<NewBatchButton label={t.empty.action} />}
-            />
-          </Card>
-        ) : page.items.length === 0 ? (
-          <Card className="py-0">
-            <EmptyState
-              icon={FilterRemoveIcon}
-              title={t.noResults.title}
-              description={t.noResults.description}
-              action={
-                <Button variant="outline" className="h-10 md:h-9" asChild>
-                  <Link
-                    href={`/library${libraryFiltersQuery({ scope: parsed.scope, view: parsed.view })}`}
-                  >
-                    {t.noResults.action}
-                  </Link>
-                </Button>
-              }
-            />
-          </Card>
-        ) : (
-          <BatchList
-            key={`list${queryKey}`}
-            initial={page}
+      {/* overflow-clip (not hidden): rounds the corners without breaking the sticky filter column / selection bar */}
+      <div className="flex min-w-0 flex-1 flex-col md:overflow-clip md:rounded-2xl md:bg-card md:ring-1 md:ring-foreground/10 xl:flex-row">
+        {withFilters && (
+          // no key: the bar must survive navigation (search focus + typed text)
+          <LibraryFiltersBar
             filters={filters}
-            showOwner={scope === "all"}
-            loadMore={loadMoreBatchesAction}
-            retryFailed={retryFailedAction}
-            view={filters.view}
-            timeZone={timeZone}
+            scope={scope}
+            showScope={showScope}
+            folders={folderList.folders}
+            unfiledCount={folderList.unfiledCount}
+            tagOptions={tagOptions}
           />
         )}
+        <section
+          data-batch-results=""
+          aria-labelledby={RESULTS_HEADING_ID}
+          className="flex min-w-0 flex-1 flex-col"
+        >
+          {libraryEmpty ? (
+            <>
+              <ResultsToolbar title={t.panel.title} />
+              <div className="flex flex-1 flex-col justify-center max-md:rounded-2xl max-md:bg-card max-md:ring-1 max-md:ring-foreground/10">
+                <EmptyState
+                  icon={Album01Icon}
+                  title={t.empty.title}
+                  description={t.empty.description}
+                  action={<NewBatchButton label={t.empty.action} />}
+                />
+              </div>
+            </>
+          ) : page.items.length === 0 ? (
+            <>
+              <ResultsToolbar title={t.panel.title} hint={t.panel.none}>
+                {viewToggle}
+              </ResultsToolbar>
+              <div className="flex flex-1 flex-col justify-center">
+                <EmptyState
+                  icon={FilterRemoveIcon}
+                  title={t.noResults.title}
+                  description={t.noResults.description}
+                  action={
+                    <Button variant="outline" className="h-10 md:h-9" asChild>
+                      <Link
+                        href={`/library${libraryFiltersQuery({ scope: parsed.scope, view: parsed.view })}`}
+                      >
+                        {t.noResults.action}
+                      </Link>
+                    </Button>
+                  }
+                />
+              </div>
+            </>
+          ) : (
+            <BatchList
+              key={`list${queryKey}`}
+              initial={page}
+              filters={filters}
+              showOwner={scope === "all"}
+              loadMore={loadMoreBatchesAction}
+              retryFailed={retryFailedAction}
+              deleteBatches={deleteBatchesAction}
+              view={filters.view}
+              viewToggle={viewToggle}
+              timeZone={timeZone}
+            />
+          )}
+        </section>
       </div>
     </div>
   )

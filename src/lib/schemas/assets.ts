@@ -25,6 +25,8 @@ export const VARIATIONS_MAX = 40
 export const CHARACTER_NAME_MAX = 60
 export const CHARACTER_TAG_MAX = 30
 export const CHARACTER_TAGS_MAX = 8
+/** Sample photos (poses) per character. Tạm dùng: 12 (enough variety, bounded upload / storage). */
+export const CHARACTER_IMAGES_MAX = 12
 
 export const LOGO_NAME_MAX = 60
 /** logoPlacementSchema caps padding at 0.4 (the DB allows 0.5): the stricter one wins */
@@ -71,6 +73,19 @@ export const variationsSchema = z
   )
   .max(VARIATIONS_MAX, { error: v.variationsMax(VARIATIONS_MAX) })
 
+const tagsSchema = z
+  .array(
+    z
+      .string()
+      .trim()
+      .min(1)
+      .max(CHARACTER_TAG_MAX, { error: v.tooLong(CHARACTER_TAG_MAX) })
+  )
+  .max(CHARACTER_TAGS_MAX, { error: v.tagsMax(CHARACTER_TAGS_MAX) })
+
+/** Labels of a prompt template (giới tính, ngành hàng, cách dùng): studio filters by them. */
+export const PROMPT_TAGS_MAX = 8
+
 export const promptTemplateSchema = z.object({
   name: nameOf(PROMPT_NAME_MAX, v.nameRequired),
   description: z
@@ -84,6 +99,16 @@ export const promptTemplateSchema = z.object({
     .min(10, { error: v.bodyShort })
     .max(PROMPT_BODY_MAX, { error: v.tooLong(PROMPT_BODY_MAX) }),
   variations: variationsSchema,
+  tags: z
+    .array(
+      z
+        .string()
+        .trim()
+        .min(1)
+        .max(CHARACTER_TAG_MAX, { error: v.tooLong(CHARACTER_TAG_MAX) })
+    )
+    .max(PROMPT_TAGS_MAX, { error: v.tagsMax(PROMPT_TAGS_MAX) })
+    .default([]),
   defaultCount: z
     .number({ error: v.countRange(BATCH_COUNT_MIN, BATCH_COUNT_MAX) })
     .int({ error: v.countRange(BATCH_COUNT_MIN, BATCH_COUNT_MAX) })
@@ -111,6 +136,12 @@ export const setTemplateActiveSchema = z.object({
   active: z.boolean(),
 })
 
+/** /studio: star / unstar a prompt template for the signed-in user */
+export const setTemplateStarSchema = z.object({
+  id: uuidSchema,
+  starred: z.boolean(),
+})
+
 export const restoreRevisionSchema = z.object({
   templateId: uuidSchema,
   revisionId: uuidSchema,
@@ -132,18 +163,56 @@ export function parseTags(text: string): string[] {
   return out
 }
 
-const tagsSchema = z
-  .array(
-    z
-      .string()
-      .trim()
-      .min(1)
-      .max(CHARACTER_TAG_MAX, { error: v.tooLong(CHARACTER_TAG_MAX) })
-  )
-  .max(CHARACTER_TAGS_MAX, { error: v.tagsMax(CHARACTER_TAGS_MAX) })
+/** Labels added to the catalog at once (Quản lý nhãn: "nữ, 25-30 tuổi"). */
+export const CHARACTER_TAGS_ADD_MAX = 30
+export const createCharacterTagsSchema = z.object({
+  names: z
+    .array(
+      z
+        .string()
+        .trim()
+        .min(1, { error: v.nameRequired })
+        .max(CHARACTER_TAG_MAX, { error: v.tooLong(CHARACTER_TAG_MAX) })
+    )
+    .min(1, { error: v.nameRequired })
+    .max(CHARACTER_TAGS_ADD_MAX, {
+      error: v.tagsMax(CHARACTER_TAGS_ADD_MAX),
+    }),
+})
+
+export const renameCharacterTagSchema = z.object({
+  id: uuidSchema,
+  name: z
+    .string()
+    .trim()
+    .min(1, { error: v.nameRequired })
+    .max(CHARACTER_TAG_MAX, { error: v.tooLong(CHARACTER_TAG_MAX) }),
+})
+
+/** Comma / newline separated labels -> clean list (no limit on count; see parseTags for the per-character cap). */
+export function splitTagInput(text: string): string[] {
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const raw of text.split(/[,\n;]/)) {
+    const tag = raw.replace(/\s+/g, " ").trim().slice(0, CHARACTER_TAG_MAX)
+    if (!tag || seen.has(tag.toLowerCase())) continue
+    seen.add(tag.toLowerCase())
+    out.push(tag)
+  }
+  return out
+}
+
+/** Ordered sample photos of a character; the first one is the cover. */
+const characterAssetIdsSchema = z
+  .array(uuidSchema)
+  .min(1, { error: v.imagesRequired })
+  .max(CHARACTER_IMAGES_MAX, { error: v.imagesMax(CHARACTER_IMAGES_MAX) })
+  .refine((ids) => new Set(ids).size === ids.length, {
+    error: v.imagesDuplicate,
+  })
 
 export const createCharacterSchema = z.object({
-  assetId: uuidSchema,
+  assetIds: characterAssetIdsSchema,
   name: nameOf(CHARACTER_NAME_MAX, v.nameRequired),
   tags: tagsSchema,
 })
@@ -153,21 +222,32 @@ export const updateCharacterSchema = z.object({
   id: uuidSchema,
   name: nameOf(CHARACTER_NAME_MAX, v.nameRequired),
   tags: tagsSchema,
+  /** new ordered photo list; omitted = keep the photos */
+  assetIds: characterAssetIdsSchema.optional(),
 })
 export type UpdateCharacterInput = z.infer<typeof updateCharacterSchema>
 
-const cellIndex = z
-  .number({ error: v.cellInvalid })
-  .int({ error: v.cellInvalid })
-  .min(0, { error: v.cellInvalid })
-  .max(LOGO_GRID_SIZE - 1, { error: v.cellInvalid })
+/** Backgrounds (Kho -> Ảnh nền) take the same fields and limits as characters. */
+export const createBackgroundSchema = createCharacterSchema
+export type CreateBackgroundInput = CreateCharacterInput
+export const updateBackgroundSchema = updateCharacterSchema
+export type UpdateBackgroundInput = UpdateCharacterInput
 
-/** Logo preset fields (placement as in src/lib/logo-grid.ts logoPlacementSchema + DB columns). */
+/** Logo center on the image, fraction 0..1 (src/lib/logo-grid.ts: free placement). */
+const center = z
+  .number({ error: v.positionInvalid })
+  .min(0, { error: v.positionInvalid })
+  .max(1, { error: v.positionInvalid })
+
+/**
+ * Logo preset fields (placement as in src/lib/logo-grid.ts logoPlacementSchema + DB columns). The preset always stores a
+ * free center (x, y); the nearest 6x6 cell is derived on the server.
+ */
 export const logoPresetSchema = z.object({
   name: nameOf(LOGO_NAME_MAX, v.nameRequired),
   assetId: uuidSchema,
-  row: cellIndex,
-  col: cellIndex,
+  x: center,
+  y: center,
   opacity: z
     .number({ error: v.opacityRange })
     .min(0.05, { error: v.opacityRange })
@@ -189,10 +269,10 @@ export const updateLogoPresetSchema = logoPresetSchema.extend({
 })
 export type UpdateLogoPresetInput = z.infer<typeof updateLogoPresetSchema>
 
-/** Values shown in the preset editor for a new preset ("Tạm dùng": bottom-right, 80% of the cell). */
+/** Values shown in the preset editor for a new preset ("Tạm dùng": center of the bottom-right cell, 80% of a cell). */
 export const NEW_LOGO_PRESET = {
-  row: LOGO_GRID_SIZE - 1,
-  col: LOGO_GRID_SIZE - 1,
+  x: (LOGO_GRID_SIZE - 0.5) / LOGO_GRID_SIZE,
+  y: (LOGO_GRID_SIZE - 0.5) / LOGO_GRID_SIZE,
   opacity: 0.9,
   scale: 0.8,
   padding: 0.1,
@@ -205,8 +285,8 @@ export type LogoSampleAspect = (typeof LOGO_SAMPLE_ASPECTS)[number]
 
 export const logoPreviewSchema = z.object({
   assetId: uuidSchema,
-  row: cellIndex,
-  col: cellIndex,
+  x: z.number().min(0).max(1),
+  y: z.number().min(0).max(1),
   opacity: z.number().min(0).max(1),
   scale: z.number().min(0.1).max(1),
   padding: z.number().min(0).max(LOGO_PADDING_MAX),

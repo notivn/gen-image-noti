@@ -32,6 +32,7 @@ export const imageProcessingFormSchema = z.object({
   jpgQuality: intIn(60, 100),
   keepMaster: z.boolean(),
   watermarkRemoval: z.boolean(),
+  synthidRemoval: z.boolean(),
   exifDaysBack: intIn(1, 365),
   maxUploadEdge: intIn(1024, 8192),
   /** null = keep forever */

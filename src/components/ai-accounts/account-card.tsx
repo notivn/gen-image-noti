@@ -1,9 +1,9 @@
 "use client"
 
-// One AI account (a ChatGPT pool account or a Gemini gateway instance): status, limits, renewal / connection, today's
-// image count, model and priority; enable switch; Gemini quick actions (paste cookie, reconnect); "more" menu with edit,
-// renew (ChatGPT, auto-renew accounts), extension (Gemini, public HTTPS only) and delete (ChatGPT, password + TOTP
-// re-auth like adding an account).
+// One AI connection (a ChatGPT pool account or a Google account of the Gemini gateway): status, limits, renewal /
+// connection, today's image count, model and priority; enable switch; Gemini quick actions (Đổi cookie, Kết nối lại);
+// "more" menu with edit, renew (ChatGPT, auto-renew accounts) and delete (both providers, password + TOTP re-auth like
+// adding an account).
 import * as React from "react"
 import {
   ChatGptIcon,
@@ -13,7 +13,6 @@ import {
   MoreHorizontalIcon,
   PencilEdit02Icon,
   RefreshIcon,
-  Key01Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useRouter } from "next/navigation"
@@ -39,26 +38,22 @@ import { common } from "@/lib/i18n/vi/common"
 
 import { EditAccountDialog } from "./edit-account-dialog"
 import { GeminiCookieDialog } from "./gemini-cookie-dialog"
-import { GeminiExtensionDialog } from "./gemini-extension-dialog"
 import type { AccountView, AiAccountActions } from "./types"
 
-type Dialog = "edit" | "cookie" | "extension" | "delete" | null
+type Dialog = "edit" | "cookie" | "delete" | null
 
 export function AccountCard({
   account,
   models,
   actions,
   actorTwoFactor,
-  extensionAvailable,
   gatewayUsable,
 }: {
   account: AccountView
   models: string[]
   actions: AiAccountActions
   actorTwoFactor: boolean
-  /** Gemini extension endpoint is public HTTPS */
-  extensionAvailable: boolean
-  /** false when the provider's gateway is down: gateway-side actions are disabled */
+  /** false when the provider's gateway is off or down: gateway-side actions are disabled */
   gatewayUsable: boolean
 }) {
   const router = useRouter()
@@ -72,8 +67,7 @@ export function AccountCard({
 
   const isChatgpt = account.provider === "chatgpt"
   const gemini = account.gemini
-  const adminOk = isChatgpt || !!gemini?.adminConfigured
-  const canGateway = gatewayUsable && adminOk
+  const canGateway = gatewayUsable
 
   function run(
     what: "toggle" | "renew" | "reconnect",
@@ -135,16 +129,16 @@ export function AccountCard({
           ? `${t.chatgpt.noAutoRenew} · ${t.chatgpt.expiresAt(formatVnDate(account.accessExpiresAt))}`
           : t.chatgpt.noAutoRenew
       )
-  } else if (gemini) {
-    meta.push(
-      !gemini.reachable
-        ? t.gemini.unreachable
-        : gemini.ready
+  } else {
+    if (gemini)
+      meta.push(
+        gemini.ready
           ? t.gemini.connected
-          : t.gemini.notReady
-    )
-    if (gemini.hasCookie != null)
-      meta.push(gemini.hasCookie ? t.gemini.hasCookie : t.gemini.noCookie)
+          : gemini.state === "starting"
+            ? t.gemini.starting
+            : t.gemini.notReady
+      )
+    if (account.emailHint) meta.push(t.gemini.cookieHint(account.emailHint))
     if (account.status === "usage_limited" && account.limitedUntil)
       meta.push(t.card.limitedUntil(formatVnShort(account.limitedUntil)))
   }
@@ -157,10 +151,9 @@ export function AccountCard({
   meta.push(t.card.priority(account.priority))
 
   const errorText =
-    account.lastError ??
-    (gemini && !gemini.ready ? (gemini.lastError ?? gemini.error) : null)
+    account.lastError ?? (gemini && !gemini.ready ? gemini.lastError : null)
   const subtitle = [
-    account.emailHint !== account.label ? account.emailHint : null,
+    isChatgpt && account.emailHint !== account.label ? account.emailHint : null,
     account.planHint,
   ]
     .filter(Boolean)
@@ -168,9 +161,9 @@ export function AccountCard({
   const switchId = `acc-enabled-${account.id}`
 
   return (
-    <li className="flex min-w-0 flex-col gap-4 rounded-xl border bg-card p-4 text-card-foreground shadow-xs">
+    <li className="@container/acc flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-3 text-card-foreground lg:p-4">
       <div className="flex items-start gap-3">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground">
+        <span className="flex size-12 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground">
           <HugeiconsIcon
             icon={isChatgpt ? ChatGptIcon : GoogleGeminiIcon}
             strokeWidth={2}
@@ -178,17 +171,22 @@ export function AccountCard({
           />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate font-medium" title={account.label}>
+          <p
+            className="truncate text-sm leading-5 font-semibold"
+            title={account.label}
+          >
             {account.label}
           </p>
           {subtitle && (
-            <p className="truncate text-sm text-muted-foreground">{subtitle}</p>
+            <p className="truncate text-xs leading-5 text-muted-foreground">
+              {subtitle}
+            </p>
           )}
-          <div className="mt-1.5 flex flex-wrap gap-1.5">
+          <div className="mt-1 flex flex-wrap gap-1.5">
             {!enabled ? (
               <ToneBadge tone="neutral">{t.card.disabled}</ToneBadge>
-            ) : gemini && !gemini.reachable ? (
-              <ToneBadge tone="danger">{t.gemini.unreachable}</ToneBadge>
+            ) : gemini?.state === "starting" ? (
+              <ToneBadge tone="info">{t.gemini.starting}</ToneBadge>
             ) : (
               <StatusBadge kind="aiAccount" status={account.status} />
             )}
@@ -229,54 +227,36 @@ export function AccountCard({
                 {t.chatgpt.renew}
               </DropdownMenuItem>
             )}
-            {!isChatgpt && extensionAvailable && (
-              <DropdownMenuItem
-                disabled={!canGateway}
-                onSelect={() => setDialog("extension")}
-              >
-                <HugeiconsIcon icon={Key01Icon} strokeWidth={2} aria-hidden />
-                {t.gemini.extension}
-              </DropdownMenuItem>
-            )}
-            {isChatgpt && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  variant="destructive"
-                  disabled={!canGateway}
-                  onSelect={() => setDialog("delete")}
-                >
-                  <HugeiconsIcon
-                    icon={Delete02Icon}
-                    strokeWidth={2}
-                    aria-hidden
-                  />
-                  {t.card.delete}
-                </DropdownMenuItem>
-              </>
-            )}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              variant="destructive"
+              disabled={!canGateway}
+              onSelect={() => setDialog("delete")}
+            >
+              <HugeiconsIcon icon={Delete02Icon} strokeWidth={2} aria-hidden />
+              {t.card.delete}
+            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
 
-      <ul className="flex flex-col gap-1 text-sm text-muted-foreground">
+      {/* facts ("Còn 40 lượt ảnh", "3 ảnh hôm nay"...): 1 column on narrow cards, 2 when the card is wide */}
+      <ul className="grid gap-x-4 gap-y-1 text-[13px] leading-5 text-muted-foreground @md/acc:grid-cols-2">
         {meta.map((m, i) => (
-          <li key={i} className="min-w-0 break-words">
+          <li key={i} className="flex min-w-0 items-start gap-2 break-words">
+            <span
+              aria-hidden
+              className="mt-2 size-1 shrink-0 rounded-full bg-muted-foreground/50"
+            />
             {m}
           </li>
         ))}
         {account.lastCheckedAt && (
-          <li className="text-xs">
+          <li className="pt-0.5 text-xs @md/acc:col-span-2">
             {t.card.checkedAt(formatVnShort(account.lastCheckedAt))}
           </li>
         )}
       </ul>
-
-      {!isChatgpt && gemini && !gemini.adminConfigured && (
-        <p className="rounded-lg bg-warning/10 px-3 py-2 text-sm text-warning-strong">
-          {t.gemini.adminMissing}
-        </p>
-      )}
 
       {errorText && enabled && account.status !== "active" && (
         <div className="rounded-lg bg-destructive/10 px-3 py-2 text-sm">
@@ -287,7 +267,7 @@ export function AccountCard({
         </div>
       )}
 
-      <div className="mt-auto flex flex-col gap-3 border-t pt-3">
+      <div className="mt-auto flex flex-col gap-2 border-t pt-2">
         <label
           htmlFor={switchId}
           className="flex min-h-10 cursor-pointer items-center justify-between gap-3 text-sm"
@@ -317,7 +297,7 @@ export function AccountCard({
                 data-icon="inline-start"
                 aria-hidden
               />
-              {t.gemini.pasteCookie}
+              {t.gemini.updateCookie}
             </Button>
             <Button
               variant="outline"
@@ -369,34 +349,32 @@ export function AccountCard({
           actorTwoFactor={actorTwoFactor}
         />
       )}
-      {!isChatgpt && extensionAvailable && (
-        <GeminiExtensionDialog
-          account={account}
-          open={dialog === "extension"}
-          onOpenChange={(o) => setDialog(o ? "extension" : null)}
-          action={actions.geminiExtension}
-          actorTwoFactor={actorTwoFactor}
-        />
-      )}
-      {isChatgpt && (
-        <ReauthDialog
-          open={dialog === "delete"}
-          onOpenChange={(o) => setDialog(o ? "delete" : null)}
-          twoFactorEnabled={actorTwoFactor}
-          idPrefix={`delete-reauth-${account.id}`}
-          texts={{
-            title: t.chatgpt.deleteTitle,
-            description: t.chatgpt.deleteDescription(account.label),
-            submit: t.card.delete,
-          }}
-          destructive
-          onSubmit={(reauth) => actions.remove({ id: account.id, reauth })}
-          onSuccess={(_, message) => {
-            toast.success(message ?? t.chatgpt.deleted)
-            router.refresh()
-          }}
-        />
-      )}
+      <ReauthDialog
+        open={dialog === "delete"}
+        onOpenChange={(o) => setDialog(o ? "delete" : null)}
+        twoFactorEnabled={actorTwoFactor}
+        idPrefix={`delete-reauth-${account.id}`}
+        texts={{
+          title: isChatgpt ? t.chatgpt.deleteTitle : t.gemini.deleteTitle,
+          description: isChatgpt
+            ? t.chatgpt.deleteDescription(account.label)
+            : t.gemini.deleteDescription(account.label),
+          submit: t.card.delete,
+        }}
+        destructive
+        onSubmit={(reauth) =>
+          (isChatgpt ? actions.remove : actions.removeGemini)({
+            id: account.id,
+            reauth,
+          })
+        }
+        onSuccess={(_, message) => {
+          toast.success(
+            message ?? (isChatgpt ? t.chatgpt.deleted : t.gemini.deleted)
+          )
+          router.refresh()
+        }}
+      />
     </li>
   )
 }

@@ -2,6 +2,7 @@
 
 // Tài khoản -> Phiên đăng nhập: devices signed in to this account. Signing out one device or every other device is
 // confirmed first (destructive style); a network failure shows an error toast and keeps the dialog open.
+// Tạo ảnh look: a Panel, one slot-style row per device, "Đăng xuất các thiết bị khác" in the footer strip.
 import * as React from "react"
 import {
   ArrowDown01Icon,
@@ -14,15 +15,9 @@ import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 
 import { ConfirmDialog, RelativeTime } from "@/components/app"
+import { Panel, PanelRow } from "@/components/app/panel"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
 import { Spinner } from "@/components/ui/spinner"
 import type { ActionResult } from "@/lib/action-result"
 import { formatIp } from "@/lib/format-ip"
@@ -92,82 +87,13 @@ export function SessionsCard({
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t.title}</CardTitle>
-        <CardDescription>{t.description}</CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        <ul className="divide-y">
-          {shown.map((s) => {
-            const mobile = /iOS|Android/.test(s.device)
-            return (
-              <li
-                key={s.id}
-                className="flex items-center gap-3 py-3 first:pt-0 last:pb-0"
-              >
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
-                  <HugeiconsIcon
-                    icon={mobile ? SmartPhone01Icon : ComputerIcon}
-                    strokeWidth={1.75}
-                    className="size-5"
-                    aria-hidden
-                  />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="text-sm leading-5 font-medium">
-                      {s.device}
-                    </span>
-                    {s.current && (
-                      <Badge variant="secondary" className="rounded-full">
-                        {t.current}
-                      </Badge>
-                    )}
-                  </div>
-                  <p className="text-[13px] leading-5 break-words text-muted-foreground">
-                    <span>{formatIp(s.ip) ?? t.unknownIp}</span>
-                    <span aria-hidden> · </span>
-                    <RelativeTime value={s.lastActiveAt} />
-                  </p>
-                </div>
-                {!s.current && (
-                  <Button
-                    variant="ghost"
-                    className="h-10 shrink-0 px-3"
-                    disabled={busy !== null}
-                    aria-label={t.revokeLabel(s.device)}
-                    onClick={() => {
-                      setTarget(s)
-                      setConfirmOpen(true)
-                    }}
-                  >
-                    {busy === s.id && <Spinner aria-hidden />}
-                    {t.revoke}
-                  </Button>
-                )}
-              </li>
-            )
-          })}
-        </ul>
-
-        {ordered.length > VISIBLE && (
-          <Button
-            variant="ghost"
-            className="h-10 self-center"
-            onClick={() => setExpanded((v) => !v)}
-          >
-            <HugeiconsIcon
-              icon={expanded ? ArrowUp01Icon : ArrowDown01Icon}
-              strokeWidth={2}
-              aria-hidden
-            />
-            {expanded ? t.showLess : t.showMore(hidden)}
-          </Button>
-        )}
-
-        {others.length > 0 ? (
-          <div className="flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
+    <Panel
+      title={t.title}
+      hint={t.description}
+      bodyClassName="gap-3"
+      footer={
+        others.length > 0 ? (
+          <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-[13px] text-muted-foreground">
               {t.othersCount(others.length)}
             </p>
@@ -187,24 +113,89 @@ export function SessionsCard({
             />
           </div>
         ) : (
-          <p className="border-t pt-4 text-[13px] text-muted-foreground">
-            {t.empty}
-          </p>
-        )}
-        <ConfirmDialog
-          open={confirmOpen}
-          onOpenChange={setConfirmOpen}
-          title={t.revokeOneTitle}
-          description={target ? t.revokeOneDescription(target.device) : null}
-          confirmLabel={t.revoke}
-          destructive
-          onConfirm={() =>
-            target
-              ? run(target.id, () => revokeOne(target.id), t.revokedToast)
-              : false
-          }
-        />
-      </CardContent>
-    </Card>
+          <p className="py-1 text-[13px] text-muted-foreground">{t.empty}</p>
+        )
+      }
+    >
+      <ul className="flex flex-col gap-2">
+        {shown.map((s) => {
+          const mobile = /iOS|Android/.test(s.device)
+          return (
+            <li key={s.id}>
+              <PanelRow
+                media={
+                  <HugeiconsIcon
+                    icon={mobile ? SmartPhone01Icon : ComputerIcon}
+                    strokeWidth={1.75}
+                    aria-hidden
+                  />
+                }
+                title={s.device}
+                badges={
+                  s.current && (
+                    <Badge variant="secondary" className="rounded-full">
+                      {t.current}
+                    </Badge>
+                  )
+                }
+                meta={
+                  <>
+                    <span>{formatIp(s.ip) ?? t.unknownIp}</span>
+                    <span aria-hidden> · </span>
+                    <RelativeTime value={s.lastActiveAt} />
+                  </>
+                }
+                trailing={
+                  !s.current && (
+                    <Button
+                      variant="ghost"
+                      className="h-10 px-3"
+                      disabled={busy !== null}
+                      aria-label={t.revokeLabel(s.device)}
+                      onClick={() => {
+                        setTarget(s)
+                        setConfirmOpen(true)
+                      }}
+                    >
+                      {busy === s.id && <Spinner aria-hidden />}
+                      {t.revoke}
+                    </Button>
+                  )
+                }
+              />
+            </li>
+          )
+        })}
+      </ul>
+
+      {ordered.length > VISIBLE && (
+        <Button
+          variant="ghost"
+          className="h-10 self-center"
+          onClick={() => setExpanded((v) => !v)}
+        >
+          <HugeiconsIcon
+            icon={expanded ? ArrowUp01Icon : ArrowDown01Icon}
+            strokeWidth={2}
+            aria-hidden
+          />
+          {expanded ? t.showLess : t.showMore(hidden)}
+        </Button>
+      )}
+
+      <ConfirmDialog
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        title={t.revokeOneTitle}
+        description={target ? t.revokeOneDescription(target.device) : null}
+        confirmLabel={t.revoke}
+        destructive
+        onConfirm={() =>
+          target
+            ? run(target.id, () => revokeOne(target.id), t.revokedToast)
+            : false
+        }
+      />
+    </Panel>
   )
 }

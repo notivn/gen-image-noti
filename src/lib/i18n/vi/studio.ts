@@ -32,6 +32,9 @@ export const studio = {
       "Ảnh rõ sản phẩm. Tô vùng đồ vật để AI giữ đúng hình dáng, màu, logo.",
     character: "Nhân vật",
     characterHint: "Chọn người sẽ xuất hiện trong ảnh.",
+    background: "Ảnh nền",
+    backgroundHint:
+      "Không bắt buộc. Chọn bối cảnh cố định để đặt sản phẩm (và nhân vật) vào đúng không gian đó.",
     scene: "Mô tả ảnh tạo ra",
     sceneHint: "Ảnh tạo ra sẽ như thế nào: đang làm gì, ở đâu.",
     template: "Prompt mẫu",
@@ -40,6 +43,9 @@ export const studio = {
     note: "Ghi chú thêm",
     noteHint: "Ví dụ: người dùng là nữ 25-30 tuổi, bối cảnh văn phòng.",
     count: "Số lượng ảnh",
+    output: "Xuất ảnh",
+    outputHint: "Số lượng, khung ảnh và tuỳ chọn khi tạo.",
+    describe: "Mô tả",
     advanced: "Tùy chọn nâng cao",
     advancedSummary: (provider: string, logo: string) =>
       `${provider} · ${logo}`,
@@ -72,6 +78,7 @@ export const studio = {
     canceled: "Đã huỷ tải ảnh lên.",
     timeout: "Tải ảnh lên quá lâu. Kiểm tra mạng rồi thử lại.",
     previewAlt: (label: string) => `Ảnh đã tải lên - ${label}`,
+    canvasTitle: (label: string) => `Tải ${label.toLowerCase()} lên`,
     failed: "Không tải được ảnh lên. Kiểm tra mạng rồi thử lại.",
     errors: {
       unsupported_format:
@@ -103,6 +110,15 @@ export const studio = {
     brush: "Bút",
     eraser: "Tẩy",
     pan: "Di chuyển",
+    /** desktop keyboard / mouse shortcuts, shown in a small line under the tools */
+    shortcutsLabel: "Phím tắt",
+    shortcuts: [
+      { keys: ["Space"], hold: true, label: "di chuyển" },
+      { keys: ["Lăn chuột"], hold: false, label: "phóng to, thu nhỏ" },
+      { keys: ["Shift", "Lăn chuột"], hold: false, label: "đổi cỡ bút" },
+      { keys: ["Alt"], hold: true, label: "tẩy" },
+    ],
+    holdKey: "Giữ",
     size: "Cỡ bút",
     sizes: { s: "Nhỏ", m: "Vừa", l: "Lớn" },
     undo: "Hoàn tác",
@@ -129,6 +145,10 @@ export const studio = {
 
   templates: {
     none: "Không dùng mẫu",
+    searchPlaceholder: "Tìm prompt mẫu: nữ, mỹ phẩm, mặc thử...",
+    searchLabel: "Tìm prompt mẫu",
+    showMore: (n: number) => `Hiện thêm ${n} mẫu`,
+    showLess: "Thu gọn",
     viewPrompt: "Xem prompt",
     inactive: "Đang tắt",
     variations: (n: number) => `${n} biến thể`,
@@ -145,9 +165,42 @@ export const studio = {
     promptFull: "Xem prompt đầy đủ (tiếng Anh)",
     previewAlt: (name: string) => `Ảnh minh họa mẫu ${name}`,
     required: "Chọn 1 prompt mẫu.",
+    star: (name: string) => `Gắn sao ${name}`,
+    unstar: (name: string) => `Bỏ sao ${name}`,
+    starHint: "Gắn sao để mẫu luôn hiện đầu tiên",
+    starredGroup: "Đã gắn sao",
+    allGroup: "Tất cả mẫu",
+    starMissing: "Prompt mẫu không còn. Tải lại trang.",
+    starFailed: "Chưa lưu được dấu sao. Thử lại.",
+    dialogDescription:
+      "Mẫu gắn sao hiện đầu tiên. Bấm vào 1 mẫu để chọn và đóng bảng.",
+  },
+
+  /** các ô "Thành phần" (prompt mẫu, nhân vật, ảnh nền): bấm để mở bảng chọn */
+  slots: {
+    title: "Thành phần",
+    hint: "Bấm vào từng ô để chọn hoặc đổi.",
+    required: "Bắt buộc",
+    optional: "Không bắt buộc",
+    notChosen: "Chưa chọn",
+    templateNone: "Không dùng mẫu",
+    backgroundNone: "AI tự chọn bối cảnh",
+    clear: (label: string) => `Bỏ chọn ${label.toLowerCase()}`,
+    open: (label: string) => `Chọn ${label.toLowerCase()}`,
+    done: "Xong",
+    waitUpload: "Đang tải ảnh lên…",
+    characterDescription:
+      "Chọn nhân vật trong Kho, hoặc tải ảnh một người lên chỉ cho lần này.",
+    backgroundDescription:
+      "Chọn bối cảnh cố định trong Kho, tải ảnh nền mới, hoặc để AI tự chọn.",
   },
 
   characters: {
+    poses: (n: number) => `${n} dáng`,
+    searchPlaceholder: "Tìm nhân vật theo tên, nhãn...",
+    searchLabel: "Tìm nhân vật",
+    showMore: (n: number) => `Hiện thêm ${n} nhân vật`,
+    showLess: "Thu gọn",
     pick: "Chọn từ Kho",
     upload: "Tải nhân vật mới",
     saveToLibrary: "Lưu vào Kho nhân vật",
@@ -164,6 +217,30 @@ export const studio = {
     required: "Chọn hoặc tải lên 1 nhân vật.",
   },
 
+  backgrounds: {
+    poses: (n: number) => `${n} góc`,
+    searchPlaceholder: "Tìm ảnh nền theo tên, nhãn...",
+    searchLabel: "Tìm ảnh nền",
+    showMore: (n: number) => `Hiện thêm ${n} ảnh nền`,
+    showLess: "Thu gọn",
+    pick: "Chọn từ Kho",
+    upload: "Tải ảnh nền mới",
+    none: "Không dùng ảnh nền",
+    noneHint: "AI tự chọn bối cảnh",
+    saveToLibrary: "Lưu vào Kho ảnh nền",
+    saveToLibraryHint: "Bật để dùng lại ảnh nền này lần sau.",
+    newName: "Tên ảnh nền",
+    newNamePlaceholder: "Ví dụ: Phòng khách sáng",
+    oneOff: "Ảnh nền tải lên",
+    emptyTitle: "Kho chưa có ảnh nền",
+    emptyDescription:
+      "Tải ảnh bối cảnh lên ngay tại đây, hoặc thêm vào Kho để dùng lại.",
+    openLibrary: "Mở Kho ảnh nền",
+    selected: (name: string) => `Đã chọn ${name}`,
+    alt: (name: string) => `Ảnh nền ${name}`,
+    required: "Chọn hoặc tải lên 1 ảnh nền.",
+  },
+
   sceneChips: [
     "đang cầm trên tay",
     "đang dùng sản phẩm",
@@ -171,6 +248,16 @@ export const studio = {
     "selfie trước gương",
     "ngoài trời, nắng nhẹ",
     "trên bàn làm việc",
+  ],
+
+  /** gợi ý nhanh cho "Ghi chú thêm" (chế độ Feedback) */
+  noteChips: [
+    "nữ 25-30 tuổi",
+    "nam 30-40 tuổi",
+    "đang dùng ở nhà",
+    "bối cảnh văn phòng",
+    "ánh sáng tự nhiên",
+    "chụp bằng điện thoại",
   ],
 
   count: {
@@ -223,6 +310,8 @@ export const studio = {
     willSend: "AI sẽ nhận",
     honesty:
       "Ảnh tạo ra sẽ được gỡ watermark hiển thị và metadata AI. Watermark vô hình (SynthID) vẫn còn.",
+    honestySynthid:
+      "Ảnh tạo ra sẽ được gỡ watermark hiển thị, metadata AI và xử lý watermark vô hình (SynthID). Không cam kết công cụ phát hiện ảnh AI không nhận ra.",
   },
 
   submit: (n: number) => `Tạo ${n} ảnh`,
@@ -245,6 +334,8 @@ export const studio = {
     templateMissing:
       "Prompt mẫu của lô cũ không còn hoặc đã tắt. Hãy chọn mẫu khác.",
     logoMissing: "Mẫu logo của lô cũ không còn. Đã chọn Không chèn logo.",
+    backgroundMissing:
+      "Ảnh nền của lô cũ không còn hoặc bạn không dùng lại được. Đã chọn Không dùng ảnh nền.",
   },
 
   /** kiểm tra phía server (createBatchAction) */
@@ -260,10 +351,12 @@ export const studio = {
       `Bạn đã tạo nhiều lô trong thời gian ngắn. Thử lại sau khoảng ${minutes} phút.`,
     textTooLong: "Tối đa 1000 ký tự.",
     characterNameTooLong: "Tên nhân vật tối đa 80 ký tự.",
+    backgroundNameTooLong: "Tên ảnh nền tối đa 80 ký tự.",
     assetMissing: "Ảnh đã tải lên không còn. Hãy tải lại ảnh.",
     templateMissing: "Prompt mẫu không còn hoặc đã tắt. Chọn mẫu khác.",
     templateMode: "Prompt mẫu này dành cho chế độ khác.",
     characterMissing: "Nhân vật không còn trong Kho. Chọn nhân vật khác.",
+    backgroundMissing: "Ảnh nền không còn trong Kho. Chọn ảnh nền khác.",
     logoMissing: "Mẫu logo không còn. Chọn mẫu khác hoặc không chèn logo.",
     enqueueFailed:
       "Đã tạo lô nhưng chưa xếp được việc vào hàng đợi. Mở lô và bấm Thử lại.",

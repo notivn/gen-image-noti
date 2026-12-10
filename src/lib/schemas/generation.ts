@@ -63,6 +63,17 @@ export const createBatchSchema = z
       .trim()
       .max(80, { error: t.validation.characterNameTooLong })
       .default(""),
+    /** optional fixed background (both modes): a background of the Kho ... */
+    backgroundId: optionalId,
+    /** ... or a one-off uploaded background photo */
+    backgroundAssetId: optionalId,
+    /** one-off background: keep it in the Kho */
+    saveBackground: z.boolean().default(false),
+    backgroundName: z
+      .string()
+      .trim()
+      .max(80, { error: t.validation.backgroundNameTooLong })
+      .default(""),
   })
   .superRefine((v, ctx) => {
     const issue = (path: string, message: string) =>
@@ -83,7 +94,7 @@ export type CreateBatchInput = z.input<typeof createBatchSchema>
 export type CreateBatchValues = z.output<typeof createBatchSchema>
 
 /**
- * /studio query string pre-fill: mode, template, count, character, and `from` = id of a batch whose settings and
+ * /studio query string pre-fill: mode, template, count, character, background, and `from` = id of a batch whose settings and
  * inputs are copied ("Tạo lại với cài đặt này").
  */
 export function parseStudioPrefill(
@@ -93,6 +104,7 @@ export function parseStudioPrefill(
   templateId: string | null
   count: number | null
   characterId: string | null
+  backgroundId: string | null
   fromBatchId: string | null
 } {
   const one = (k: string) => {
@@ -110,6 +122,7 @@ export function parseStudioPrefill(
         ? n
         : null,
     characterId: uuid(one("character")),
+    backgroundId: uuid(one("background")),
     fromBatchId: uuid(one("from")),
   }
 }

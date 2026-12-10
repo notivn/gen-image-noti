@@ -1,5 +1,6 @@
 """Cau hinh runtime + thong ke, luu xuong data/config.json de WebUI sua duoc."""
 
+import contextlib  # GEN-IMAGE PATCH (2026-12-10): chmod 0600 config.json (xem save)
 import json
 import logging
 import os
@@ -168,6 +169,10 @@ class ConfigStore:
             tmp.write_text(
                 json.dumps(self.data, ensure_ascii=False, indent=2), encoding="utf-8"
             )
+            # GEN-IMAGE PATCH (2026-12-10): file giu cookie cua MOI tai khoan Gemini
+            # (khoa gemini_accounts) -> chi chu file doc/ghi duoc (0600).
+            with contextlib.suppress(OSError):
+                os.chmod(tmp, 0o600)
             os.replace(tmp, CONFIG_PATH)
 
     def _mirror_gemini(self) -> None:

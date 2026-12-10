@@ -2,13 +2,15 @@
 
 // /settings/updates: version, release notes, live progress (+ log tail), history (10), updater status, the page's one
 // brand button ("Cập nhật lên vX" when a newer release is known, otherwise "Kiểm tra ngay").
+// Tạo ảnh layout: progress across the top while an update runs; Phiên bản + ghi chú | Lịch sử (xl) in the middle;
+// a sticky "Bộ cập nhật" inspector on the right (lg+). Phones: one column in that order.
 // Adapted from Ads-Agent-Simple src/components/settings/updates-view.tsx (v0.19.0); server actions arrive as props.
 import * as React from "react"
 import { RefreshIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
-import { PageHeader } from "@/components/app"
+import { Inspector, PageHeader } from "@/components/app"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { updates as t } from "@/lib/i18n/vi/updates"
@@ -20,7 +22,8 @@ import {
   HistoryCard,
   ProgressCard,
   ReleaseNotesCard,
-  UpdaterCard,
+  UpdaterBadge,
+  UpdaterBody,
   VersionCard,
 } from "./update-cards"
 import { UpdateConfirmDialog } from "./update-confirm"
@@ -117,7 +120,7 @@ export function UpdatesView({
         actionsExtra={status.hasUpdate ? checkButton("outline") : undefined}
       />
 
-      <div className="@container flex flex-col gap-4 sm:gap-6">
+      <div className="flex flex-col gap-4 lg:gap-5">
         {progress && watching && (
           <ProgressCard
             req={progress}
@@ -125,19 +128,27 @@ export function UpdatesView({
             onReload={() => window.location.reload()}
           />
         )}
-        <div className="grid gap-4 sm:gap-6 @3xl:grid-cols-3 @3xl:items-start">
-          <div className="flex min-w-0 flex-col gap-4 sm:gap-6 @3xl:col-span-2">
+        <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_22rem]">
+          <div className="flex min-w-0 flex-col gap-4 lg:col-start-1 lg:row-start-1 lg:gap-5">
             <VersionCard status={status} checking={checking} />
             {latest && <ReleaseNotesCard latest={latest} />}
-            {/* no second "Kiểm tra" here: the header button is the page's only check action */}
+          </div>
+          {/* no second "Kiểm tra" here: the header button is the page's only check action */}
+          <div className="flex min-w-0 flex-col gap-4 lg:col-start-1 lg:row-start-2 lg:gap-5 xl:col-start-2 xl:row-start-1">
             <HistoryCard history={status.history} />
           </div>
-          <div className="flex min-w-0 flex-col gap-4 sm:gap-6">
-            <UpdaterCard
+          <Inspector
+            label={t.updater.title}
+            title={t.updater.title}
+            hint={t.updater.hint}
+            aside={<UpdaterBadge online={status.updater.online} />}
+            className="lg:col-start-2 lg:row-span-2 lg:row-start-1 xl:col-start-3"
+          >
+            <UpdaterBody
               updater={status.updater}
               manualCommands={status.manualCommands}
             />
-          </div>
+          </Inspector>
         </div>
       </div>
 

@@ -2,7 +2,8 @@
 #   /api/extension/*  -> gemini-gateway:22222 ONLY (the "Noti Gemini Sync" browser extension sends Gemini cookies;
 #                        the gateway checks its own key). Nothing else of the gateways is ever published.
 #   everything else   -> web:3000
-# Logs drop credentials (Authorization, Cookie, Set-Cookie) and the Referer. X-Forwarded-For is OVERWRITTEN with the
+# Logs drop credentials (Authorization, Cookie, Set-Cookie) and the Referer, and mask share-link tokens in the URI
+# (/s/<token>, also percent-encoded; .agents/references/share-links.md). X-Forwarded-For is OVERWRITTEN with the
 # connecting address (the app trusts only the first hop). Adapted from Ads-Agent-Simple Caddyfile (v0.19.0).
 # Behind Cloudflare / another proxy: see docs/cai-dat.md (not the default).
 {
@@ -16,6 +17,7 @@
 				request>headers>Cookie delete
 				request>headers>X-Api-Key delete
 				request>headers>Referer delete
+				request>uri regexp (?i)(/|%2F)s(/|%2F)[A-Za-z0-9_-]+ /s/[redacted]
 				resp_headers>Location delete
 			}
 		}
@@ -36,6 +38,7 @@
 			request>headers>Cookie delete
 			request>headers>X-Api-Key delete
 			request>headers>Referer delete
+			request>uri regexp (?i)(/|%2F)s(/|%2F)[A-Za-z0-9_-]+ /s/[redacted]
 			resp_headers>Set-Cookie delete
 			resp_headers>Location delete
 		}
@@ -76,6 +79,22 @@
 		}
 		request_body {
 			max_size 20MB
+		}
+		reverse_proxy web:3000 {
+			header_up X-Forwarded-For {remote_host}
+		}
+	}
+
+	# Public share links (/s/<token>): the app sets its own strict headers (no-referrer, noindex, CSP); keep them.
+	@share path /s/*
+	handle @share {
+		header {
+			Referrer-Policy "no-referrer"
+			X-Robots-Tag "noindex, nofollow, noarchive, nosnippet"
+			defer
+		}
+		request_body {
+			max_size 64KB
 		}
 		reverse_proxy web:3000 {
 			header_up X-Forwarded-For {remote_host}

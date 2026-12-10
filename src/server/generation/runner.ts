@@ -22,7 +22,7 @@
 // Idempotent: a job that runs twice finds the item already claimed / finished and does nothing; counters are always
 // recomputed from the items (batch-state.ts). Never holds a DB transaction across the gateway call.
 // Framework-free (worker).
-import { and, eq, inArray, lt, not, or, sql } from "drizzle-orm"
+import { and, eq, inArray, not, or, sql } from "drizzle-orm"
 
 import { studio as tStudio } from "@/lib/i18n/vi/studio"
 import { safeErrorForLog } from "@/server/audit/safe-error"
@@ -34,6 +34,7 @@ import type {
   ProviderPref,
 } from "@/server/db/enums"
 import {
+  backgrounds,
   characters,
   generationBatches,
   generationItems,
@@ -51,6 +52,8 @@ import { buildProductRefs } from "@/server/image/compose-refs"
 import { fitImageBytes } from "@/server/image/fit-bytes"
 import { processGeneratedImage } from "@/server/image/pipeline"
 import type { JobContext } from "@/server/jobs/types"
+import { listBackgroundImages } from "@/server/services/backgrounds"
+import { listCharacterImages } from "@/server/services/characters"
 import { getSetting } from "@/server/settings/app-settings"
 import {
   getAsset,
@@ -72,6 +75,15 @@ import {
   SHORT_COOLDOWN_SEC,
 } from "./account-health"
 import { itemCancelRequested, recomputeBatch } from "./batch-state"
+import { placementFromPresetRow, type LogoPlacement } from "@/lib/logo-grid"
+
+import { pickCharacterImage } from "./character-pose"
+import {
+  abandonedSql,
+  isAbandoned,
+  STALE_AFTER_MS,
+  startHeartbeat,
+} from "./liveness"
 import {
   enqueueItem,
   exifSeedFor,
@@ -89,8 +101,10 @@ export const WAITING_ACCOUNT = "waiting_account"
 export const MAX_TRANSIENT_RETRIES = 2
 /** hard cap of claims per item (usage-limit / auth hops included) */
 export const MAX_ATTEMPTS = 8
-/** an item "generating"/"processing" for longer than this is considered abandoned (worker crash) */
-export const STALE_AFTER_MS = 12 * 60_000
+/** an item "generating"/"processing" for longer than this is considered abandoned (worker crash); see liveness.ts */
+export { STALE_AFTER_MS }
+/** time kept after the SynthID step for render + files + the final transaction, before STALE_AFTER_MS */
+const SYNTHID_SAFETY_MS = 90_000
 /** stop waiting for an account after this long */
 export const MAX_WAIT_MS = 24 * 60 * 60_000
 /** re-check delays (seconds) */
@@ -186,6 +200,7 @@ interface ItemContext {
   errorCode: string | null
   queuedAt: Date
   startedAt: Date | null
+  heartbeatAt: Date | null
   variation: string | null
   batchId: string
   /** EXIF "now" of every version of this batch (output-versions re-renders use the same value) */
@@ -202,6 +217,7 @@ interface ItemContext {
   productAssetId: string | null
   productMaskAssetId: string | null
   characterId: string | null
+  backgroundId: string | null
   batchDeleted: boolean
   /** the batch was cancelled after this item was queued: it must not (re)start */
   cancelRequested: boolean
@@ -217,6 +233,7 @@ async function loadItem(itemId: string): Promise<ItemContext | null> {
       errorCode: generationItems.errorCode,
       queuedAt: generationItems.queuedAt,
       startedAt: generationItems.startedAt,
+      heartbeatAt: generationItems.heartbeatAt,
       variation: generationItems.variation,
       batchId: generationBatches.id,
       batchCreatedAt: generationBatches.createdAt,
@@ -232,6 +249,7 @@ async function loadItem(itemId: string): Promise<ItemContext | null> {
       productAssetId: generationBatches.productAssetId,
       productMaskAssetId: generationBatches.productMaskAssetId,
       characterId: generationBatches.characterId,
+      backgroundId: generationBatches.backgroundId,
       deletedAt: generationBatches.deletedAt,
       cancelRequested: itemCancelRequested(),
     })
@@ -342,6 +360,7 @@ async function requeueItem(
         .set({
           status: "queued",
           startedAt: null,
+          heartbeatAt: null,
           errorCode: waiting?.code ?? null,
           errorMessage: waiting?.message ?? null,
           ...(refundAttempt
@@ -415,12 +434,12 @@ async function claimItem(
   now: Date
 ): Promise<boolean> {
   return withTx(async (tx) => {
-    const staleBefore = new Date(now.getTime() - STALE_AFTER_MS)
     const claimed = await tx
       .update(generationItems)
       .set({
         status: "generating",
         startedAt: now,
+        heartbeatAt: now,
         attempts: sql`${generationItems.attempts} + 1`,
         provider: slot.account.provider,
         aiAccountId: slot.account.id,
@@ -430,13 +449,7 @@ async function claimItem(
       .where(
         and(
           eq(generationItems.id, item.id),
-          or(
-            eq(generationItems.status, "queued"),
-            and(
-              inArray(generationItems.status, ["generating", "processing"]),
-              lt(generationItems.startedAt, staleBefore)
-            )
-          ),
+          or(eq(generationItems.status, "queued"), abandonedSql(now)),
           not(itemCancelRequested())
         )
       )
@@ -457,6 +470,7 @@ async function loadReferenceImages(item: ItemContext): Promise<
       images: Partial<Record<ImageRole, GatewayImage>>
       hasMask: boolean
       hasCharacter: boolean
+      hasBackground: boolean
     }
   | { ok: false }
 > {
@@ -500,7 +514,15 @@ async function loadReferenceImages(item: ItemContext): Promise<
       .select({ assetId: characters.assetId })
       .from(characters)
       .where(eq(characters.id, item.characterId))
-    const chAsset = ch ? await getAsset(ch.assetId) : null
+    // several sample photos: this item's pose (seeded by batch + idx, so a retry keeps it); none listed -> the cover
+    const photos = ch
+      ? ((await listCharacterImages([item.characterId])).get(
+          item.characterId
+        ) ?? [])
+      : []
+    const photoId =
+      pickCharacterImage(photos, item.batchId, item.idx)?.assetId ?? ch?.assetId
+    const chAsset = photoId ? await getAsset(photoId) : null
     const buf = chAsset ? await readAssetBuffer(chAsset) : null
     if (chAsset && buf) {
       const mime = chAsset.mime
@@ -512,22 +534,38 @@ async function loadReferenceImages(item: ItemContext): Promise<
       hasCharacter = true
     }
   }
-  return { ok: true, images, hasMask, hasCharacter }
+  let hasBackground = false
+  if (item.backgroundId) {
+    const [bg] = await db
+      .select({ assetId: backgrounds.assetId })
+      .from(backgrounds)
+      .where(eq(backgrounds.id, item.backgroundId))
+    // several angles: this item's angle (own seed, so it does not move in step with the character's pose)
+    const photos = bg
+      ? ((await listBackgroundImages([item.backgroundId])).get(
+          item.backgroundId
+        ) ?? [])
+      : []
+    const photoId =
+      pickCharacterImage(photos, `${item.batchId}:background`, item.idx)
+        ?.assetId ?? bg?.assetId
+    const bgAsset = photoId ? await getAsset(photoId) : null
+    const buf = bgAsset ? await readAssetBuffer(bgAsset) : null
+    if (bgAsset && buf) {
+      images.background = {
+        buffer: buf,
+        mime: bgAsset.mime,
+        fileName: `background.${extOf(bgAsset.mime)}`,
+      }
+      hasBackground = true
+    }
+  }
+  return { ok: true, images, hasMask, hasCharacter, hasBackground }
 }
 
-async function loadLogo(presetId: string | null): Promise<
-  | {
-      png: Buffer
-      placement: {
-        row: number
-        col: number
-        opacity: number
-        scale: number
-        padding: number
-      }
-    }
-  | undefined
-> {
+async function loadLogo(
+  presetId: string | null
+): Promise<{ png: Buffer; placement: LogoPlacement } | undefined> {
   if (!presetId) return undefined
   const [preset] = await db
     .select()
@@ -536,17 +574,8 @@ async function loadLogo(presetId: string | null): Promise<
   if (!preset) return undefined
   const png = await readAssetBuffer(preset.assetId)
   if (!png) return undefined
-  return {
-    png,
-    placement: {
-      row: preset.cellRow,
-      col: preset.cellCol,
-      opacity: Math.min(1, Math.max(0, Number(preset.opacity))),
-      scale: Math.min(1, Math.max(0.1, Number(preset.scale))),
-      // logo-grid.ts accepts padding up to 0.4 of the cell (the column allows 0.5)
-      padding: Math.min(0.4, Math.max(0, Number(preset.padding))),
-    },
-  }
+  // same mapping as the Thư viện "Chèn logo" render (free center, cell fallback, padding capped at 0.4)
+  return { png, placement: placementFromPresetRow(preset) }
 }
 
 /** Run one generate-item job. Never throws for expected failures (they are written on the item). */
@@ -557,6 +586,23 @@ export async function runGenerateItem(
   data: GenerateItemJobData,
   ctx: Pick<JobContext, "signal" | "log">,
   deps: RunnerDeps = defaultRunnerDeps
+): Promise<RunOutcome> {
+  // heartbeat from the claim to the end of this run (liveness.ts): a dead worker's item is recovered in minutes
+  const heartbeat = { stop: () => {} }
+  try {
+    return await runClaimedItem(data, ctx, deps, (id) => {
+      heartbeat.stop = startHeartbeat(id, ctx.log)
+    })
+  } finally {
+    heartbeat.stop()
+  }
+}
+
+async function runClaimedItem(
+  data: GenerateItemJobData,
+  ctx: Pick<JobContext, "signal" | "log">,
+  deps: RunnerDeps,
+  onClaimed: (itemId: string) => void
 ): Promise<RunOutcome> {
   const itemId = data.itemId
   // malformed payload (not a uuid): nothing to run, and a SQL cast error would only be noise
@@ -591,11 +637,7 @@ export async function runGenerateItem(
     item.status === "cancelled"
   )
     return { itemId, result: "skipped", reason: item.status }
-  if (
-    item.status !== "queued" &&
-    item.startedAt &&
-    now.getTime() - item.startedAt.getTime() < STALE_AFTER_MS
-  )
+  if (item.status !== "queued" && item.startedAt && !isAbandoned(item, now))
     return { itemId, result: "skipped", reason: "running" }
   // "Huỷ lô" after this item was queued (e.g. an abandoned item of a cancelled batch): never start it again
   if (item.cancelRequested) {
@@ -635,6 +677,7 @@ export async function runGenerateItem(
   try {
     if (!(await claimItem(item, slot, now)))
       return { itemId, result: "skipped", reason: "claimed" }
+    onClaimed(item.id)
     provider = slot.account.provider
 
     const refs = await loadReferenceImages(item)
@@ -657,6 +700,7 @@ export async function runGenerateItem(
       scene: item.sceneText,
       hasMask: refs.hasMask,
       hasCharacter: refs.hasCharacter,
+      hasBackground: refs.hasBackground,
     })
     await db
       .update(generationItems)
@@ -715,6 +759,12 @@ export async function runGenerateItem(
       raw: generated.buffer,
       provider,
       watermarkRemoval: settings.watermarkRemoval,
+      synthidRemoval: settings.synthidRemoval,
+      // the whole item must end before the reaper deadline (claimed at `now`)
+      synthidBudgetMs:
+        STALE_AFTER_MS -
+        (deps.now().getTime() - now.getTime()) -
+        SYNTHID_SAFETY_MS,
       ...(logo ? { logo } : {}),
       exif: {
         ...(settings.phoneDevices?.length
@@ -800,6 +850,9 @@ export async function runGenerateItem(
             provider === "gemini"
               ? (processed.watermark.tier ?? processed.watermark.reason ?? null)
               : null,
+          synthidRemoved: processed.synthid.applied
+            ? processed.synthid.removed
+            : null,
           exif: processed.exif as unknown as Record<string, unknown>,
           logoPresetId: logo ? item.logoPresetId : null,
           errorCode: null,
@@ -824,7 +877,7 @@ export async function runGenerateItem(
     })
     if (!finished) return { itemId, result: "skipped", reason: "state_changed" }
     ctx.log(
-      `item ${item.id} done in ${processed.timingsMs.total} ms pipeline (watermark ${processed.watermark.removed ? "removed" : "none"})`
+      `item ${item.id} done in ${processed.timingsMs.total} ms pipeline (watermark ${processed.watermark.removed ? "removed" : "none"}, synthid ${processed.synthid.removed ? "removed" : processed.synthid.applied ? "attempted" : "off"})`
     )
     return { itemId, result: "done", provider }
   } catch (e) {

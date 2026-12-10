@@ -3,6 +3,9 @@ import { describe, expect, it } from "vitest"
 
 import {
   addChatgptTokenSchema,
+  addGeminiAccountSchema,
+  deleteAccountSchema,
+  GEMINI_COOKIES_MAX,
   geminiCookieSchema,
   updateAccountSchema,
 } from "./ai-accounts"
@@ -67,30 +70,73 @@ describe("addChatgptTokenSchema", () => {
   })
 })
 
-describe("geminiCookieSchema", () => {
-  it("psid required, psidts optional, no spaces or quotes", () => {
-    const ok = geminiCookieSchema.parse({
-      id: ID,
-      psid: "g.a000fakefakefakefakefake",
+describe("Gemini cookie schemas", () => {
+  const header =
+    "SID=abc; __Secure-1PSID=g.a000fakefakefakefakefake; __Secure-1PSIDTS=sidts-x"
+
+  it.each([
+    header,
+    "g.a000fakefakefakefakefakefakefake",
+    '[{"name":"__Secure-1PSID","value":"g.a000fake"}]',
+    ".google.com	TRUE	/	TRUE	0	__Secure-1PSID	g.a000fake",
+  ])("accepts %s", (cookies) => {
+    expect(
+      geminiCookieSchema.safeParse({
+        id: ID,
+        cookies,
+        riskAccepted: true,
+        reauth,
+      }).success
+    ).toBe(true)
+  })
+
+  it.each([
+    "",
+    "short",
+    "SID=abc; HSID=def; SSID=ghi; APISID=jkl",
+    "x".repeat(GEMINI_COOKIES_MAX + 1),
+  ])("refuses %s", (cookies) => {
+    expect(
+      geminiCookieSchema.safeParse({
+        id: ID,
+        cookies,
+        riskAccepted: true,
+        reauth,
+      }).success
+    ).toBe(false)
+  })
+
+  it("add: name optional (trimmed, default empty), risk box + re-auth required", () => {
+    const r = addGeminiAccountSchema.parse({
+      cookies: ` ${header} `,
       riskAccepted: true,
       reauth,
     })
-    expect(ok.psidts).toBe("")
+    expect(r.label).toBe("")
+    expect(r.cookies).toBe(header)
     expect(
-      geminiCookieSchema.safeParse({
-        id: ID,
-        psid: 'g.a000 "fake" fakefakefake',
+      addGeminiAccountSchema.parse({
+        label: "  Shop 1 ",
+        cookies: header,
+        riskAccepted: true,
+        reauth,
+      }).label
+    ).toBe("Shop 1")
+    expect(
+      addGeminiAccountSchema.safeParse({ cookies: header, reauth }).success
+    ).toBe(false)
+    expect(
+      addGeminiAccountSchema.safeParse({
+        label: "x".repeat(61),
+        cookies: header,
         riskAccepted: true,
         reauth,
       }).success
     ).toBe(false)
-    expect(
-      geminiCookieSchema.safeParse({
-        id: ID,
-        psid: "short",
-        riskAccepted: true,
-        reauth,
-      }).success
-    ).toBe(false)
+  })
+
+  it("delete needs re-auth", () => {
+    expect(deleteAccountSchema.safeParse({ id: ID, reauth }).success).toBe(true)
+    expect(deleteAccountSchema.safeParse({ id: ID }).success).toBe(false)
   })
 })

@@ -112,6 +112,11 @@ const VALUE_PATTERNS: [RegExp, string][] = [
     '$1[redacted]"',
   ],
   [/(__Secure-next-auth\.session-token(?:\.\d+)?=)[^;\s"']+/g, "$1[redacted]"], // ChatGPT session cookie
+  // share-link token in a path or a URL-encoded ?next= (/s/<43 base64url chars>, src/server/share/token.ts)
+  [
+    /((?:\/|%2F)s(?:\/|%2F))[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/gi,
+    "$1[redacted]",
+  ],
   [SECRET_QUERY_PARAM, "$1[redacted]"],
 ]
 

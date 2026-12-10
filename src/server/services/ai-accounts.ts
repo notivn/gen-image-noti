@@ -1,7 +1,7 @@
 // AI accounts (architecture.md §4): the app's view of the gateway accounts. ai_accounts rows never hold a token or a
-// cookie (AGENTS.md rule 5) - only `gateway_ref` (chatgpt: pool id "acct_" + 24 hex; gemini: instance name from
-// GEMINI_GATEWAYS) and masked hints. This module:
-//   - syncs the ChatGPT pool (GET /api/accounts) and the Gemini instances (GEMINI_GATEWAYS + /health) into rows,
+// cookie (AGENTS.md rule 5) - only `gateway_ref` (chatgpt: pool id "acct_" + 24 hex; gemini: cookie account id
+// "gacc_" + 24 hex inside the one Gemini gateway) and masked hints. This module:
+//   - syncs the ChatGPT pool (GET /api/accounts) and the Gemini accounts (GET /admin/api/gemini-accounts) into rows,
 //   - reads rows for /settings/ai-accounts,
 //   - offers the worker helpers markAccountStatus / incrementImagesToday / reactivateExpiredLimits.
 // FRAMEWORK-FREE (no next/*, no server-only): the worker imports it. Activity logs are written by the server actions.
@@ -37,13 +37,13 @@ import {
 } from "@/server/gateways/admin/chatgpt-accounts"
 import { isAdminFake } from "@/server/gateways/admin/fake-admin"
 import {
-  probeGeminiInstances,
-  type GeminiInstanceStatus,
+  getGeminiGatewayStatus,
+  listGeminiAccounts,
+  type GeminiGatewayAccount,
 } from "@/server/gateways/admin/gemini-admin"
 import { isGatewayAdminError } from "@/server/gateways/admin/admin-error"
 import {
-  geminiApiKey,
-  geminiInstances,
+  geminiGateway,
   isChatgptGatewayConfigured,
 } from "@/server/gateways/config"
 import { redactSecrets } from "@/server/gateways/gateway-zh"
@@ -505,9 +505,14 @@ export async function applyChatgptPool(
   return { inserted, updated, deleted: removed.length }
 }
 
-/** Probe of one Gemini instance -> app status (undefined = leave the stored status alone). */
+/** Default label of a Gemini row: the gateway's label (set when the account was added). */
+export function geminiLabel(acc: Pick<GeminiGatewayAccount, "id" | "label">) {
+  return acc.label || `Gemini ${acc.id.slice(-4)}`
+}
+
+/** Gateway view of one Gemini cookie account -> app status + limit + reason (undefined = keep the stored status). */
 export function geminiRowState(
-  probe: GeminiInstanceStatus,
+  acc: GeminiGatewayAccount,
   existing: ExistingRow | undefined,
   now = new Date()
 ):
@@ -517,8 +522,13 @@ export function geminiRowState(
       lastError: string | null
     }
   | undefined {
-  if (!probe.reachable) return undefined
-  if (probe.ready) {
+  if (!acc.enabled || acc.status === "disabled")
+    return {
+      status: "disabled",
+      limitedUntil: null,
+      lastError: tAi.sync.geminiDisabled,
+    }
+  if (acc.ready) {
     if (limitStillRunning(existing, now))
       return {
         status: "usage_limited",
@@ -527,31 +537,27 @@ export function geminiRowState(
       }
     return { status: "active", limitedUntil: null, lastError: null }
   }
-  if (probe.hasCookie === false)
-    return {
-      status: "auth_failed",
-      limitedUntil: null,
-      lastError: tAi.sync.geminiNoCookie,
-    }
-  if (probe.lastError)
-    return {
-      status: "auth_failed",
-      limitedUntil: null,
-      lastError: probe.lastError,
-    }
-  return undefined
+  // still connecting: the next sync decides
+  if (acc.status === "starting") return undefined
+  return {
+    status: "auth_failed",
+    limitedUntil: null,
+    lastError: acc.lastError ?? tAi.sync.geminiNotReady,
+  }
 }
 
 /**
- * Apply the Gemini instances (pure DB, testable): one row per configured instance (gateway_ref = name); probes decide
- * the status when the instance answered. Rows of instances removed from GEMINI_GATEWAYS become `disabled` (kept, so
- * label / priority / model come back if the instance returns).
+ * Apply the Gemini gateway's accounts to the rows (pure DB, testable): upsert every account by gateway_ref (its
+ * "gacc_" id), delete Gemini rows whose account left the gateway - including rows of the old one-container-per-account
+ * setup (gateway_ref = instance name). generation_items keep their history (ai_account_id ON DELETE SET NULL).
+ * Label / priority / enabled / default model are app settings and are kept. `prune: false` only upserts (used right
+ * after adding one account when the full list could not be re-read).
  */
-export async function applyGeminiInstances(
-  names: string[],
-  probes: GeminiInstanceStatus[],
+export async function applyGeminiAccounts(
+  accounts: GeminiGatewayAccount[],
   tx: DbOrTx = db,
-  now = new Date()
+  now = new Date(),
+  opts: { prune?: boolean } = {}
 ): Promise<PoolSyncResult> {
   const existing = await tx
     .select({
@@ -564,13 +570,11 @@ export async function applyGeminiInstances(
     .from(aiAccounts)
     .where(eq(aiAccounts.provider, "gemini"))
   const byRef = new Map(existing.map((r) => [r.gatewayRef, r]))
-  const probeByName = new Map(probes.map((p) => [p.name, p]))
   let inserted = 0
   let updated = 0
-  for (const name of names) {
-    const row = byRef.get(name)
-    const probe = probeByName.get(name)
-    const st = probe ? geminiRowState(probe, row, now) : undefined
+  for (const acc of accounts) {
+    const row = byRef.get(acc.id)
+    const st = geminiRowState(acc, row, now)
     const stateSet = st
       ? {
           status: st.status,
@@ -583,10 +587,8 @@ export async function applyGeminiInstances(
         .update(aiAccounts)
         .set({
           ...stateSet,
-          ...(row.status === "disabled" && !st
-            ? { status: "active", lastError: null }
-            : {}),
-          ...(probe?.reachable ? { lastCheckedAt: now } : {}),
+          emailHint: acc.psidHint || null,
+          lastCheckedAt: now,
           imagesToday: rolloverImagesToday(),
         })
         .where(eq(aiAccounts.id, row.id))
@@ -596,33 +598,38 @@ export async function applyGeminiInstances(
         .insert(aiAccounts)
         .values({
           provider: "gemini",
-          gatewayRef: name,
-          label: name,
+          gatewayRef: acc.id,
+          label: geminiLabel(acc),
+          emailHint: acc.psidHint || null,
           ...stateSet,
-          lastCheckedAt: probe?.reachable ? now : null,
+          lastCheckedAt: now,
         })
         .onConflictDoNothing({ target: aiAccounts.gatewayRef })
       inserted++
     }
   }
-  const gone = existing
-    .filter((r) => !names.includes(r.gatewayRef))
-    .map((r) => r.id)
-  let deleted = 0
-  if (gone.length) {
-    const rows = await tx
-      .update(aiAccounts)
-      .set({
-        status: "disabled",
-        limitedUntil: null,
-        lastError: tAi.sync.geminiRemoved,
-        imagesToday: rolloverImagesToday(),
-      })
-      .where(inArray(aiAccounts.id, gone))
-      .returning({ id: aiAccounts.id })
-    deleted = rows.length
-  }
-  return { inserted, updated, deleted }
+  if (opts.prune === false) return { inserted, updated, deleted: 0 }
+  const keep = accounts.map((a) => a.id)
+  const removed = await tx
+    .delete(aiAccounts)
+    .where(
+      keep.length
+        ? and(
+            eq(aiAccounts.provider, "gemini"),
+            notInArray(aiAccounts.gatewayRef, keep)
+          )
+        : eq(aiAccounts.provider, "gemini")
+    )
+    .returning({ id: aiAccounts.id })
+  return { inserted, updated, deleted: removed.length }
+}
+
+/** Live (not stored) data of a Gemini account shown on its card. */
+export interface GeminiLiveInfo {
+  ready: boolean
+  state: GeminiGatewayAccount["status"]
+  lastError: string | null
+  hasPsidts: boolean
 }
 
 /** Live (not stored) data of a pool account shown on its card. */
@@ -646,9 +653,15 @@ export interface AiGatewaySnapshot {
     live: Record<string, ChatgptLiveInfo>
   }
   gemini: {
-    /** GEMINI_GATEWAY_API_KEY set */
+    /** gateway address + GEMINI_GATEWAY_API_KEY set */
     configured: boolean
-    instances: GeminiInstanceStatus[]
+    /** GEMINI_GATEWAY_ADMIN_PASSWORD set (accounts can be listed / added) */
+    adminConfigured: boolean
+    /** health + account list read */
+    reachable: boolean
+    error: string | null
+    models: string[]
+    live: Record<string, GeminiLiveInfo>
   }
 }
 
@@ -677,29 +690,44 @@ export async function syncAiAccounts(
   opts: { timeoutMs?: number } = {}
 ): Promise<AiGatewaySnapshot> {
   const now = new Date()
-  const [chatgptStatus, pool, geminiProbes, hide] = await Promise.all([
-    getChatgptGatewayStatus(opts.timeoutMs),
-    (async () => {
-      if (!isChatgptGatewayConfigured() && !isAdminFake()) return null
-      try {
-        return await listChatgptGatewayAccounts(opts.timeoutMs)
-      } catch (e) {
-        return isGatewayAdminError(e) ? e : null
-      }
-    })(),
-    probeGeminiInstances(opts.timeoutMs),
-    ensureChatgptHideImageChats(),
-  ])
+  const [chatgptStatus, pool, geminiStatus, geminiList, hide] =
+    await Promise.all([
+      getChatgptGatewayStatus(opts.timeoutMs),
+      (async () => {
+        if (!isChatgptGatewayConfigured() && !isAdminFake()) return null
+        try {
+          return await listChatgptGatewayAccounts(opts.timeoutMs)
+        } catch (e) {
+          return isGatewayAdminError(e) ? e : null
+        }
+      })(),
+      getGeminiGatewayStatus(opts.timeoutMs),
+      (async () => {
+        if (!geminiGateway() && !isAdminFake()) return null
+        try {
+          return await listGeminiAccounts(opts.timeoutMs)
+        } catch (e) {
+          return isGatewayAdminError(e) ? e : null
+        }
+      })(),
+      ensureChatgptHideImageChats(),
+    ])
   const accounts = Array.isArray(pool) ? pool : null
+  const geminiAccounts = Array.isArray(geminiList) ? geminiList : null
   await db.transaction(async (tx) => {
     if (accounts) await applyChatgptPool(accounts, tx, now)
-    await applyGeminiInstances(
-      geminiInstances().map((i) => i.name),
-      geminiProbes,
-      tx,
-      now
-    )
+    if (geminiAccounts) await applyGeminiAccounts(geminiAccounts, tx, now)
   })
+  const geminiLive: Record<string, GeminiLiveInfo> = {}
+  for (const acc of geminiAccounts ?? [])
+    geminiLive[acc.id] = {
+      ready: acc.ready,
+      state: acc.status,
+      lastError: acc.lastError,
+      hasPsidts: acc.hasPsidts,
+    }
+  const geminiListError =
+    geminiList && !Array.isArray(geminiList) ? geminiList.message : null
   const live: Record<string, ChatgptLiveInfo> = {}
   for (const acc of accounts ?? [])
     live[acc.id] = {
@@ -721,8 +749,12 @@ export async function syncAiAccounts(
       live,
     },
     gemini: {
-      configured: !!geminiApiKey() || isAdminFake(),
-      instances: geminiProbes,
+      configured: geminiStatus.configured,
+      adminConfigured: geminiStatus.adminConfigured,
+      reachable: geminiStatus.reachable && !!geminiAccounts,
+      error: geminiStatus.error ?? geminiListError,
+      models: geminiStatus.models,
+      live: geminiLive,
     },
   }
 }

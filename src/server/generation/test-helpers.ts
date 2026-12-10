@@ -8,6 +8,8 @@ import { inArray } from "drizzle-orm"
 import { db } from "@/server/db"
 import {
   aiAccounts,
+  backgroundImages,
+  backgrounds,
   characters,
   generationBatches,
   logoPresets,
@@ -69,6 +71,10 @@ export function generationFixtures(prefix: string) {
         await db
           .delete(logoPresets)
           .where(inArray(logoPresets.id, created.logos))
+      if (created.users.length)
+        await db
+          .delete(backgrounds)
+          .where(inArray(backgrounds.createdBy, created.users))
       if (created.characters.length)
         await db
           .delete(characters)
@@ -99,7 +105,7 @@ export function generationFixtures(prefix: string) {
     },
     async photo(
       ownerId: string,
-      kind: "source" | "product" | "character" = "source",
+      kind: "source" | "product" | "character" | "background" = "source",
       w = 640,
       h = 800
     ) {
@@ -157,6 +163,17 @@ export function generationFixtures(prefix: string) {
         .values({ name: `ch-${tag}`, assetId: asset.id, createdBy: ownerId })
         .returning()
       created.characters.push(row!.id)
+      return row!
+    },
+    async background(ownerId: string) {
+      const asset = await this.photo(ownerId, "background", 600, 400)
+      const [row] = await db
+        .insert(backgrounds)
+        .values({ name: `bg-${tag}`, assetId: asset.id, createdBy: ownerId })
+        .returning()
+      await db
+        .insert(backgroundImages)
+        .values({ backgroundId: row!.id, assetId: asset.id, position: 0 })
       return row!
     },
     async logo(ownerId: string) {

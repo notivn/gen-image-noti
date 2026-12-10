@@ -1,6 +1,7 @@
 "use client"
 
-// Users list (admin): desktop table + phone cards, row menu, and the per-row dialogs.
+// Users list (admin): desktop table + phone cards inside a Panel, a summary panel (counts, roles) on the right from
+// xl, row menu, and the per-row dialogs.
 // Ported from Ads-Agent-Simple src/app/(dashboard)/users/users-table.tsx (v0.19.0), trimmed to this app's scope:
 // change role, reset password, reset 2FA, ban / unban (no Telegram, Zalo, approvals, sessions sheet, delete).
 import * as React from "react"
@@ -22,13 +23,13 @@ import {
   ConfirmDialog,
   createDataTableColumnHelper,
   DataTable,
+  Panel,
   ReauthDialog,
   RelativeTime,
   ToneBadge,
 } from "@/components/app"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card } from "@/components/ui/card"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -323,43 +324,107 @@ export function UsersTable({
   // reset password / 2FA: always for an admin target, for staff once the session is no longer fresh
   const resetNeedsReauth = !!dialog && (targetIsAdmin || !dialog.fresh)
   const banning = dialog?.kind === "ban"
+  const summary = [
+    { label: tUsers.summary.total, value: users.length },
+    {
+      label: tUsers.summary.admins,
+      value: users.filter((u) => u.role === "admin").length,
+    },
+    {
+      label: tUsers.summary.staff,
+      value: users.filter((u) => u.role === "staff").length,
+    },
+    {
+      label: tUsers.summary.twoFactor,
+      value: users.filter((u) => u.twoFactorEnabled).length,
+    },
+    {
+      label: tUsers.summary.mustChange,
+      value: users.filter((u) => u.mustChangePassword && !u.banned).length,
+    },
+    {
+      label: tUsers.summary.banned,
+      value: users.filter((u) => u.banned).length,
+    },
+  ]
 
   return (
     <>
-      <Card className="gap-0 overflow-hidden py-0">
-        <DataTable
-          ariaLabel={tUsers.tableLabel}
-          columns={columns}
-          data={users}
-          getRowId={(r) => r.id}
-          defaultSorting={[{ id: "name", desc: false }]}
-          pageSize={25}
-          renderMobileCard={(u) => {
-            const self = u.id === currentUserId
-            return (
-              <div className="flex items-start gap-2">
-                <div className="min-w-0 flex-1 space-y-2.5">
-                  <UserIdentity u={u} self={self} />
-                  <div className="flex flex-wrap gap-1.5">
-                    <RoleBadge role={u.role} />
-                    <TwoFactorBadge on={u.twoFactorEnabled} />
-                    <UserStatus u={u} />
+      {/* Tạo ảnh layout: the list panel fills the width, a summary panel on the right from xl */}
+      <div className="flex flex-col gap-4 lg:gap-5 xl:grid xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start 2xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <Panel
+          title={tUsers.tableLabel}
+          hint={tUsers.listHint}
+          aside={
+            <span className="text-[13px] text-muted-foreground tabular-nums">
+              {tUsers.count(users.length)}
+            </span>
+          }
+          bodyClassName="p-0 lg:p-0 gap-0"
+        >
+          <DataTable
+            ariaLabel={tUsers.tableLabel}
+            columns={columns}
+            data={users}
+            getRowId={(r) => r.id}
+            defaultSorting={[{ id: "name", desc: false }]}
+            pageSize={25}
+            renderMobileCard={(u) => {
+              const self = u.id === currentUserId
+              return (
+                <div className="flex items-start gap-2">
+                  <div className="min-w-0 flex-1 space-y-2.5">
+                    <UserIdentity u={u} self={self} />
+                    <div className="flex flex-wrap gap-1.5">
+                      <RoleBadge role={u.role} />
+                      <TwoFactorBadge on={u.twoFactorEnabled} />
+                      <UserStatus u={u} />
+                    </div>
+                    <p className="text-[13px] text-muted-foreground">
+                      {tUsers.columns.lastLogin}:{" "}
+                      {u.lastLoginAt ? (
+                        <RelativeTime value={u.lastLoginAt} />
+                      ) : (
+                        tUsers.neverLoggedIn
+                      )}
+                    </p>
                   </div>
-                  <p className="text-[13px] text-muted-foreground">
-                    {tUsers.columns.lastLogin}:{" "}
-                    {u.lastLoginAt ? (
-                      <RelativeTime value={u.lastLoginAt} />
-                    ) : (
-                      tUsers.neverLoggedIn
-                    )}
-                  </p>
+                  <RowMenu u={u} self={self} onOpen={openDialog} />
                 </div>
-                <RowMenu u={u} self={self} onOpen={openDialog} />
+              )
+            }}
+          />
+        </Panel>
+        <Panel
+          title={tUsers.summary.title}
+          hint={tUsers.summary.hint}
+          className="xl:sticky xl:top-[calc(var(--app-topbar-offset,0px)+1rem)]"
+          bodyClassName="gap-4"
+        >
+          <dl className="flex flex-col divide-y text-sm">
+            {summary.map((r) => (
+              <div
+                key={r.label}
+                className="flex items-baseline justify-between gap-3 py-2 first:pt-0 last:pb-0"
+              >
+                <dt className="text-muted-foreground">{r.label}</dt>
+                <dd className="font-medium tabular-nums">{r.value}</dd>
               </div>
-            )
-          }}
-        />
-      </Card>
+            ))}
+          </dl>
+          <div className="flex flex-col gap-2 border-t pt-4">
+            <p className="text-sm font-medium">{tUsers.summary.rolesTitle}</p>
+            {(["admin", "staff"] as const).map((role) => (
+              <div key={role} className="flex flex-col items-start gap-1">
+                <RoleBadge role={role} />
+                <p className="text-[13px] text-muted-foreground">
+                  {tUsers.roleShort[role]}
+                </p>
+              </div>
+            ))}
+          </div>
+        </Panel>
+      </div>
 
       {target && dialog?.kind === "role" && (
         <ChangeRoleDialog

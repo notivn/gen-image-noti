@@ -15,6 +15,7 @@ describe("app settings defaults", () => {
       exifDaysBack: 30,
       maxUploadEdge: 4096,
       watermarkRemoval: true,
+      synthidRemoval: false,
       retentionDays: null,
     })
     expect(settingDefault("update_state").latestVersion).toBeNull()
@@ -38,6 +39,7 @@ describe("app settings defaults", () => {
       exifDaysBack: 30,
       maxUploadEdge: 4096,
       watermarkRemoval: true,
+      synthidRemoval: false,
       retentionDays: null,
     })
     expect(parseSetting("image_processing", "rác")).toMatchObject({

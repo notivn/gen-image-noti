@@ -10,8 +10,9 @@
 //   -> verifyOutput
 //
 // No resize of the result, no re-compression chain: every export starts from
-// the master (renderFromMaster is reused for output_versions). This removes the
-// visible Gemini mark and metadata only; invisible watermarks (SynthID) stay.
+// the master (renderFromMaster is reused for output_versions). Visible Gemini
+// marks are removed in step 1; invisible watermarks (SynthID) are optionally
+// removed in step 2 via the raiw-gateway (diffusion regeneration, research).
 import sharp from "sharp"
 
 import type { LogoPlacement } from "@/lib/logo-grid"
@@ -34,6 +35,7 @@ import { prepareLogoOverlay, type LogoInput } from "./logo"
 import { createRng, mixSeed } from "./rng"
 import { renderExifThumb, renderWebpThumb, type RawImage } from "./thumbnail"
 import { verifyOutput } from "./verify"
+import { removeSynthId, type SynthIdOutcome } from "./synthid-removal"
 import { removeGeminiWatermarks } from "./watermark"
 
 export type ImageProvider = "chatgpt" | "gemini"
@@ -113,6 +115,10 @@ export type ProcessInput = {
   raw: Buffer
   provider: ImageProvider
   watermarkRemoval: boolean
+  /** Remove invisible watermarks (SynthID) via diffusion regeneration (research). */
+  synthidRemoval: boolean
+  /** time the SynthID step may take, queue wait included (default: synthid-removal DEFAULT_BUDGET_MS) */
+  synthidBudgetMs?: number
   logo?: { png: Buffer; placement: LogoPlacement }
   exif: ExifOptions
   jpgQuality?: number
@@ -129,8 +135,14 @@ export type ProcessResult = {
     tier?: string
     reason?: string
   }
+  synthid: {
+    applied: boolean
+    removed: boolean
+    reason?: string
+  }
   timingsMs: {
     watermark: number
+    synthid: number
     master: number
     total: number
   } & RenderTimings
@@ -390,20 +402,51 @@ export async function processGeneratedImage(
   const master = await toMasterPng(source)
   const masterMs = elapsed(t)
 
-  const rendered = await renderFromMaster(master.buffer, {
+  // Step 2: invisible watermark removal on the MASTER PNG (after visible
+  // removal, before logo/JPEG). Diffusion regeneration modifies pixels, so
+  // it runs on the lossless master. Fail-open: original master on any error.
+  let synthid: ProcessResult["synthid"] = { applied: false, removed: false }
+  let synthidMs = 0
+  let finalMaster = master
+  if (input.synthidRemoval) {
+    t = performance.now()
+    const outcome: SynthIdOutcome = await removeSynthId(master.buffer, {
+      ...(input.synthidBudgetMs !== undefined
+        ? { budgetMs: input.synthidBudgetMs }
+        : {}),
+    })
+    let reason = outcome.reason
+    if (outcome.removed) {
+      // re-normalise what the gateway sent (real size, sRGB, no metadata); undecodable -> keep the original master
+      try {
+        finalMaster = await toMasterPng(outcome.buffer)
+      } catch {
+        reason = "gateway output cannot be decoded"
+      }
+    }
+    synthidMs = elapsed(t)
+    synthid =
+      finalMaster !== master
+        ? { applied: true, removed: true }
+        : { applied: true, removed: false, ...(reason ? { reason } : {}) }
+  }
+
+  const rendered = await renderFromMaster(finalMaster.buffer, {
     logo: input.logo,
     exif: input.exif,
     jpgQuality: input.jpgQuality,
   })
 
   return {
-    master,
+    master: finalMaster,
     jpg: rendered.jpg,
     thumb: rendered.thumb,
     exif: rendered.exif,
     watermark,
+    synthid,
     timingsMs: {
       watermark: watermarkMs,
+      synthid: synthidMs,
       master: masterMs,
       ...rendered.timingsMs,
       total: elapsed(start),

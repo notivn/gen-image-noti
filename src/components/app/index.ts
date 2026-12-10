@@ -117,6 +117,16 @@ export {
   type SignOutProps,
 } from "./user-menu"
 export {
+  Inspector,
+  InspectorBar,
+  Panel,
+  PanelFooter,
+  PanelHeader,
+  PanelRow,
+  PanelSkeleton,
+  type PanelProps,
+} from "./panel"
+export {
   FieldGrid,
   InlineField,
   SwitchGrid,

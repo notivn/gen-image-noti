@@ -9,12 +9,14 @@ secrets/
 data/
 backups/
 /media/
+/logs/
 
 # build
 node_modules/
 .next/
 dist/
 coverage/
+.vitest/
 playwright-report/
 test-results/
 *.tsbuildinfo

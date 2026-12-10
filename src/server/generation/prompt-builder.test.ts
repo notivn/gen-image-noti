@@ -5,6 +5,9 @@ import { createRng } from "@/server/image/rng"
 
 import {
   GEMINI_SIZES,
+  PRODUCT_COLOR,
+  PRODUCT_COLOR_CHECK,
+  PRODUCT_IDENTITY,
   aspectSentence,
   assignVariations,
   buildPrompt,
@@ -143,9 +146,54 @@ describe("imageRolesFor", () => {
       "character",
     ])
   })
+  it("background last; with mask + person the product crop is left out (max 3)", () => {
+    expect(imageRolesFor("feedback", false, false, true)).toEqual([
+      "source",
+      "background",
+    ])
+    expect(imageRolesFor("feedback", true, false, true)).toEqual([
+      "product_highlight",
+      "product_crop",
+      "background",
+    ])
+    expect(imageRolesFor("compose", false, true, true)).toEqual([
+      "product",
+      "character",
+      "background",
+    ])
+    expect(imageRolesFor("compose", true, true, true)).toEqual([
+      "product_highlight",
+      "character",
+      "background",
+    ])
+  })
 })
 
 describe("buildPrompt", () => {
+  it("background: introduced with its image number and pinned as the location", () => {
+    const out = buildPrompt({
+      ...base,
+      mode: "compose",
+      hasMask: true,
+      hasCharacter: true,
+      hasBackground: true,
+      scene: "đang cầm trên tay",
+    })
+    expect(out.imageRoles).toEqual([
+      "product_highlight",
+      "character",
+      "background",
+    ])
+    expect(out.prompt).toContain("Image 2 shows the person.")
+    expect(out.prompt).toContain("Image 3 shows the background location.")
+    expect(out.prompt).toContain(
+      "Set the photo in the exact location of image 3"
+    )
+    expect(out.prompt).not.toContain("close-up crop")
+    const none = buildPrompt(base)
+    expect(none.prompt).not.toContain("location")
+  })
+
   it("ChatGPT: aspect sentence at the end, no size", () => {
     const out = buildPrompt(base)
     expect(out.size).toBeUndefined()
@@ -193,15 +241,41 @@ describe("buildPrompt", () => {
       "character",
     ])
     expect(out.prompt).toContain(
-      "Image 1 shows a product; the exact product is the object outlined/highlighted in red."
+      "Image 1 shows a product; the exact product is the object outlined in red."
     )
+    expect(out.prompt).toContain("The red outline is only a selection marker")
     expect(out.prompt).toContain(
-      "Image 2 is a close-up crop of the same product."
+      "Image 2 is a close-up crop of the same product with its true, unedited colors."
     )
     expect(out.prompt).toContain("Image 3 shows the person.")
     expect(out.prompt).toContain("of the person in image 3 using this product.")
     expect(out.prompt).toContain("Scene: đang cầm trên tay ở quán cà phê")
-    expect(out.prompt).toContain("Do not add the red highlight to the output.")
+    expect(out.prompt).toContain(
+      "Do not add the red outline or the darkening to the output."
+    )
+  })
+
+  it("color fidelity: always asked, after the template, and re-checked last", () => {
+    for (const input of [
+      base,
+      { ...base, provider: "gemini" as const },
+      { ...base, mode: "compose" as const, hasMask: true, hasCharacter: true },
+      { ...base, templateBody: null, variation: null },
+    ]) {
+      const p = buildPrompt(input).prompt
+      expect(p).toContain(PRODUCT_IDENTITY)
+      expect(p).toContain(PRODUCT_COLOR)
+      // the template / variation / note come before the final color check
+      const check = p.indexOf(PRODUCT_COLOR_CHECK)
+      expect(check).toBeGreaterThan(p.indexOf(PRODUCT_COLOR))
+      if (input.variation)
+        expect(check).toBeGreaterThan(p.indexOf("Variation for this photo"))
+      const tail = p.slice(check + PRODUCT_COLOR_CHECK.length).trim()
+      expect(tail === "" || tail.startsWith("Output aspect ratio")).toBe(true)
+    }
+    expect(buildPrompt(base).prompt).toContain(
+      "Image 1 is the original photo of the product; its colors are the product's true colors."
+    )
   })
 
   it("compose without mask: product then character", () => {
@@ -213,7 +287,7 @@ describe("buildPrompt", () => {
     })
     expect(out.imageRoles).toEqual(["product", "character"])
     expect(out.prompt).toContain("Image 2 shows the person.")
-    expect(out.prompt).not.toContain("red highlight")
+    expect(out.prompt).not.toContain("red outline")
   })
 
   it("scene placeholder in the template is not duplicated", () => {

@@ -10,15 +10,15 @@ import { aiAccounts as t, formatVnDate } from "@/lib/i18n/vi/ai-accounts"
 import {
   accountTargetSchema,
   addChatgptTokenSchema,
+  addGeminiAccountSchema,
+  deleteAccountSchema,
   finishChatgptOAuthSchema,
   geminiCookieSchema,
-  geminiExtensionSchema,
   hideImageChatsSchema,
   setEnabledSchema,
   updateAccountSchema,
 } from "@/lib/schemas/ai-accounts"
 import { zodFieldErrors } from "@/lib/schemas/auth"
-import { reauthFieldsSchema } from "@/lib/schemas/reauth"
 import { actorOf, logRequestActivity } from "@/server/audit/activity-log"
 import { toUserMessage, UserFacingError } from "@/server/auth/errors"
 import {
@@ -41,15 +41,16 @@ import {
   type ChatgptOAuthStart,
 } from "@/server/gateways/admin/chatgpt-accounts"
 import {
-  getGeminiExtension,
-  isGeminiExtensionAvailable,
-  reconnectGemini,
-  rotateGeminiExtension,
-  setGeminiCookies,
-  type GeminiExtensionInfo,
+  addGeminiAccount,
+  deleteGeminiAccount,
+  listGeminiAccounts,
+  reconnectGeminiAccount,
+  setGeminiAccountCookies,
+  type GeminiGatewayAccount,
 } from "@/server/gateways/admin/gemini-admin"
 import {
   applyChatgptPool,
+  applyGeminiAccounts,
   deleteAccountRow,
   getAiAccount,
   markAccountStatus,
@@ -61,11 +62,6 @@ import {
 import { setSetting } from "@/server/settings/app-settings"
 
 const PATH = "/settings/ai-accounts"
-
-/** Deleting a pool account is as sensitive as adding one: password (+ TOTP) of the admin. */
-const deleteChatgptAccountSchema = accountTargetSchema.extend({
-  reauth: reauthFieldsSchema,
-})
 
 function failFrom(e: unknown, context: string): ActionResult<never> {
   if (e instanceof ReauthError) return fail(e.message, e.fieldErrors)
@@ -113,10 +109,11 @@ export async function checkGatewaysAction(): Promise<
     await admin()
     const snap = await syncAiAccounts({ timeoutMs: 15_000 })
     revalidatePath(PATH)
+    const live = Object.values(snap.gemini.live)
     const summary = {
       chatgptOk: snap.chatgpt.reachable,
-      geminiReady: snap.gemini.instances.filter((i) => i.ready).length,
-      geminiTotal: snap.gemini.instances.length,
+      geminiReady: live.filter((i) => i.ready).length,
+      geminiTotal: live.length,
     }
     return ok(
       summary,
@@ -376,7 +373,7 @@ export async function deleteChatgptAccountAction(
 ): Promise<ActionResult> {
   try {
     const s = await admin()
-    const parsed = deleteChatgptAccountSchema.safeParse(input)
+    const parsed = deleteAccountSchema.safeParse(input)
     if (!parsed.success)
       return fail(parsed.error.issues[0]!.message, zodFieldErrors(parsed.error))
     const acc = await accountOf(parsed.data.id, "chatgpt")
@@ -417,7 +414,59 @@ export async function deleteChatgptAccountAction(
   }
 }
 
-// ---- Gemini ------------------------------------------------------------------------------------------------------
+// ---- Gemini: add / cookie / reconnect / delete -----------------------------------------------------------------
+
+/** Add a Google account from pasted cookies (one more Gemini connection). */
+export async function addGeminiAccountAction(
+  input: unknown
+): Promise<ActionResult<{ accountId: string }>> {
+  try {
+    const s = await admin()
+    const parsed = addGeminiAccountSchema.safeParse(input)
+    if (!parsed.success)
+      return fail(parsed.error.issues[0]!.message, zodFieldErrors(parsed.error))
+    const { label, cookies, reauth } = parsed.data
+    await requireReauth(
+      s.user,
+      {
+        action: "ai_account.create",
+        target: { type: "ai_account", label: label || "gemini" },
+        metadata: { provider: "gemini", method: "cookie" },
+      },
+      await requestReauthVerifier(s.user, reauth),
+      { sessionId: s.sessionId }
+    )
+    const account = await addGeminiAccount({
+      label: label || undefined,
+      cookies,
+    })
+    const list = await listGeminiAccounts().catch(() => null)
+    await withTx(async (tx) => {
+      // keep the other rows when the list could not be re-read: apply only the new account then
+      if (list) await applyGeminiAccounts(list, tx)
+      else
+        await applyGeminiAccounts([account], tx, new Date(), { prune: false })
+      await logRequestActivity(
+        {
+          actor: actorOf(s.user),
+          action: "ai_account.create",
+          target: { type: "ai_account", label: account.label },
+          metadata: {
+            provider: "gemini",
+            method: "cookie",
+            gatewayRef: account.id,
+            hasPsidts: account.hasPsidts,
+          },
+        },
+        tx
+      )
+    })
+    revalidatePath(PATH)
+    return ok({ accountId: account.id }, t.gemini.added(account.label))
+  } catch (e) {
+    return failFrom(e, "aiAccounts.geminiAdd")
+  }
+}
 
 export async function setGeminiCookieAction(
   input: unknown
@@ -427,7 +476,7 @@ export async function setGeminiCookieAction(
     const parsed = geminiCookieSchema.safeParse(input)
     if (!parsed.success)
       return fail(parsed.error.issues[0]!.message, zodFieldErrors(parsed.error))
-    const { id, psid, psidts, reauth } = parsed.data
+    const { id, cookies, reauth } = parsed.data
     const acc = await accountOf(id, "gemini")
     await requireReauth(
       s.user,
@@ -439,9 +488,9 @@ export async function setGeminiCookieAction(
       await requestReauthVerifier(s.user, reauth),
       { sessionId: s.sessionId }
     )
-    await setGeminiCookies(acc.gatewayRef, { psid, psidts })
+    const account = await setGeminiAccountCookies(acc.gatewayRef, cookies)
     await withTx(async (tx) => {
-      await markAccountStatus(acc.id, "active", {}, tx)
+      if (account.ready) await markAccountStatus(acc.id, "active", {}, tx)
       await logRequestActivity(
         {
           actor: actorOf(s.user),
@@ -450,7 +499,7 @@ export async function setGeminiCookieAction(
           metadata: {
             provider: "gemini",
             method: "cookie",
-            hasPsidts: !!psidts,
+            hasPsidts: account.hasPsidts,
           },
         },
         tx
@@ -471,62 +520,80 @@ export async function reconnectGeminiAction(
     const parsed = accountTargetSchema.safeParse(input)
     if (!parsed.success) return fail(parsed.error.issues[0]!.message)
     const acc = await accountOf(parsed.data.id, "gemini")
+    let account: GeminiGatewayAccount
     try {
-      await reconnectGemini(acc.gatewayRef)
+      account = await reconnectGeminiAccount(acc.gatewayRef)
     } catch (e) {
       if (isGatewayAdminError(e) && e.kind === "input")
         await markAccountStatus(acc.id, "auth_failed", { lastError: e.message })
       throw e
     }
     await withTx(async (tx) => {
-      await markAccountStatus(acc.id, "active", {}, tx)
+      if (account.ready) await markAccountStatus(acc.id, "active", {}, tx)
+      else
+        await markAccountStatus(
+          acc.id,
+          "auth_failed",
+          { lastError: account.lastError ?? t.sync.geminiNotReady },
+          tx
+        )
       await logRequestActivity(
         {
           actor: actorOf(s.user),
           action: "ai_account.reconnect",
           target: { type: "ai_account", id: acc.id, label: acc.label },
-          metadata: { provider: "gemini", method: "reconnect" },
+          metadata: {
+            provider: "gemini",
+            method: "reconnect",
+            ready: account.ready,
+          },
         },
         tx
       )
     })
     revalidatePath(PATH)
+    if (!account.ready) return fail(account.lastError ?? t.sync.geminiNotReady)
     return ok(undefined, t.gemini.reconnected)
   } catch (e) {
     return failFrom(e, "aiAccounts.geminiReconnect")
   }
 }
 
-/** Reveal (or rotate) the extension token of an instance. Re-auth required; the token is never logged. */
-export async function geminiExtensionAction(
+export async function deleteGeminiAccountAction(
   input: unknown
-): Promise<ActionResult<GeminiExtensionInfo>> {
+): Promise<ActionResult> {
   try {
     const s = await admin()
-    const parsed = geminiExtensionSchema.safeParse(input)
+    const parsed = deleteAccountSchema.safeParse(input)
     if (!parsed.success)
       return fail(parsed.error.issues[0]!.message, zodFieldErrors(parsed.error))
-    const { id, rotate, reauth } = parsed.data
-    const acc = await accountOf(id, "gemini")
-    if (!isGeminiExtensionAvailable()) return fail(t.validation.accountInvalid)
+    const acc = await accountOf(parsed.data.id, "gemini")
     await requireReauth(
       s.user,
       {
-        action: "ai_account.update",
+        action: "ai_account.delete",
         target: { type: "ai_account", id: acc.id, label: acc.label },
-        metadata: {
-          provider: "gemini",
-          extension: rotate ? "rotate" : "reveal",
-        },
+        metadata: { provider: "gemini", gatewayRef: acc.gatewayRef },
       },
-      await requestReauthVerifier(s.user, reauth),
+      await requestReauthVerifier(s.user, parsed.data.reauth),
       { sessionId: s.sessionId }
     )
-    const info = rotate
-      ? await rotateGeminiExtension(acc.gatewayRef)
-      : await getGeminiExtension(acc.gatewayRef)
-    return ok(info, rotate ? t.gemini.extensionRotated : undefined)
+    await deleteGeminiAccount(acc.gatewayRef)
+    await withTx(async (tx) => {
+      await deleteAccountRow(acc.id, tx)
+      await logRequestActivity(
+        {
+          actor: actorOf(s.user),
+          action: "ai_account.delete",
+          target: { type: "ai_account", id: acc.id, label: acc.label },
+          metadata: { provider: "gemini", gatewayRef: acc.gatewayRef },
+        },
+        tx
+      )
+    })
+    revalidatePath(PATH)
+    return ok(undefined, t.gemini.deleted)
   } catch (e) {
-    return failFrom(e, "aiAccounts.geminiExtension")
+    return failFrom(e, "aiAccounts.geminiDelete")
   }
 }

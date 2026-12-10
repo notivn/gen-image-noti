@@ -22,12 +22,13 @@ import {
 } from "drizzle-orm"
 
 import { logActivity, actorOf } from "@/server/audit/activity"
-import { db, withTx, type DbOrTx } from "@/server/db"
+import { db, withTx, type DbOrTx, type Tx } from "@/server/db"
 import {
   aiAccounts,
   assets,
   batchFolders,
   batchTags,
+  backgrounds,
   characters,
   generationBatches,
   generationItems,
@@ -51,6 +52,7 @@ import {
   type LibraryScope,
 } from "@/lib/schemas/library"
 import { library as t } from "@/lib/i18n/vi/library"
+import { cancelBatchInTx } from "@/server/generation/batch-control"
 import { recomputeBatch } from "@/server/generation/batch-state"
 import { getSetting } from "@/server/settings/app-settings"
 import { deleteAsset } from "@/server/storage/media-store"
@@ -168,6 +170,8 @@ export interface BatchDetail extends BatchCard {
   characterId: string | null
   characterName: string | null
   characterAssetId: string | null
+  backgroundName: string | null
+  backgroundAssetId: string | null
   sourceAssetId: string | null
   productAssetId: string | null
   logoPresetName: string | null
@@ -878,6 +882,7 @@ export async function getBatchDetail(
       providerPref: generationBatches.providerPref,
       templateId: generationBatches.templateId,
       characterId: generationBatches.characterId,
+      backgroundId: generationBatches.backgroundId,
       logoPresetId: generationBatches.logoPresetId,
       finishedAt: generationBatches.finishedAt,
     })
@@ -902,6 +907,13 @@ export async function getBatchDetail(
         .select({ name: characters.name, assetId: characters.assetId })
         .from(characters)
         .where(eq(characters.id, row.characterId))
+        .limit(1)
+    : []
+  const [background] = row.backgroundId
+    ? await tx
+        .select({ name: backgrounds.name, assetId: backgrounds.assetId })
+        .from(backgrounds)
+        .where(eq(backgrounds.id, row.backgroundId))
         .limit(1)
     : []
   const [preset] = row.logoPresetId
@@ -983,6 +995,8 @@ export async function getBatchDetail(
     characterId: row.characterId,
     characterName: character?.name ?? null,
     characterAssetId: character?.assetId ?? null,
+    backgroundName: background?.name ?? null,
+    backgroundAssetId: background?.assetId ?? null,
     sourceAssetId: row.sourceAssetId,
     productAssetId: row.productAssetId,
     logoPresetName: preset?.name ?? null,
@@ -1248,39 +1262,92 @@ export async function deleteBatch(
   actor: LibraryActor,
   batchId: string
 ): Promise<{ deletedImages: number }> {
-  return withTx(async (tx) => {
-    const batch = await requireManagedBatch(actor, batchId, tx)
-    const items = await tx
-      .select({
-        id: generationItems.id,
-        rawAssetId: generationItems.rawAssetId,
-        masterAssetId: generationItems.masterAssetId,
-        outputAssetId: generationItems.outputAssetId,
-        thumbAssetId: generationItems.thumbAssetId,
-      })
-      .from(generationItems)
-      .where(eq(generationItems.batchId, batchId))
-    for (const id of await generatedAssetIds(items, tx))
-      await deleteAsset(id, tx)
-    await tx
-      .update(generationBatches)
-      .set({ deletedAt: new Date() })
-      .where(eq(generationBatches.id, batchId))
-    await logActivity(tx, {
-      actor: actorOf(actor),
-      action: "batch.delete",
-      target: {
-        type: "generation_batch",
-        id: batchId,
-        label: batch.name ?? batch.templateName,
-      },
-      metadata: {
-        count: batch.count,
-        doneCount: batch.doneCount,
-        status: batch.status,
-      },
+  return withTx((tx) => deleteBatchInTx(actor, batchId, tx))
+}
+
+/** deleteBatch inside the caller's transaction (one activity log entry per batch). */
+async function deleteBatchInTx(
+  actor: LibraryActor,
+  batchId: string,
+  tx: Tx
+): Promise<{ deletedImages: number }> {
+  const batch = await requireManagedBatch(actor, batchId, tx)
+  const items = await tx
+    .select({
+      id: generationItems.id,
+      rawAssetId: generationItems.rawAssetId,
+      masterAssetId: generationItems.masterAssetId,
+      outputAssetId: generationItems.outputAssetId,
+      thumbAssetId: generationItems.thumbAssetId,
     })
-    return { deletedImages: batch.doneCount }
+    .from(generationItems)
+    .where(eq(generationItems.batchId, batchId))
+  for (const id of await generatedAssetIds(items, tx)) await deleteAsset(id, tx)
+  await tx
+    .update(generationBatches)
+    .set({ deletedAt: new Date() })
+    .where(eq(generationBatches.id, batchId))
+  await logActivity(tx, {
+    actor: actorOf(actor),
+    action: "batch.delete",
+    target: {
+      type: "generation_batch",
+      id: batchId,
+      label: batch.name ?? batch.templateName,
+    },
+    metadata: {
+      count: batch.count,
+      doneCount: batch.doneCount,
+      status: batch.status,
+    },
+  })
+  return { deletedImages: batch.doneCount }
+}
+
+/**
+ * Bulk delete (/library selection), all-or-nothing in ONE transaction: the batch rows are locked (id order, so two
+ * bulk deletes cannot deadlock), every batch must pass requireManagedBatch (else a LibraryError with a "nothing was
+ * deleted" message and the transaction rolls back), running batches are cancelled first (same as cancelBatch), then
+ * each batch is deleted exactly like deleteBatch (files soft deleted, one "batch.delete" activity entry per batch).
+ */
+export async function deleteBatches(
+  actor: LibraryActor,
+  batchIds: string[]
+): Promise<{ deleted: number; cancelled: number; deletedImages: number }> {
+  const ids = [...new Set(batchIds)].sort()
+  if (ids.length === 0) return { deleted: 0, cancelled: 0, deletedImages: 0 }
+  return withTx(async (tx) => {
+    await tx
+      .select({ id: generationBatches.id })
+      .from(generationBatches)
+      .where(inArray(generationBatches.id, ids))
+      .orderBy(asc(generationBatches.id))
+      .for("update")
+    const batches = []
+    for (const id of ids) {
+      try {
+        batches.push(await requireManagedBatch(actor, id, tx))
+      } catch (e) {
+        if (e instanceof LibraryError)
+          throw new LibraryError(
+            e.code,
+            e.code === "forbidden"
+              ? t.errors.bulkNotManageable
+              : t.errors.bulkNotFound
+          )
+        throw e
+      }
+    }
+    let cancelled = 0
+    for (const b of batches) {
+      if (TERMINAL_BATCH_STATUSES.includes(b.status as BatchStatus)) continue
+      await cancelBatchInTx(tx, b.id, actor)
+      cancelled++
+    }
+    let deletedImages = 0
+    for (const b of batches)
+      deletedImages += (await deleteBatchInTx(actor, b.id, tx)).deletedImages
+    return { deleted: batches.length, cancelled, deletedImages }
   })
 }
 

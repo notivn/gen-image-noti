@@ -13,6 +13,7 @@ import { actorOf } from "@/server/audit/activity"
 import { toUserMessage } from "@/server/auth/errors"
 import { requireUserForAction } from "@/server/auth/session"
 import { withTx } from "@/server/db"
+import { probeRaiwGpu } from "@/server/gateways/raiw"
 import { PHONE_DEVICE_OPTIONS } from "@/server/image/exif/camera-profiles"
 import { getSetting, setSetting } from "@/server/settings/app-settings"
 
@@ -35,6 +36,18 @@ export async function saveImageProcessingAction(
       return fail(tSettings.imageProcessing.invalid, {
         phoneDevices: tSettings.imageProcessing.devices.noneSelected,
       })
+    // turning SynthID removal ON needs a GPU on the raiw-gateway; keeping it on (or off) never probes, so a GPU
+    // outage does not block saving the other fields (the pipeline falls back to the original image anyway)
+    if (parsed.data.synthidRemoval) {
+      const before = await getSetting("image_processing")
+      if (!before.synthidRemoval) {
+        const gpu = await probeRaiwGpu()
+        if (gpu.state !== "ready") {
+          const t = tSettings.imageProcessing.cleanup.synthidGpu
+          return fail(t.blocked, { synthidRemoval: t[gpu.state] })
+        }
+      }
+    }
     await withTx(async (tx) => {
       const current = await getSetting("image_processing", tx)
       // spread over the stored value: keeps the schema's key order (setSetting compares JSON)

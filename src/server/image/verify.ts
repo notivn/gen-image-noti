@@ -3,8 +3,9 @@
 // OutputVerificationError (typed `code`) on the first failure.
 //
 // Scope, stated honestly: this inspects METADATA segments only (APPn/COM and
-// our EXIF block). It says nothing about invisible pixel watermarks (SynthID),
-// which this project does not and cannot remove.
+// our EXIF block). Invisible pixel watermarks (SynthID) are optionally removed
+// earlier in the pipeline via diffusion regeneration (raiw-gateway); this step
+// cannot verify whether that worked.
 import sharp, { type Metadata } from "sharp"
 
 import {

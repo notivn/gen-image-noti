@@ -143,6 +143,26 @@ export function brushPx(fraction: number, image: Size): number {
   )
 }
 
+/** Shift + wheel: brush fraction scaled smoothly by the wheel delta (negative delta = bigger), clamped. */
+export function wheelBrush(fraction: number, delta: number): number {
+  return clamp(fraction * Math.exp(-delta * 0.002), BRUSH_MIN, BRUSH_MAX)
+}
+
+export type Tool = "paint" | "erase" | "pan"
+
+/** Keys held on desktop: Space = temporary hand tool (wins), Alt = temporary eraser. */
+export interface HeldKeys {
+  space: boolean
+  alt: boolean
+}
+
+/** The tool a new pointer-down uses: the picked tool, overridden while Space / Alt is held. */
+export function effectiveTool(tool: Tool, held: HeldKeys): Tool {
+  if (held.space) return "pan"
+  if (held.alt) return "erase"
+  return tool
+}
+
 export type StrokeMode = "paint" | "erase"
 
 export interface Stroke {

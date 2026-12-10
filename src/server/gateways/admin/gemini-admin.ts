@@ -1,9 +1,10 @@
-// Admin client of the Gemini gateway instances (gateway/gemini, from giapducthang/topskill b958cc7 gateway/ + GEN-IMAGE
-// patches): status (/health without key + /admin/api/status), cookie update, reconnect, extension token.
+// Admin client of the Gemini gateway (gateway/gemini, from giapducthang/topskill b958cc7 gateway/ + GEN-IMAGE patches):
+// one gateway holds MANY Google accounts, each added by pasting its cookies (POST /admin/api/gemini-accounts, see
+// .agents/references/gateway-gemini.md). The app keeps only the account id ("gacc_" + 24 hex) as ai_accounts.gateway_ref.
 // Ported from topskill src/server/gemini-gateway-admin.ts: silent admin login with GEMINI_GATEWAY_ADMIN_EMAIL/PASSWORD
 // (POST /admin/api/login -> {token}, header x-admin-token) and ALWAYS logout in `finally` (sessions live in gateway RAM).
 // Every value the gateway returns is coerced to a primitive before leaving this module (topskill: `last_sync` being an
-// object once broke the admin page). Cookie values are sent once and never returned, logged or stored.
+// object once broke the admin page). Pasted cookies are sent once and never returned, logged or stored.
 // Framework-free.
 import { aiAccounts as t } from "@/lib/i18n/vi/ai-accounts"
 import type { GeminiGatewayInstance } from "@/server/env"
@@ -11,9 +12,8 @@ import type { GeminiGatewayInstance } from "@/server/env"
 import {
   ADMIN_TIMEOUT_MS,
   geminiAdminCreds,
-  geminiInstance,
-  geminiInstances,
-  geminiPublicUrl,
+  geminiApiKey,
+  geminiGateway,
   PROBE_TIMEOUT_MS,
   SLOW_ADMIN_TIMEOUT_MS,
 } from "../config"
@@ -34,31 +34,44 @@ const asText = (v: unknown): string =>
       : ""
 
 const MODEL_RE = /^[\w.:-]{1,60}$/
+/** id of an account inside the Gemini gateway (= ai_accounts.gateway_ref) */
+export const GEMINI_ACCOUNT_ID_RE = /^gacc_[0-9a-f]{24}$/
 
-export interface GeminiInstanceStatus {
-  name: string
-  /** /health answered */
-  reachable: boolean
-  /** Gemini client initialised (cookie accepted) */
+export type GeminiAccountState = "ready" | "starting" | "error" | "disabled"
+
+/** One Google account inside the gateway, as the app sees it (no cookie value, only a masked hint). */
+export interface GeminiGatewayAccount {
+  id: string
+  label: string
+  enabled: boolean
   ready: boolean
-  /** base models (gemini-pro, gemini-flash...), session variants "model@name" removed */
-  models: string[]
-  /** null = unknown (admin password not configured or admin call failed) */
-  hasCookie: boolean | null
-  /** last provider error, translated + redacted */
+  status: GeminiAccountState
+  /** translated + redacted */
   lastError: string | null
-  defaultModel: string | null
-  /** GEMINI_GATEWAY_ADMIN_PASSWORD set (cookie / reconnect / extension possible) */
-  adminConfigured: boolean
-  /** why the instance could not be read (Vietnamese) */
-  error?: string
+  /** "g.a0…xyz1" */
+  psidHint: string
+  hasPsidts: boolean
+  createdAt: string | null
+  updatedAt: string | null
 }
 
-function instanceOrThrow(name: string): GeminiGatewayInstance {
-  const inst = geminiInstance(name)
-  if (!inst)
-    throw new GatewayAdminError(t.errors.unknownInstance(name), "not_found")
-  return inst
+export interface GeminiGatewayStatus {
+  /** GEMINI_GATEWAY_API_KEY set and a gateway address known */
+  configured: boolean
+  /** GEMINI_GATEWAY_ADMIN_PASSWORD set (accounts can be added / listed) */
+  adminConfigured: boolean
+  /** /health answered */
+  reachable: boolean
+  /** base models (gemini-pro, gemini-flash...), session variants "model@name" removed */
+  models: string[]
+  /** why the gateway could not be read (Vietnamese) */
+  error: string | null
+}
+
+function gatewayOrThrow(): GeminiGatewayInstance {
+  const g = geminiGateway()
+  if (!g) throw new GatewayAdminError(a.notConfiguredGemini, "unavailable")
+  return g
 }
 
 async function call(
@@ -84,10 +97,7 @@ async function call(
     )
   } catch (e) {
     if (isGatewayError(e))
-      throw new GatewayAdminError(
-        a.unreachable(`Gemini "${inst.name}"`),
-        "unavailable"
-      )
+      throw new GatewayAdminError(a.unreachable("Gemini"), "unavailable")
     throw e
   }
 }
@@ -132,18 +142,18 @@ async function logout(
   }
 }
 
-/** Login, run the admin call(s), logout in finally. */
+type AdminReq = (
+  path: string,
+  init?: { method?: string; body?: unknown },
+  timeoutMs?: number
+) => Promise<Record<string, unknown>>
+
+/** Login, run the admin call(s), logout in finally. A non-2xx answer throws GatewayAdminError (status attached). */
 async function withAdmin<T>(
-  inst: GeminiGatewayInstance,
-  fn: (
-    req: (
-      path: string,
-      init?: { method?: string; body?: unknown },
-      timeoutMs?: number
-    ) => Promise<Record<string, unknown>>
-  ) => Promise<T>,
+  fn: (req: AdminReq) => Promise<T>,
   loginTimeoutMs = ADMIN_TIMEOUT_MS
 ): Promise<T> {
+  const inst = gatewayOrThrow()
   const token = await login(inst, loginTimeoutMs)
   try {
     return await fn(async (path, init = {}, timeoutMs = ADMIN_TIMEOUT_MS) => {
@@ -164,8 +174,13 @@ async function withAdmin<T>(
             ? asText((body as { detail?: unknown }).detail)
             : ""
         throw new GatewayAdminError(
-          translateGatewayMessage(detail).text || a.geminiError(res.status),
-          res.status >= 500 ? "unavailable" : "input"
+          translateGatewayMessage(redactSecrets(detail)).text ||
+            a.geminiError(res.status),
+          res.status === 404
+            ? "not_found"
+            : res.status >= 500
+              ? "unavailable"
+              : "input"
         )
       }
       return body && typeof body === "object" && !Array.isArray(body)
@@ -184,189 +199,160 @@ function baseModels(raw: unknown): string[] {
     .filter((m) => m && !m.includes("@") && MODEL_RE.test(m))
 }
 
-/** Read one instance (health + admin status when possible). Never throws. */
-export async function probeGeminiInstance(
-  inst: GeminiGatewayInstance,
-  timeoutMs = PROBE_TIMEOUT_MS
-): Promise<GeminiInstanceStatus> {
-  if (isAdminFake()) return fake.geminiStatus(inst.name)
-  const adminConfigured = !!geminiAdminCreds()
-  const status: GeminiInstanceStatus = {
-    name: inst.name,
-    reachable: false,
-    ready: false,
-    models: [],
-    hasCookie: null,
-    lastError: null,
-    defaultModel: null,
-    adminConfigured,
+const STATES: readonly GeminiAccountState[] = [
+  "ready",
+  "starting",
+  "error",
+  "disabled",
+]
+const ISO_RE = /^\d{4}-\d{2}-\d{2}T/
+
+/** Gateway JSON -> account (null when the id is not a valid account id). Exported for tests. */
+export function toGeminiAccount(raw: unknown): GeminiGatewayAccount | null {
+  if (!raw || typeof raw !== "object") return null
+  const r = raw as Record<string, unknown>
+  const id = asText(r.id)
+  if (!GEMINI_ACCOUNT_ID_RE.test(id)) return null
+  const status = asText(r.status) as GeminiAccountState
+  const err = asText(r.last_error)
+  const date = (v: unknown) => {
+    const s = asText(v)
+    return ISO_RE.test(s) && !Number.isNaN(Date.parse(s)) ? s : null
   }
+  return {
+    id,
+    label: asText(r.label).trim().slice(0, 80) || `Gemini ${id.slice(-4)}`,
+    enabled: r.enabled !== false,
+    ready: r.ready === true,
+    status: STATES.includes(status) ? status : r.ready ? "ready" : "error",
+    lastError: err
+      ? translateGatewayMessage(redactSecrets(err)).text.slice(0, 300) || null
+      : null,
+    psidHint: asText(r.psid_hint).slice(0, 24),
+    hasPsidts: r.has_psidts === true,
+    createdAt: date(r.created_at),
+    updatedAt: date(r.updated_at),
+  }
+}
+
+function accountOf(body: Record<string, unknown>): GeminiGatewayAccount {
+  const acc = toGeminiAccount(body.account)
+  if (!acc) throw new GatewayAdminError(a.geminiError(502), "unavailable")
+  return acc
+}
+
+/** /health of the gateway (no key, no admin login). Never throws. */
+export async function getGeminiGatewayStatus(
+  timeoutMs = PROBE_TIMEOUT_MS
+): Promise<GeminiGatewayStatus> {
+  const adminConfigured = !!geminiAdminCreds()
+  if (isAdminFake()) return fake.geminiGatewayStatus()
+  const g = geminiGateway()
+  const status: GeminiGatewayStatus = {
+    configured: !!g && !!geminiApiKey(),
+    adminConfigured,
+    reachable: false,
+    models: [],
+    error: null,
+  }
+  if (!g) return status
   try {
-    const res = await call(inst, "/health", { method: "GET" }, timeoutMs)
+    const res = await call(g, "/health", { method: "GET" }, timeoutMs)
     if (!res.ok) {
       status.error = a.geminiError(res.status)
       return status
     }
-    const body = (await readJson(res)) as {
-      status?: unknown
-      models?: unknown
-    } | null
+    const body = (await readJson(res)) as { models?: unknown } | null
     status.reachable = true
-    status.ready = asText(body?.status) === "ok"
     status.models = baseModels(body?.models)
   } catch (e) {
     status.error =
-      e instanceof GatewayAdminError
-        ? e.message
-        : a.unreachable(`Gemini "${inst.name}"`)
-    return status
-  }
-  if (!adminConfigured) return status
-  try {
-    await withAdmin(
-      inst,
-      async (req) => {
-        const s = await req("/admin/api/status", {}, timeoutMs)
-        status.hasCookie = s.has_cookie === true
-        const err = asText(s.last_error)
-        status.lastError = err
-          ? translateGatewayMessage(err).text || null
-          : null
-        const def = asText(s.default_model)
-        status.defaultModel = MODEL_RE.test(def) ? def : null
-        if (typeof s.ready === "boolean") status.ready = s.ready
-        const models = baseModels(s.models)
-        if (models.length) status.models = models
-      },
-      timeoutMs
-    )
-  } catch (e) {
-    status.error = e instanceof GatewayAdminError ? e.message : undefined
+      e instanceof GatewayAdminError ? e.message : a.unreachable("Gemini")
   }
   return status
 }
 
-/** Status of every configured instance, in parallel. Never throws. */
-export async function probeGeminiInstances(
-  timeoutMs = PROBE_TIMEOUT_MS
-): Promise<GeminiInstanceStatus[]> {
-  return Promise.all(
-    geminiInstances().map((i) => probeGeminiInstance(i, timeoutMs))
+/** Every account of the gateway (oldest first). Throws GatewayAdminError when the list cannot be read. */
+export async function listGeminiAccounts(
+  timeoutMs = ADMIN_TIMEOUT_MS
+): Promise<GeminiGatewayAccount[]> {
+  if (isAdminFake()) return fake.listGeminiAccounts()
+  const body = await withAdmin(
+    (req) => req("/admin/api/gemini-accounts", {}, timeoutMs),
+    timeoutMs
   )
-}
-
-export interface GeminiConnectResult {
-  ready: boolean
-  models: string[]
-  error: string | null
-}
-
-function connectResult(body: Record<string, unknown>): GeminiConnectResult {
-  const err = asText(body.error)
-  return {
-    ready: body.ok === true,
-    models: baseModels(body.models),
-    error: err ? translateGatewayMessage(redactSecrets(err)).text : null,
-  }
+  const list = Array.isArray(body.accounts) ? body.accounts : []
+  return list.map(toGeminiAccount).filter((x): x is GeminiGatewayAccount => !!x)
 }
 
 /**
- * Store a new cookie pair on the instance and reconnect (POST /admin/api/cookies). The provider's proxy setting is read
- * first and sent back unchanged (the legacy endpoint overwrites it). Values are trimmed, sent once, never returned.
+ * Add a Google account from pasted cookies (whole Cookie header, cookie-editor JSON, cookies.txt or the bare
+ * __Secure-1PSID). The gateway connects to Gemini before saving: a refused cookie throws (kind "input") and nothing is
+ * kept. The pasted text is sent once, never returned or logged.
  */
-export async function setGeminiCookies(
-  name: string,
-  cookies: { psid: string; psidts?: string }
-): Promise<GeminiConnectResult> {
-  const inst = instanceOrThrow(name)
-  if (isAdminFake()) return fake.setGeminiCookies(name)
-  const r = await withAdmin(inst, async (req) => {
-    const providers = await req("/admin/api/providers")
-    const list = Array.isArray(providers.providers) ? providers.providers : []
-    const gemini = list.find(
-      (p): p is Record<string, unknown> =>
-        !!p &&
-        typeof p === "object" &&
-        (p as { name?: unknown }).name === "gemini"
-    )
-    const fields =
-      gemini?.fields && typeof gemini.fields === "object"
-        ? (gemini.fields as Record<string, unknown>)
-        : {}
-    const proxy = asText(fields.proxy)
-    return req(
-      "/admin/api/cookies",
+export async function addGeminiAccount(input: {
+  label?: string
+  cookies: string
+}): Promise<GeminiGatewayAccount> {
+  if (isAdminFake()) return fake.addGeminiAccount(input)
+  const r = await withAdmin((req) =>
+    req(
+      "/admin/api/gemini-accounts",
       {
         method: "POST",
         body: {
-          secure_1psid: cookies.psid.trim(),
-          secure_1psidts: (cookies.psidts ?? "").trim(),
-          proxy,
+          ...(input.label ? { label: input.label } : {}),
+          cookies: input.cookies.trim(),
         },
       },
       SLOW_ADMIN_TIMEOUT_MS
     )
-  })
-  const out = connectResult(r)
-  if (!out.ready)
-    throw new GatewayAdminError(a.geminiCookieRejected(out.error ?? ""))
-  return out
-}
-
-/** Reconnect the Gemini client of the instance with the stored cookie (POST /admin/api/reconnect). */
-export async function reconnectGemini(
-  name: string
-): Promise<GeminiConnectResult> {
-  const inst = instanceOrThrow(name)
-  if (isAdminFake()) return fake.reconnectGemini(name)
-  const r = await withAdmin(inst, (req) =>
-    req("/admin/api/reconnect", { method: "POST" }, SLOW_ADMIN_TIMEOUT_MS)
   )
-  const out = connectResult(r)
-  if (!out.ready)
-    throw new GatewayAdminError(a.geminiReconnectFailed(out.error ?? ""))
-  return out
+  return accountOf(r)
 }
 
-export interface GeminiExtensionInfo {
-  token: string
-  endpoint: string
+/** Replace the cookies of an account (validated by the gateway first; the old cookie stays on failure). */
+export async function setGeminiAccountCookies(
+  id: string,
+  cookies: string
+): Promise<GeminiGatewayAccount> {
+  if (isAdminFake()) return fake.setGeminiAccountCookies(id)
+  const r = await withAdmin((req) =>
+    req(
+      `/admin/api/gemini-accounts/${encodeURIComponent(id)}/cookies`,
+      { method: "PUT", body: { cookies: cookies.trim() } },
+      SLOW_ADMIN_TIMEOUT_MS
+    )
+  )
+  return accountOf(r)
 }
 
-/** Token + endpoint for the "Noti Gemini Sync" extension (shown to the admin on purpose). */
-export async function getGeminiExtension(
-  name: string
-): Promise<GeminiExtensionInfo> {
-  const inst = instanceOrThrow(name)
-  if (isAdminFake()) return fake.geminiExtension(name)
-  const r = await withAdmin(inst, (req) => req("/admin/api/extension"))
-  return {
-    token: asText(r.token),
-    endpoint: extensionEndpoint(asText(r.endpoint)),
+/** Reconnect an account with its stored cookie. */
+export async function reconnectGeminiAccount(
+  id: string
+): Promise<GeminiGatewayAccount> {
+  if (isAdminFake()) return fake.reconnectGeminiAccount(id)
+  const r = await withAdmin((req) =>
+    req(
+      `/admin/api/gemini-accounts/${encodeURIComponent(id)}/reconnect`,
+      { method: "POST" },
+      SLOW_ADMIN_TIMEOUT_MS
+    )
+  )
+  return accountOf(r)
+}
+
+/** Remove an account from the gateway (already gone = success). */
+export async function deleteGeminiAccount(id: string): Promise<void> {
+  if (isAdminFake()) return fake.deleteGeminiAccount(id)
+  try {
+    await withAdmin((req) =>
+      req(`/admin/api/gemini-accounts/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      })
+    )
+  } catch (e) {
+    if (e instanceof GatewayAdminError && e.kind === "not_found") return
+    throw e
   }
-}
-
-/** Rotate the extension token (old token stops working). */
-export async function rotateGeminiExtension(
-  name: string
-): Promise<GeminiExtensionInfo> {
-  const inst = instanceOrThrow(name)
-  if (isAdminFake()) return fake.geminiExtension(name, true)
-  const r = await withAdmin(inst, async (req) => {
-    const rotated = await req("/admin/api/extension/rotate", { method: "POST" })
-    const info = await req("/admin/api/extension")
-    return { token: asText(rotated.token), endpoint: asText(info.endpoint) }
-  })
-  return { token: r.token, endpoint: extensionEndpoint(r.endpoint) }
-}
-
-/** Prefer GEMINI_GATEWAY_PUBLIC_URL (what the browser extension can reach) over the gateway's own idea. */
-function extensionEndpoint(fromGateway: string): string {
-  const pub = geminiPublicUrl()
-  return pub ? `${pub.replace(/\/+$/, "")}/api/extension/cookies` : fromGateway
-}
-
-/** Extension sync is only offered on a public HTTPS address (open-questions.md #12: paste by hand first). */
-export function isGeminiExtensionAvailable(): boolean {
-  return /^https:\/\//i.test(geminiPublicUrl() ?? "")
 }

@@ -7,6 +7,21 @@ export const users = {
     "Tạo tài khoản cho nhân viên, phân quyền và khoá tài khoản khi cần.",
   add: "Thêm người dùng",
   tableLabel: "Danh sách người dùng",
+  listHint:
+    "Bấm nút ba chấm ở cuối dòng để đổi vai trò, đặt lại mật khẩu hoặc khoá.",
+  count: (n: number) => `${n} người dùng`,
+  /** right column: account health at a glance + what each role can do */
+  summary: {
+    title: "Tóm tắt",
+    hint: "Tình trạng các tài khoản trong hệ thống.",
+    total: "Tổng số",
+    admins: "Quản trị viên",
+    staff: "Nhân viên",
+    twoFactor: "Đã bật 2FA",
+    mustChange: "Chờ đổi mật khẩu",
+    banned: "Đã khoá",
+    rolesTitle: "Vai trò",
+  },
 
   columns: {
     user: "Người dùng",

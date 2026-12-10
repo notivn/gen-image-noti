@@ -1,6 +1,7 @@
 "use client"
 
-// Kho -> Logo: preset cards (logo on a transparency checkerboard, cell indicator, opacity, default badge). The logo
+// Kho -> Logo: the Kho workspace (kho-layout.tsx, no filters) with a grid of flat preset tiles (logo on a transparency
+// checkerboard, cell indicator, opacity, default badge; as many columns as fit: khoGridClass). The logo
 // opens the shared lightbox. Admins: edit, set / unset default, delete. Staff: read-only (they pick presets in the
 // studio and the library).
 import * as React from "react"
@@ -28,8 +29,10 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { assets as tAssets } from "@/lib/i18n/vi/assets"
 import { common } from "@/lib/i18n/vi/common"
+import { logoCenter, positionArea } from "@/lib/logo-grid"
 
-import { CHECKERBOARD, LogoCellIndicator } from "./logo-placement"
+import { KHO_TILE_CLASS, KhoLayout, khoGridClass } from "./kho-layout"
+import { CHECKERBOARD, LogoPositionIndicator } from "./logo-placement"
 import type { LogoPresetActions, LogoPresetItem } from "./types"
 import { mediaUrl } from "./upload-file"
 
@@ -75,19 +78,14 @@ export function LogoPresetList({
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      {!isAdmin && (
-        <p className="text-[13px] text-muted-foreground">{t.staffHint}</p>
-      )}
-      <ul
-        aria-label={t.listLabel}
-        className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6"
-      >
+    <KhoLayout
+      title={tAssets.tabs.logos}
+      hint={isAdmin ? t.panelHint : t.staffHint}
+      total={presets.length}
+    >
+      <ul aria-label={t.listLabel} className={khoGridClass(presets.length)}>
         {presets.map((p, i) => (
-          <li
-            key={p.id}
-            className="flex flex-col gap-2 rounded-2xl border bg-card p-2"
-          >
+          <li key={p.id} className={KHO_TILE_CLASS}>
             <div className="relative">
               <button
                 type="button"
@@ -169,24 +167,24 @@ export function LogoPresetList({
             </div>
             <div className="flex min-w-0 items-start gap-2 px-1">
               <span className="mt-0.5 hidden shrink-0 sm:block">
-                <LogoCellIndicator row={p.row} col={p.col} />
+                <LogoPositionIndicator {...logoCenter(p)} />
               </span>
               <div className="flex min-w-0 flex-col">
                 {isAdmin ? (
                   <Link
                     href={`/assets/logos/${p.id}`}
-                    className="line-clamp-2 text-sm font-medium break-words underline-offset-4 hover:underline"
+                    className="line-clamp-2 text-sm font-semibold break-words underline-offset-4 hover:underline"
                   >
                     {p.name}
                   </Link>
                 ) : (
-                  <p className="line-clamp-2 text-sm font-medium break-words">
+                  <p className="line-clamp-2 text-sm font-semibold break-words">
                     {p.name}
                   </p>
                 )}
-                <p className="text-[13px] text-muted-foreground tabular-nums">
+                <p className="text-xs leading-5 text-muted-foreground tabular-nums">
                   {t.placementSummary(
-                    t.cellName(p.row + 1, p.col + 1),
+                    positionName(p),
                     Math.round(p.opacity * 100)
                   )}
                 </p>
@@ -216,6 +214,13 @@ export function LogoPresetList({
         destructive
         onConfirm={remove}
       />
-    </div>
+    </KhoLayout>
   )
+}
+
+/** "Dưới phải", "Chính giữa"... of a preset (free center, or its cell for older presets). */
+function positionName(p: LogoPresetItem): string {
+  const c = logoCenter(p)
+  const a = positionArea(c.x, c.y)
+  return t.positionName(a.v, a.h)
 }

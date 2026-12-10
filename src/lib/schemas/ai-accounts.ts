@@ -81,31 +81,44 @@ export const finishChatgptOAuthSchema = z.object({
 })
 export type FinishChatgptOAuthInput = z.input<typeof finishChatgptOAuthSchema>
 
-/** __Secure-1PSID: "g.a000..." (long); __Secure-1PSIDTS: "sidts-..." (optional on some accounts). */
-const COOKIE_RE = /^[A-Za-z0-9._%:/+=-]+$/
+/** Max length of pasted Gemini cookies (a whole Cookie header or a cookie-editor JSON export of google.com). */
+export const GEMINI_COOKIES_MAX = 20_000
+
+/**
+ * Pasted cookies of one Google account: whole Cookie header, Cookie-Editor JSON, cookies.txt or the bare
+ * __Secure-1PSID value ("g.a000..."). Checked for shape only here; the gateway parses and tests them.
+ */
+export const geminiCookiesSchema = z
+  .string()
+  .trim()
+  .min(20, v.cookiesRequired)
+  .max(GEMINI_COOKIES_MAX, v.cookiesTooLong)
+  .refine(
+    (s) => s.includes("1PSID") || /^g\.a0[A-Za-z0-9._-]{20,}$/.test(s),
+    v.cookiesNoPsid
+  )
+
+export const addGeminiAccountSchema = z.object({
+  label: z
+    .string()
+    .trim()
+    .max(LABEL_MAX, v.labelTooLong(LABEL_MAX))
+    .optional()
+    .default(""),
+  cookies: geminiCookiesSchema,
+  riskAccepted: riskAcceptedSchema,
+  reauth: reauthFieldsSchema,
+})
+export type AddGeminiAccountInput = z.input<typeof addGeminiAccountSchema>
 
 export const geminiCookieSchema = z.object({
   id: accountIdSchema,
-  psid: z
-    .string()
-    .trim()
-    .min(20, v.psidRequired)
-    .max(4096, v.cookieFormat)
-    .regex(COOKIE_RE, v.cookieFormat),
-  psidts: z
-    .string()
-    .trim()
-    .max(4096, v.cookieFormat)
-    .refine((s) => s === "" || COOKIE_RE.test(s), v.cookieFormat)
-    .optional()
-    .default(""),
+  cookies: geminiCookiesSchema,
   riskAccepted: riskAcceptedSchema,
   reauth: reauthFieldsSchema,
 })
 export type GeminiCookieInput = z.input<typeof geminiCookieSchema>
 
-export const geminiExtensionSchema = z.object({
-  id: accountIdSchema,
-  rotate: z.boolean().optional().default(false),
+export const deleteAccountSchema = accountTargetSchema.extend({
   reauth: reauthFieldsSchema,
 })

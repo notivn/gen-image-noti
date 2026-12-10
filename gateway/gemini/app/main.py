@@ -18,6 +18,11 @@ from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from .admin import router as admin_router
+
+# GEN-IMAGE PATCH (2026-12-10): nhieu tai khoan Gemini trong mot gateway (app/accounts.py).
+from .accounts import image_provider
+from .accounts import manager as gemini_accounts
+from .accounts import router as gemini_accounts_router
 from .config import settings
 from .db import database
 
@@ -59,9 +64,18 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     except Exception as exc:  # khong bao gio duoc lam sap app khi khoi dong
         logger.error("Khoi tao nha cung cap that bai: %s", exc)
 
+    # GEN-IMAGE PATCH (2026-12-10): nap + ket noi cac tai khoan Gemini (chay nen,
+    # mot tai khoan loi khong chan tai khoan khac); lan dau nhap cookie cu thanh "Gemini 1".
+    try:
+        await gemini_accounts.startup()
+    except Exception as exc:
+        logger.error("Khoi dong tai khoan Gemini that bai: %s", type(exc).__name__)
+
     sync.start_loop()
     yield
     await sync.stop_loop()
+    # GEN-IMAGE PATCH (2026-12-10): dong client cua moi tai khoan Gemini.
+    await gemini_accounts.close_all()
     await registry.close_all()
     await database.close()
 
@@ -76,6 +90,8 @@ app.add_middleware(
 app.mount("/files", StaticFiles(directory=str(settings.files_dir)), name="files")
 app.mount("/ui", StaticFiles(directory=str(settings.static_dir)), name="ui")
 app.include_router(admin_router)
+# GEN-IMAGE PATCH (2026-12-10): /admin/api/gemini-accounts (them/sua/xoa tai khoan).
+app.include_router(gemini_accounts_router)
 app.include_router(extension_router)
 
 
@@ -140,7 +156,12 @@ def _split_session(model: str | None, explicit: str | None) -> tuple[str | None,
 @app.get("/health")
 async def health() -> dict[str, Any]:
     models = [model for model, _ in registry.all_models()] + _session_model_variants()
-    return {"status": "ok" if registry.ready else "initializing", "models": models}
+    return {
+        "status": "ok" if registry.ready else "initializing",
+        "models": models,
+        # GEN-IMAGE PATCH (2026-12-10): chi dem tai khoan, khong lo cookie.
+        "accounts": gemini_accounts.counts(),
+    }
 
 
 @app.get("/v1/models", dependencies=[Depends(require_api_key)])
@@ -255,7 +276,7 @@ async def chat_completions(body: ChatCompletionRequest):
 
 
 @app.post("/v1/images/generations", dependencies=[Depends(require_api_key)])
-async def images_generations(body: ImageGenerationRequest):
+async def images_generations(body: ImageGenerationRequest, request: Request):
     prompt = (body.prompt or "").strip()
     if not prompt:
         raise HTTPException(status_code=400, detail="prompt rỗng")
@@ -265,24 +286,26 @@ async def images_generations(body: ImageGenerationRequest):
     # Model dang "base@ten-session" van nhan duoc (o chon model cua TopSkill dung
     # chung voi chat) - tao anh khong dung session nen phan sau @ bi bo qua.
     base_model, _ = _split_session(body.model, None)
-    provider, model_name = registry.route(base_model)
     model_label = body.model or store.default_model or "gemini-default"
 
-    started = time.perf_counter()
-    try:
-        images = await provider.generate_images(prompt, count, model_name, body.size)
-    except Exception as exc:
+    # GEN-IMAGE PATCH (2026-12-10): header X-Gemini-Account -> client cua tai khoan
+    # do (404/503 neu khong co / chua san sang); khong co header = registry.route nhu cu.
+    async with image_provider(request, base_model) as (provider, model_name):
+        started = time.perf_counter()
+        try:
+            images = await provider.generate_images(prompt, count, model_name, body.size)
+        except Exception as exc:
+            metrics.record(
+                model_label,
+                "error",
+                int((time.perf_counter() - started) * 1000),
+                str(exc),
+                provider.name,
+            )
+            raise provider.to_http_error(exc) from exc
         metrics.record(
-            model_label,
-            "error",
-            int((time.perf_counter() - started) * 1000),
-            str(exc),
-            provider.name,
+            model_label, "ok", int((time.perf_counter() - started) * 1000), "", provider.name
         )
-        raise provider.to_http_error(exc) from exc
-    metrics.record(
-        model_label, "ok", int((time.perf_counter() - started) * 1000), "", provider.name
-    )
 
     # GEN-IMAGE PATCH (2026-12-09): dung chung khuon response voi /v1/images/edits.
     return _images_response(images[:count], body.response_format)
@@ -324,26 +347,27 @@ async def images_edits(request: Request):
     try:
         edit = await parse_edit_form(form)
         base_model, _ = _split_session(edit.model, None)
-        provider, model_name = registry.route(base_model)
         model_label = edit.model or store.default_model or "gemini-default"
 
-        started = time.perf_counter()
-        try:
-            images = await provider.generate_images(
-                edit.prompt, edit.count, model_name, edit.size, files=edit.files
-            )
-        except Exception as exc:
+        # GEN-IMAGE PATCH (2026-12-10): header X-Gemini-Account (xem /generations).
+        async with image_provider(request, base_model) as (provider, model_name):
+            started = time.perf_counter()
+            try:
+                images = await provider.generate_images(
+                    edit.prompt, edit.count, model_name, edit.size, files=edit.files
+                )
+            except Exception as exc:
+                metrics.record(
+                    model_label,
+                    "error",
+                    int((time.perf_counter() - started) * 1000),
+                    str(exc),
+                    provider.name,
+                )
+                raise provider.to_http_error(exc) from exc
             metrics.record(
-                model_label,
-                "error",
-                int((time.perf_counter() - started) * 1000),
-                str(exc),
-                provider.name,
+                model_label, "ok", int((time.perf_counter() - started) * 1000), "", provider.name
             )
-            raise provider.to_http_error(exc) from exc
-        metrics.record(
-            model_label, "ok", int((time.perf_counter() - started) * 1000), "", provider.name
-        )
         return _images_response(images[: edit.count], edit.response_format)
     finally:
         # Thu muc tam cua request LUON bi xoa (ca khi loi / client ngat).

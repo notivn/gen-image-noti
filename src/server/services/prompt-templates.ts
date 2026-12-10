@@ -38,6 +38,7 @@ export interface PromptTemplateListItem {
   mode: GenerationMode
   active: boolean
   variationCount: number
+  tags: string[]
   defaultCount: number
   defaultAspect: AspectRatio
   updatedAt: string
@@ -52,6 +53,7 @@ export interface PromptTemplateDetail {
   mode: GenerationMode
   body: string
   variations: string[]
+  tags: string[]
   defaultCount: number
   defaultAspect: AspectRatio
   providerPref: ProviderPref
@@ -83,6 +85,7 @@ export async function listPromptTemplateItems(
       mode: promptTemplates.mode,
       active: promptTemplates.active,
       variations: promptTemplates.variations,
+      tags: promptTemplates.tags,
       defaultCount: promptTemplates.defaultCount,
       defaultAspect: promptTemplates.defaultAspect,
       updatedAt: promptTemplates.updatedAt,
@@ -120,6 +123,7 @@ export async function getPromptTemplate(
       mode: promptTemplates.mode,
       body: promptTemplates.body,
       variations: promptTemplates.variations,
+      tags: promptTemplates.tags,
       defaultCount: promptTemplates.defaultCount,
       defaultAspect: promptTemplates.defaultAspect,
       providerPref: promptTemplates.providerPref,
@@ -260,6 +264,7 @@ const FIELDS = [
   "mode",
   "body",
   "variations",
+  "tags",
   "defaultCount",
   "defaultAspect",
   "providerPref",
@@ -273,10 +278,10 @@ export async function updatePromptTemplate(
 ): Promise<{ changed: boolean; contentChanged: boolean }> {
   const row = await lockTemplate(tx, input.id)
   const changedFields = FIELDS.filter((f) =>
-    f === "variations"
+    f === "variations" || f === "tags"
       ? contentChanged(
-          { body: "", variations: row.variations },
-          { body: "", variations: input.variations }
+          { body: "", variations: row[f] },
+          { body: "", variations: input[f] }
         )
       : row[f] !== input[f]
   )
@@ -306,7 +311,7 @@ export async function updatePromptTemplate(
       fields: changedFields,
       before: Object.fromEntries(
         changedFields
-          .filter((f) => f !== "body" && f !== "variations")
+          .filter((f) => f !== "body" && f !== "variations" && f !== "tags")
           .map((f) => [f, row[f]])
       ),
     },
@@ -393,6 +398,7 @@ export async function duplicatePromptTemplate(
       mode: row.mode as GenerationMode,
       body: row.body,
       variations: row.variations,
+      tags: row.tags,
       defaultCount: row.defaultCount,
       defaultAspect: row.defaultAspect as AspectRatio,
       providerPref: row.providerPref as ProviderPref,

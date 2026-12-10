@@ -11,6 +11,9 @@ import { UserFacingError } from "@/server/auth/errors"
 import { withTx, type DbOrTx } from "@/server/db"
 import {
   assets,
+  backgroundImages,
+  backgrounds,
+  characterImages,
   characters,
   generationBatches,
   generationItems,
@@ -114,6 +117,7 @@ export async function createBatch(
         input.productAssetId,
         input.maskAssetId,
         input.characterAssetId,
+        input.backgroundAssetId,
       ].filter((v): v is string => !!v),
       actor
     )
@@ -151,6 +155,9 @@ export async function createBatch(
           })
           .returning({ id: characters.id })
         characterId = row!.id
+        await tx
+          .insert(characterImages)
+          .values({ characterId: row!.id, assetId: asset.id, position: 0 })
         if (input.saveCharacter)
           await logActivity(tx, {
             actor: actorOf(actor),
@@ -183,6 +190,55 @@ export async function createBatch(
       }
     }
 
+    // background (optional, both modes)
+    let backgroundId: string | null = null
+    if (input.backgroundAssetId) {
+      const asset = need(
+        owned,
+        input.backgroundAssetId,
+        ["background"],
+        "backgroundAssetId"
+      )!
+      const [row] = await tx
+        .insert(backgrounds)
+        .values({
+          name: input.backgroundName || t.backgrounds.oneOff,
+          assetId: asset.id,
+          createdBy: actor.id,
+          // a one-off background stays out of the Kho unless the user asked to keep it
+          hidden: !input.saveBackground,
+        })
+        .returning({ id: backgrounds.id })
+      backgroundId = row!.id
+      await tx
+        .insert(backgroundImages)
+        .values({ backgroundId: row!.id, assetId: asset.id, position: 0 })
+      if (input.saveBackground)
+        await logActivity(tx, {
+          actor: actorOf(actor),
+          action: "background.create",
+          target: {
+            type: "background",
+            id: backgroundId,
+            label: input.backgroundName || null,
+          },
+        })
+    } else if (input.backgroundId) {
+      const [bg] = await tx
+        .select()
+        .from(backgrounds)
+        .where(eq(backgrounds.id, input.backgroundId))
+      if (
+        !bg ||
+        (bg.hidden && bg.createdBy !== actor.id && actor.role !== "admin")
+      )
+        throw new GenerationInputError(
+          t.validation.backgroundMissing,
+          "backgroundId"
+        )
+      backgroundId = bg.id
+    }
+
     // logo preset
     if (input.logoPresetId) {
       const [preset] = await tx
@@ -209,6 +265,7 @@ export async function createBatch(
         productAssetId: compose ? base.id : null,
         productMaskAssetId: mask?.id ?? null,
         characterId,
+        backgroundId,
         status: "queued",
       })
       .returning({ id: generationBatches.id })

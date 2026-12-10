@@ -6,6 +6,7 @@ import { createBatchSchema } from "@/lib/schemas/generation"
 import { db } from "@/server/db"
 import {
   activityLog,
+  backgrounds,
   characters,
   generationBatches,
   generationItems,
@@ -191,6 +192,57 @@ describe.skipIf(!hasDb)("createBatch / retry / cancel (DB)", () => {
       assetId: person.id,
       createdBy: staff.id,
     })
+  })
+
+  it("background: a Kho one or a one-off upload (hidden unless saved); someone else's hidden one is refused", async () => {
+    const src = await fx.photo(staff.id)
+    const tpl = await fx.template("feedback", ["a"])
+    const place = await fx.photo(staff.id, "background", 600, 400)
+    const base = {
+      mode: "feedback",
+      templateId: tpl.id,
+      count: 1,
+      aspect: "1:1",
+      providerPref: "gemini",
+      sourceAssetId: src.id,
+    } as const
+    const res = await createBatch(
+      createBatchSchema.parse({ ...base, backgroundAssetId: place.id }),
+      staff
+    )
+    const [b] = await db
+      .select()
+      .from(generationBatches)
+      .where(eq(generationBatches.id, res.batchId))
+    const [bg] = await db
+      .select()
+      .from(backgrounds)
+      .where(eq(backgrounds.id, b!.backgroundId!))
+    expect(bg).toMatchObject({ hidden: true, assetId: place.id })
+
+    const other = await fx.user("staff")
+    const otherSrc = await fx.photo(other.id)
+    await expect(
+      createBatch(
+        createBatchSchema.parse({
+          ...base,
+          sourceAssetId: otherSrc.id,
+          backgroundId: bg!.id,
+        }),
+        other
+      )
+    ).rejects.toMatchObject({ field: "backgroundId" })
+
+    const kho = await fx.background(staff.id)
+    const ok = await createBatch(
+      createBatchSchema.parse({ ...base, backgroundId: kho.id }),
+      staff
+    )
+    const [b2] = await db
+      .select({ backgroundId: generationBatches.backgroundId })
+      .from(generationBatches)
+      .where(eq(generationBatches.id, ok.batchId))
+    expect(b2?.backgroundId).toBe(kho.id)
   })
 
   it("schema: feedback needs a source + template, compose needs product + character + scene", () => {

@@ -7,13 +7,25 @@ Mở Gen Image bằng địa chỉ công ty cấp (ví dụ `https://anh.congty.
 
 ## Bố cục
 
-| Mục           | Điện thoại  | Máy tính           | Dùng để                                         |
-| ------------- | ----------- | ------------------ | ----------------------------------------------- |
-| **Tổng quan** | Tab 1 ở đáy | Thanh bên          | Nút **Tạo ảnh mới**, các lô gần đây và tiến độ. |
-| **Tạo ảnh**   | Tab 2       | Thanh bên          | Tạo lô ảnh mới.                                 |
-| **Thư viện**  | Tab 3       | Thanh bên          | Xem, tải, chèn logo, tạo lại ảnh.               |
-| **Kho**       | Tab 4       | Thanh bên          | Nhân vật, Logo, Prompt mẫu dùng lại.            |
-| **Menu**      | Tab 5       | Góc dưới thanh bên | Tài khoản, Giao diện (sáng/tối), Đăng xuất.     |
+| Mục           | Điện thoại  | Máy tính           | Dùng để                                             |
+| ------------- | ----------- | ------------------ | --------------------------------------------------- |
+| **Tổng quan** | Tab 1 ở đáy | Thanh bên          | Nút **Tạo ảnh mới**, các lô gần đây và tiến độ.     |
+| **Tạo ảnh**   | Tab 2       | Thanh bên          | Tạo lô ảnh mới.                                     |
+| **Thư viện**  | Tab 3       | Thanh bên          | Xem, tải, chèn logo, tạo lại ảnh.                   |
+| **Kho**       | Tab 4       | Thanh bên          | Nhân vật, Ảnh nền, Logo dùng lại.                   |
+| **Hướng dẫn** | Trong Menu  | Thanh bên          | Các bước nên làm, tiến độ của bạn, câu hỏi hay gặp. |
+| **Menu**      | Tab 5       | Góc dưới thanh bên | Tài khoản, Giao diện (sáng/tối), Đăng xuất.         |
+
+## Bắt đầu: làm theo thứ tự này
+
+Trang **Hướng dẫn** (`/guide`, hoặc **Tổng quan** → **Bắt đầu nhanh** → **Xem hướng dẫn**) liệt kê đủ các bước, đánh dấu bước bạn đã làm và gợi ý bước tiếp theo.
+
+1. **Tạo nhân vật mẫu** (làm trước tiên): **Kho** → **Nhân vật** → **Thêm nhân vật**, tải 1-12 ảnh của cùng một người (chính diện, nghiêng, toàn thân, cận mặt). Dùng cùng nhân vật cho nhiều lô thì ảnh giữ cùng khuôn mặt và dáng người. Kho có sẵn 6 nhân vật mẫu để dùng ngay.
+2. **Thêm ảnh nền** (tuỳ chọn, khi cần đồng bộ bối cảnh): **Kho** → **Ảnh nền**, tải ảnh shop hoặc nơi bạn muốn mọi ảnh cùng một khung cảnh. Không chọn ảnh nền thì AI tự nghĩ ra bối cảnh.
+3. **Chọn prompt mẫu, gắn sao** mẫu hay dùng (trong **Tạo ảnh**).
+4. **Tạo ảnh** (xem 2 mục dưới).
+5. **Thư viện**: xem, tải, sắp xếp lô ảnh.
+6. **Logo** (tuỳ chọn): quản trị viên thêm ở **Kho** → **Logo**.
 
 ## Tạo ảnh: Feedback từ ảnh gốc
 
@@ -22,7 +34,7 @@ Từ 1 ảnh sản phẩm (hoặc ảnh khách gửi), tạo 1-20 ảnh feedback
 1. Vào **Tạo ảnh**, chọn **Feedback từ ảnh gốc**.
 2. **Ảnh gốc**: bấm **Chọn ảnh** (trên điện thoại có thể chụp luôn). Bấm vào ảnh để phóng to kiểm tra. Bấm **Đổi ảnh** nếu chọn nhầm.
 3. (Tuỳ chọn) **Tô đồ vật**: tô lên sản phẩm để AI giữ đúng sản phẩm, xem mục Bút tô bên dưới.
-4. **Prompt mẫu**: chọn một thẻ (ví dụ feedback mỹ phẩm, cầm tay, selfie gương). Bấm **Xem prompt** để đọc nội dung.
+4. **Prompt mẫu**: chọn một thẻ (ví dụ feedback mỹ phẩm, cầm tay, selfie gương). Bấm ngôi sao để mẫu hay dùng hiện đầu tiên. Quản trị viên thêm và sửa mẫu ở **Quản trị** → **Prompt mẫu** (`/settings/prompts`).
 5. **Ghi chú thêm** (tuỳ chọn): ví dụ "người dùng nữ 25-30 tuổi, bối cảnh văn phòng".
 6. **Số lượng**: bấm chip 1 / 4 / 8 / 12 / 20 hoặc dùng nút cộng trừ.
 7. **Tùy chọn nâng cao** (đang thu gọn, thường không cần mở): tỉ lệ khung (1:1, 4:5, 3:4, 9:16, 16:9), nhà cung cấp (**Tự động** / ChatGPT / Gemini), logo chèn sẵn.
@@ -35,6 +47,7 @@ Ghép ảnh đồ vật với ảnh nhân vật thành ảnh người đang dùn
 1. Vào **Tạo ảnh**, chọn **Ghép UGC**.
 2. **Bước 1 - Ảnh đồ vật**: chọn hoặc chụp ảnh sản phẩm. Bút tô tự mở: tô kín sản phẩm (nên làm, AI nhận đúng vật hơn hẳn). Bỏ qua được.
 3. **Bước 2 - Nhân vật**: chọn một người trong Kho nhân vật, hoặc tải ảnh nhân vật mới (bật **Lưu vào Kho** để lần sau dùng lại).
+   Kho có sẵn 6 nhân vật mẫu (2 nam, 4 nữ: ảnh dáng toàn thân và ảnh chân dung nhiều góc) để dùng ngay; thêm nhân vật riêng của bạn bất cứ lúc nào.
 4. **Bước 3 - Mô tả**: viết ảnh tạo ra sẽ như thế nào, hoặc bấm chip gợi ý (cầm trên tay, đang dùng, mở hộp, selfie gương, ngoài trời...). Chọn **Prompt mẫu**, số lượng, tỉ lệ khung.
 5. Bấm **Tạo N ảnh**.
 
@@ -81,7 +94,7 @@ Ghép ảnh đồ vật với ảnh nhân vật thành ảnh người đang dùn
 
 ## Chèn logo
 
-Logo được đặt vào một ô của lưới 6x6 trên ảnh (6 hàng x 6 cột), với độ đậm (độ mờ) quản trị viên đặt sẵn.
+Logo được đặt ở vị trí và độ đậm (độ mờ) quản trị viên đặt sẵn trong **Kho → Logo**. Vị trí đặt tự do: kéo logo tới bất kỳ đâu trên ảnh mẫu, bấm vào ảnh để đặt logo ở đó, hoặc dùng **Căn ngang / Căn dọc** (Trái, Giữa, Phải / Trên, Giữa, Dưới). Khi kéo gần, logo tự bắt dính vào giữa một ô, đường giữa 2 ô và chính giữa ảnh (tắt bằng **Bắt dính lưới**). Lưới 6x6 chỉ là đường gióng và là thước đo kích thước logo; logo không bao giờ bị cắt ra ngoài mép ảnh.
 
 1. Chọn một hoặc nhiều ảnh → **Chèn logo** (hoặc menu của ảnh → **Chèn logo**).
 2. Chọn một logo trong **Logo trong Kho**. Ảnh xem trước hiện logo trên ảnh thật.
@@ -91,6 +104,26 @@ Logo được đặt vào một ô của lưới 6x6 trên ảnh (6 hàng x 6 c�
 - **Đổi logo** hoặc **Gỡ logo** bất cứ lúc nào. **Phiên bản (n)** → **Dùng bản này** để chọn bản sẽ hiện và được tải về.
 - Chèn sẵn khi tạo: chọn logo trong **Tùy chọn nâng cao**.
 - Nhân viên chỉ chọn được logo có sẵn. Quản trị viên chỉnh được vị trí ô và độ đậm ngay lúc chèn, và thêm logo mới ở **Kho** → **Logo**.
+
+## Gửi link xem ảnh cho người khác
+
+Gửi một ảnh cho khách hoặc đồng nghiệp xem mà không cần tải ảnh về rồi gửi file.
+
+1. Mở lô → menu của ảnh (hoặc mở ảnh to) → **Tạo link chia sẻ**.
+2. Chọn **Ai được xem**:
+   - **Người có tài khoản**: chỉ người đăng nhập được vào Gen Image của công ty mới xem được.
+   - **Công khai**: ai có link cũng xem được.
+   - **Cần mật khẩu**: người xem phải nhập mật khẩu bạn đặt (ít nhất 8 ký tự). Gửi mật khẩu bằng kênh khác với link (ví dụ link qua Zalo, mật khẩu qua điện thoại).
+3. Chọn **Thời hạn** (mặc định 24 giờ): không hết hạn, 1 giờ, 24 giờ, 7 ngày hoặc **Tuỳ chỉnh** (từ 5 phút đến 365 ngày). Tắt **Cho tải ảnh về** nếu chỉ muốn cho xem.
+4. Bấm **Tạo link** → **Sao chép**, hoặc **Gửi link** trên điện thoại để gửi thẳng qua Zalo, Messenger...
+
+- Người xem thấy một trang chỉ có ảnh (bấm để phóng to) và nút **Tải ảnh** nếu bạn cho tải. Họ không thấy tên lô, người tạo hay bất kỳ thông tin nào khác.
+- Link luôn hiện bản ảnh đang dùng trong Thư viện: chèn logo sau khi gửi thì người xem thấy bản có logo.
+- **Link chia sẻ** (trên menu) liệt kê mọi link bạn đã tạo: chế độ, thời hạn, số lượt xem, lần xem gần nhất. Tại đây có thể sao chép lại, sửa chế độ / mật khẩu / thời hạn, **Thu hồi** (link ngừng hoạt động ngay, dòng vẫn giữ lại với nhãn "Đã thu hồi") hoặc **Xoá** hẳn. Quản trị viên thấy link của cả đội.
+- Đặt mật khẩu mới hoặc đổi chế độ thì người đã mở bằng mật khẩu cũ phải nhập lại.
+- Link hết hạn, bị thu hồi, hoặc ảnh / lô đã bị xoá: người xem chỉ thấy "Link không còn hiệu lực".
+- Nhập sai mật khẩu quá nhiều lần thì trang tạm khoá ô nhập mật khẩu khoảng 15 phút.
+- Chỉ người tạo lô hoặc quản trị viên mới tạo được link cho ảnh của lô đó.
 
 ## Xoá ảnh
 

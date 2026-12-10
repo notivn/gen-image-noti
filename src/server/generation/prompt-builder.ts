@@ -16,6 +16,11 @@ export type ImageRole =
   | "product_crop"
   /** the person of a compose batch */
   | "character"
+  /** the fixed background / location (optional, both modes) */
+  | "background"
+
+/** Reference images per request: the Gemini gateway accepts at most 3 (gateway/gemini/app/config.py). */
+export const MAX_REFERENCE_IMAGES = 3
 
 /** "Tạm dùng" pixel sizes per aspect ratio (Gemini turns them into an aspect sentence). */
 export const GEMINI_SIZES: Record<AspectRatio, string> = {
@@ -148,6 +153,8 @@ export interface PromptInput {
   hasMask: boolean
   /** compose: a person image is sent */
   hasCharacter: boolean
+  /** a background / location image is sent */
+  hasBackground?: boolean
 }
 
 export interface BuiltPrompt {
@@ -158,19 +165,25 @@ export interface BuiltPrompt {
   size?: string
 }
 
-/** Image roles in gateway order (max 3, ugc-compose.md "Gửi cho AI thế nào"). */
+/**
+ * Image roles in gateway order (at most MAX_REFERENCE_IMAGES, ugc-compose.md "Gửi cho AI thế nào"). When a background
+ * would make it 4 (compose + mask + person + background), the product close-up crop is the one left out.
+ */
 export function imageRolesFor(
   mode: GenerationMode,
   hasMask: boolean,
-  hasCharacter: boolean
+  hasCharacter: boolean,
+  hasBackground = false
 ): ImageRole[] {
-  if (mode === "feedback") {
-    return hasMask ? ["product_highlight", "product_crop"] : ["source"]
-  }
   const product: ImageRole[] = hasMask
     ? ["product_highlight", "product_crop"]
-    : ["product"]
-  return hasCharacter ? [...product, "character"] : product
+    : [mode === "feedback" ? "source" : "product"]
+  const roles: ImageRole[] = [...product]
+  if (mode === "compose" && hasCharacter) roles.push("character")
+  if (hasBackground) roles.push("background")
+  if (roles.length > MAX_REFERENCE_IMAGES)
+    roles.splice(roles.indexOf("product_crop"), 1)
+  return roles
 }
 
 function referenceIntro(roles: ImageRole[]): string[] {
@@ -179,32 +192,56 @@ function referenceIntro(roles: ImageRole[]): string[] {
     const n = i + 1
     switch (role) {
       case "source":
-        lines.push(`Image ${n} is the original photo of the product.`)
+        lines.push(
+          `Image ${n} is the original photo of the product; its colors are the product's true colors.`
+        )
         break
       case "product":
-        lines.push(`Image ${n} shows a product.`)
+        lines.push(
+          `Image ${n} shows a product; its colors are the product's true colors.`
+        )
         break
       case "product_highlight":
         lines.push(
-          `Image ${n} shows a product; the exact product is the object outlined/highlighted in red.`
+          `Image ${n} shows a product; the exact product is the object outlined in red. The red outline is only a selection marker and the darkened area around it is not part of the product; the pixels inside the outline show the product's true colors.`
         )
         break
       case "product_crop":
         lines.push(
-          `Image ${n} is a close-up crop of the same product. Ignore everything outside the highlighted area.`
+          `Image ${n} is a close-up crop of the same product with its true, unedited colors. Ignore other objects around it.`
         )
         break
       case "character":
         lines.push(`Image ${n} shows the person.`)
+        break
+      case "background":
+        lines.push(`Image ${n} shows the background location.`)
         break
     }
   })
   return lines
 }
 
+/** Always sent: the product must stay the same item (every template, old or new, gets it). */
+export const PRODUCT_IDENTITY =
+  "Keep the product identical to the reference: same shape, proportions, materials, pattern, logo and text."
+/**
+ * Always sent: every photo of a batch is a separate chat, so the only way they match each other is that each one
+ * copies the reference colors exactly. Scene light may shade the product but not change its color.
+ */
+export const PRODUCT_COLOR =
+  "Color is critical: reproduce the product's exact original colors from the reference (same hue, shade, saturation, brightness and finish) on every part of it. Do not recolor it, do not switch to another color variant, and do not let the scene lighting, white balance, filters or color grading change its color; natural shadows and highlights are fine. The product must look like the very same item in the same color in every photo of this set."
+export const PRODUCT_COLOR_CHECK =
+  "Final check: the product's colors must match the reference image exactly."
+
 /** Full prompt + image plan for one item. Deterministic for the same input. */
 export function buildPrompt(input: PromptInput): BuiltPrompt {
-  const roles = imageRolesFor(input.mode, input.hasMask, input.hasCharacter)
+  const roles = imageRolesFor(
+    input.mode,
+    input.hasMask,
+    input.hasCharacter,
+    input.hasBackground
+  )
   const note = cleanUserText(input.note)
   const scene = cleanUserText(input.scene)
   const body = input.templateBody?.trim() ?? ""
@@ -212,6 +249,7 @@ export function buildPrompt(input: PromptInput): BuiltPrompt {
     ? renderTemplateBody(body, { note, scene, aspect: input.aspect })
     : ""
   const personIdx = roles.indexOf("character") + 1
+  const backgroundIdx = roles.indexOf("background") + 1
 
   const parts: string[] = [...referenceIntro(roles)]
   if (input.mode === "compose") {
@@ -226,10 +264,13 @@ export function buildPrompt(input: PromptInput): BuiltPrompt {
       "Create a new realistic, natural smartphone photo (customer feedback / UGC style) featuring this product."
     )
   }
-  parts.push(
-    "Keep the product identical: same shape, colors, logo, text, proportions."
-  )
-  if (input.hasMask) parts.push("Do not add the red highlight to the output.")
+  if (backgroundIdx > 0)
+    parts.push(
+      `Set the photo in the exact location of image ${backgroundIdx}: keep its layout, furniture, surfaces, colors and lighting; do not invent a different place. Only the camera angle may change slightly.`
+    )
+  parts.push(PRODUCT_IDENTITY, PRODUCT_COLOR)
+  if (input.hasMask)
+    parts.push("Do not add the red outline or the darkening to the output.")
   if (rules) parts.push(rules)
   if (input.variation?.trim())
     parts.push(
@@ -237,6 +278,8 @@ export function buildPrompt(input: PromptInput): BuiltPrompt {
     )
   if (note && !usesPlaceholder(body, "note"))
     parts.push(`Additional notes: ${note}`)
+  // last word before the aspect sentence: template / variation / note may talk about light or mood, never the color
+  parts.push(PRODUCT_COLOR_CHECK)
   if (input.provider === "chatgpt") parts.push(aspectSentence(input.aspect))
 
   const prompt = parts.join("\n")

@@ -32,6 +32,30 @@ const securityHeaders = [
   },
 ]
 
+// Public share-link pages /s/<token> (+ /s/<token>/image): never indexed, never send the token in a Referer (not even
+// same-origin), a CSP without the app's broader allowances (no base URI, no frames, nothing but this origin).
+// Listed AFTER the global headers: for the same key the later entry wins (.agents/references/share-links.md).
+const shareCsp = [
+  "default-src 'none'",
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self' data:",
+  "connect-src 'self'",
+  "manifest-src 'self'",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join("; ")
+
+const shareHeaders = [
+  { key: "Referrer-Policy", value: "no-referrer" },
+  { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive, nosnippet" },
+  { key: "Content-Security-Policy", value: shareCsp },
+  { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+]
+
 const nextConfig: NextConfig = {
   output: "standalone",
   // Dev only: parallel agents/worktrees can build into their own folder (NEXT_DIST_DIR=.next-<name>)
@@ -49,7 +73,10 @@ const nextConfig: NextConfig = {
     serverActions: { bodySizeLimit: "1mb" },
   },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }]
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      { source: "/s/:path*", headers: shareHeaders },
+    ]
   },
 }
 

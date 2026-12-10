@@ -1,5 +1,5 @@
 // Stored files and the reusable resources built on them (architecture.md §4, §6): assets (every file on the media
-// volume), characters, logo presets.
+// volume), characters, backgrounds, logo presets.
 import { sql } from "drizzle-orm"
 import {
   bigint,
@@ -85,6 +85,122 @@ export const characters = pgTable(
   ]
 )
 
+/**
+ * Catalog of character labels (Kho -> Nhân vật -> Quản lý nhãn). characters.tags stores the names; a tag typed on a
+ * character joins the catalog, renaming / deleting a catalog tag rewrites the characters that use it.
+ */
+export const characterTags = pgTable(
+  "character_tags",
+  {
+    id: pkId(),
+    name: text("name").notNull(),
+    createdBy: text("created_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("character_tags_name_uq").on(sql`lower(${t.name})`)]
+)
+
+/**
+ * Sample photos (poses) of a character. Every item of a batch picks one (runner: seeded shuffle by batch, so poses
+ * spread evenly and a retry keeps its pose). Position 0 is the cover, mirrored in characters.asset_id.
+ */
+export const characterImages = pgTable(
+  "character_images",
+  {
+    id: pkId(),
+    characterId: uuid("character_id")
+      .notNull()
+      .references(() => characters.id, { onDelete: "cascade" }),
+    assetId: uuid("asset_id")
+      .notNull()
+      .references(() => assets.id),
+    position: integer("position").notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("character_images_character_asset_uq").on(
+      t.characterId,
+      t.assetId
+    ),
+    index("character_images_character_idx").on(t.characterId, t.position),
+    index("character_images_asset_idx").on(t.assetId),
+  ]
+)
+
+/**
+ * Reusable fixed backgrounds / locations (Kho -> Nền): the scene the product and the person are placed into. Same shape
+ * as characters: 1-12 photos (angles of the same place, one picked per item), labels from background_tags.
+ */
+export const backgrounds = pgTable(
+  "backgrounds",
+  {
+    id: pkId(),
+    name: text("name").notNull(),
+    /** labels from the catalog: phòng khách, văn phòng, ngoài trời... */
+    tags: text("tags")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    /** cover photo = background_images position 0 */
+    assetId: uuid("asset_id")
+      .notNull()
+      .references(() => assets.id),
+    createdBy: text("created_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    hidden: boolean("hidden").notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("backgrounds_asset_idx").on(t.assetId),
+    index("backgrounds_created_by_idx").on(t.createdBy),
+    index("backgrounds_visible_idx")
+      .on(t.createdAt.desc())
+      .where(sql`${t.hidden} = false`),
+  ]
+)
+
+/** Catalog of background labels (Kho -> Nền -> Quản lý nhãn), like character_tags. */
+export const backgroundTags = pgTable(
+  "background_tags",
+  {
+    id: pkId(),
+    name: text("name").notNull(),
+    createdBy: text("created_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("background_tags_name_uq").on(sql`lower(${t.name})`)]
+)
+
+/** Photos of a background (position 0 = cover, mirrored in backgrounds.asset_id); each item of a batch picks one. */
+export const backgroundImages = pgTable(
+  "background_images",
+  {
+    id: pkId(),
+    backgroundId: uuid("background_id")
+      .notNull()
+      .references(() => backgrounds.id, { onDelete: "cascade" }),
+    assetId: uuid("asset_id")
+      .notNull()
+      .references(() => assets.id),
+    position: integer("position").notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("background_images_background_asset_uq").on(
+      t.backgroundId,
+      t.assetId
+    ),
+    index("background_images_background_idx").on(t.backgroundId, t.position),
+    index("background_images_asset_idx").on(t.assetId),
+  ]
+)
+
 /** Logo placement presets on the 6x6 grid (product.md §4.5, src/lib/logo-grid.ts). */
 export const logoPresets = pgTable(
   "logo_presets",
@@ -96,6 +212,9 @@ export const logoPresets = pgTable(
       .references(() => assets.id),
     cellRow: integer("cell_row").notNull().default(5),
     cellCol: integer("cell_col").notNull().default(5),
+    /** free logo center, fraction of the image (0..1); null = centered in cell (cell_row, cell_col) */
+    posX: numeric("pos_x", { precision: 5, scale: 4, mode: "number" }),
+    posY: numeric("pos_y", { precision: 5, scale: 4, mode: "number" }),
     /** 0..1 */
     opacity: numeric("opacity", { precision: 4, scale: 3, mode: "number" })
       .notNull()
@@ -119,6 +238,10 @@ export const logoPresets = pgTable(
     check(
       "logo_presets_cell_chk",
       sql`${t.cellRow} between 0 and 5 and ${t.cellCol} between 0 and 5`
+    ),
+    check(
+      "logo_presets_pos_chk",
+      sql`(${t.posX} is null and ${t.posY} is null) or (${t.posX} between 0 and 1 and ${t.posY} between 0 and 1)`
     ),
     check("logo_presets_opacity_chk", sql`${t.opacity} between 0 and 1`),
     check("logo_presets_scale_chk", sql`${t.scale} between 0.1 and 1`),

@@ -106,6 +106,7 @@ describe("processGeneratedImage", () => {
       raw,
       provider: "chatgpt",
       watermarkRemoval: true,
+      synthidRemoval: false,
       exif: exifOpts(),
     })
 
@@ -163,6 +164,7 @@ describe("processGeneratedImage", () => {
       raw: await providerPng(512, 512),
       provider: "chatgpt",
       watermarkRemoval: false,
+      synthidRemoval: false,
       exif: exifOpts({ sequence: 3 }),
     })
     const meta = await sharp(out.jpg.buffer).metadata()
@@ -175,6 +177,7 @@ describe("processGeneratedImage", () => {
       raw: await rgbaToPng(texturedRgba(1000, 750), 1000, 750),
       provider: "chatgpt",
       watermarkRemoval: false,
+      synthidRemoval: false,
       exif: exifOpts(),
     })
     const meta = await sharp(out.jpg.buffer).metadata()
@@ -194,6 +197,7 @@ describe("processGeneratedImage", () => {
       raw,
       provider: "gemini",
       watermarkRemoval: true,
+      synthidRemoval: false,
       exif: exifOpts(),
     })
     expect(out.watermark).toMatchObject({ applied: true, removed: true })
@@ -203,6 +207,7 @@ describe("processGeneratedImage", () => {
       raw,
       provider: "gemini",
       watermarkRemoval: false,
+      synthidRemoval: false,
       exif: exifOpts(),
     })
     expect(disabled.watermark.applied).toBe(false)
@@ -217,6 +222,7 @@ describe("processGeneratedImage", () => {
           raw,
           provider: "chatgpt",
           watermarkRemoval: false,
+          synthidRemoval: false,
           exif: exifOpts({ seed: 99, sequence: k, devices: [] }),
         })
       )
@@ -243,12 +249,14 @@ describe("processGeneratedImage", () => {
       raw,
       provider: "chatgpt",
       watermarkRemoval: false,
+      synthidRemoval: false,
       exif: exifOpts({ sequence: 5 }),
     })
     const b = await processGeneratedImage({
       raw,
       provider: "chatgpt",
       watermarkRemoval: false,
+      synthidRemoval: false,
       exif: exifOpts({ sequence: 5 }),
     })
     expect(a.exif).toEqual(b.exif)
@@ -261,6 +269,7 @@ describe("processGeneratedImage", () => {
         raw: Buffer.from("nope"),
         provider: "chatgpt",
         watermarkRemoval: false,
+        synthidRemoval: false,
         exif: exifOpts(),
       })
     ).rejects.toMatchObject({

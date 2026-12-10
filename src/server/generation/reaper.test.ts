@@ -17,6 +17,7 @@ import {
   reapGenerationItems,
   type ReaperDeps,
 } from "./reaper"
+import { HEARTBEAT_STALE_MS } from "./liveness"
 import { MAX_ATTEMPTS, STALE_AFTER_MS } from "./runner"
 import { generationFixtures } from "./test-helpers"
 
@@ -116,6 +117,34 @@ describe.skipIf(!hasDb)("reapGenerationItems (DB)", () => {
     await reapGenerationItems(deps)
     expect((await item(id)).status).toBe("generating")
     expect(sent.map((s) => s.itemId)).not.toContain(id)
+  })
+
+  it("a recent item whose heartbeat stopped (worker restarted) is re-queued; a live one is not", async () => {
+    reset()
+    const b = await batch(2)
+    const [dead, alive] = b.itemIds as [string, string]
+    const threeMinAgo = new Date(Date.now() - HEARTBEAT_STALE_MS - 60_000)
+    await setItem(dead, {
+      status: "generating",
+      startedAt: threeMinAgo,
+      heartbeatAt: threeMinAgo,
+      attempts: 1,
+    })
+    await setItem(alive, {
+      status: "processing",
+      startedAt: threeMinAgo,
+      heartbeatAt: new Date(),
+      attempts: 1,
+    })
+    await reapGenerationItems(deps)
+    expect(await item(dead)).toMatchObject({
+      status: "queued",
+      startedAt: null,
+      heartbeatAt: null,
+    })
+    expect(sent.map((s) => s.itemId)).toContain(dead)
+    expect((await item(alive)).status).toBe("processing")
+    expect(sent.map((s) => s.itemId)).not.toContain(alive)
   })
 
   it("past MAX_ATTEMPTS the abandoned item fails; in a cancelled batch it is cancelled", async () => {

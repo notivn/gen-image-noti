@@ -1,7 +1,9 @@
 // Builds the reference images sent with a UGC compose request (see
 // .agents/references/ugc-compose.md): `product_highlight.jpg` (object outlined
-// in thick red + 25% red tint, outside slightly darkened and blurred) and
-// `product_crop.jpg` (mask bounding box + 10% margin, original pixels).
+// in thick red, its own pixels untouched so the AI sees its true colors;
+// outside slightly darkened and blurred) and `product_crop.jpg` (mask bounding
+// box + 10% margin, original pixels). The object is never tinted: a red tint
+// made the AI shift the product color (all photos of a batch must match it).
 // Both are JPEG q90 (no alpha) with the long edge capped at REF_MAX_EDGE: a
 // full-resolution PNG of a phone photo can pass the gateways' 10 MB/image
 // limit (Gemini answers 413 and the item fails for good).
@@ -19,7 +21,6 @@ export type ProductRefs = {
 }
 
 const RED: readonly [number, number, number] = [235, 28, 36]
-const TINT = 0.25
 const OUTSIDE_DARKEN = 0.65
 const MAX_INPUT_PIXELS = 268_402_689
 /** long edge of the reference images sent to the AI (more is never needed for a reference) */
@@ -165,10 +166,9 @@ export async function buildProductRefs(
     const inside = (m.data[p] ?? 0) >= 128
     const ring = !inside && (dilated[p] ?? 0) >= 128
     for (let c = 0; c < 3; c++) {
-      const red = RED[c] ?? 0
       let v: number
-      if (inside) v = (base.data[i + c] ?? 0) * (1 - TINT) + red * TINT
-      else if (ring) v = red
+      if (inside) v = base.data[i + c] ?? 0
+      else if (ring) v = RED[c] ?? 0
       else v = (blurred[i + c] ?? 0) * OUTSIDE_DARKEN
       out[i + c] = Math.round(v)
     }

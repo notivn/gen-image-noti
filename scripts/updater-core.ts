@@ -53,10 +53,11 @@ export const APP_VERSION_ENV = "APP_BUILD_VERSION"
 /** image repositories derived from APP_IMAGE (compose: ${APP_IMAGE}-updater, ${APP_IMAGE}-gateway-<name>) */
 export const updaterImageOf = (image: string) => `${image}-updater`
 
-/** compose profile -> service + image suffix of the two AI gateways (docker-compose.yml) */
+/** compose profile -> service + image suffix of the gateways (docker-compose.yml); raiw = SynthID removal, GPU hosts only */
 export const GATEWAYS = {
   "chatgpt-gateway": { service: "chatgpt-gateway", suffix: "-gateway-chatgpt" },
   "gemini-gateway": { service: "gemini-gateway", suffix: "-gateway-gemini" },
+  "raiw-gateway": { service: "raiw-gateway", suffix: "-gateway-raiw" },
 } as const
 export type GatewayProfile = keyof typeof GATEWAYS
 export const GATEWAY_PROFILES = Object.keys(GATEWAYS) as GatewayProfile[]

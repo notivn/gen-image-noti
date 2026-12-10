@@ -35,6 +35,7 @@ describe("pipeline benchmark", () => {
         raw,
         provider: "gemini",
         watermarkRemoval: true,
+        synthidRemoval: false,
         logo: {
           png: logo,
           placement: { ...DEFAULT_LOGO_PLACEMENT, opacity: 0.6 },

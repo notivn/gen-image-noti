@@ -21,6 +21,8 @@ export function logoOverlayBox(
   const rect = computeLogoRect(image.width, image.height, {
     row: placement.row,
     col: placement.col,
+    x: placement.x,
+    y: placement.y,
     scale: placement.scale,
     padding: placement.padding,
     logoW: Math.max(1, logo.width),

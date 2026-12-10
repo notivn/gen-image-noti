@@ -1,5 +1,6 @@
-// POST /assets/upload (multipart: file, kind=character|logo) - Kho uploads. Server actions are capped at 1 MB, phone
-// photos are not, so files come through this route handler. Characters: any signed-in user (open-questions.md #4),
+// POST /assets/upload (multipart: file, kind=character|background|logo) - Kho uploads. Server actions are capped at
+// 1 MB, phone photos are not, so files come through this route handler. Characters / backgrounds: any signed-in user
+// (open-questions.md #4),
 // sanitized like every upload (metadata stripped, max edge from settings). Logos: admins only, PNG/WebP/SVG -> trimmed
 // PNG with alpha. Returns {assetId, width, height}; the preset / character row is created by a server action after.
 // Always Cache-Control: no-store. (Lives under /assets because src/app/api/uploads belongs to the studio feature.)
@@ -50,7 +51,10 @@ export async function POST(req: Request) {
   }
   const kind = form.get("kind")
   const file = form.get("file")
-  if ((kind !== "character" && kind !== "logo") || !(file instanceof File))
+  if (
+    (kind !== "character" && kind !== "background" && kind !== "logo") ||
+    !(file instanceof File)
+  )
     return error("invalid_image", 400)
   if (kind === "logo" && user.role !== "admin") return error("forbidden", 403)
 
@@ -74,7 +78,7 @@ export async function POST(req: Request) {
     const clean = await sanitizeUpload(bytes, { maxEdge: maxUploadEdge })
     const asset = await saveAsset({
       buffer: clean.buffer,
-      kind: "character",
+      kind,
       mime: clean.mime,
       width: clean.width,
       height: clean.height,

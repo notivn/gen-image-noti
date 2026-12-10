@@ -6,6 +6,7 @@ const valid = {
   jpgQuality: 95,
   keepMaster: true,
   watermarkRemoval: true,
+  synthidRemoval: false,
   exifDaysBack: 30,
   maxUploadEdge: 4096,
   retentionDays: null,

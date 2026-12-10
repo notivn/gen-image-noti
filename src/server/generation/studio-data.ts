@@ -1,9 +1,9 @@
 // Read model of the /studio page: prompt templates (with what the form needs: defaults, variation count, prompt
-// body for "Xem prompt"), characters and logo presets of the Kho, AI-account availability for the estimate / empty
+// body for "Xem prompt"), characters, backgrounds and logo presets of the Kho, AI-account availability for the estimate / empty
 // states, and the upload size limit. No secrets (accounts are only counted). Framework-free.
 // Also the "Tạo lại với cài đặt này" pre-fill (/studio?from=<batchId>): an old batch's settings and input files, with
 // the library's visibility rules and the same reuse rules as createBatch (uploads belong to their uploader).
-import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm"
 
 import { db } from "@/server/db"
 import type {
@@ -15,16 +15,21 @@ import type {
 import {
   aiAccounts,
   assets,
+  backgroundImages,
+  backgrounds,
+  characterImages,
   characters,
   generationBatches,
   logoPresets,
   promptTemplates,
 } from "@/server/db/schema"
 import { findVisibleBatch } from "@/server/services/library"
+import { listStarredTemplateIds } from "@/server/services/template-stars"
 import { getSetting } from "@/server/settings/app-settings"
 
 import { listUsableAccounts } from "./scheduler"
-import { ensurePromptTemplatesSeeded } from "@/server/seed/prompt-templates"
+import { ensureCharactersSeeded } from "@/server/seed/characters-seed"
+import { ensureAllPromptTemplatesSeeded } from "@/server/seed/prompt-library-seed"
 
 export interface StudioTemplate {
   id: string
@@ -35,11 +40,15 @@ export interface StudioTemplate {
   /** non-empty variation lines (English, shown in "Xem prompt") */
   variations: string[]
   variationCount: number
+  /** labels (giới tính, ngành hàng, cách dùng): the picker filters by them */
+  tags: string[]
   defaultCount: number
   defaultAspect: AspectRatio
   providerPref: ProviderPref
   previewAssetId: string | null
   active: boolean
+  /** the viewer starred it: listed first in the picker */
+  starred: boolean
 }
 
 export interface StudioCharacter {
@@ -49,7 +58,13 @@ export interface StudioCharacter {
   assetId: string
   width: number | null
   height: number | null
+  /** sample photos (poses), cover first; each image of a batch picks one */
+  imageIds: string[]
+  imageCount: number
 }
+
+/** A background of the Kho: same shape as a character (photos = angles of the place). */
+export type StudioBackground = StudioCharacter
 
 export interface StudioLogo {
   id: string
@@ -68,17 +83,23 @@ export interface StudioAccounts {
 export interface StudioData {
   templates: StudioTemplate[]
   characters: StudioCharacter[]
+  backgrounds: StudioBackground[]
   logos: StudioLogo[]
   accounts: StudioAccounts
   maxUploadEdge: number
+  /** image_processing.synthidRemoval: the summary says whether invisible watermarks are processed */
+  synthidRemoval: boolean
 }
 
 export async function getStudioData(viewer: {
+  id: string
   role: "admin" | "staff"
 }): Promise<StudioData> {
   // first visit straight to /studio on a fresh install: make sure the starter templates exist (no-op afterwards)
-  await ensurePromptTemplatesSeeded()
-  const [templates, chars, logos, enabled, usable, settings] =
+  await ensureAllPromptTemplatesSeeded()
+  // the 6 starter characters of a fresh install (never throws)
+  await ensureCharactersSeeded()
+  const [templates, chars, bgs, logos, enabled, usable, settings, starred] =
     await Promise.all([
       db
         .select({
@@ -88,6 +109,7 @@ export async function getStudioData(viewer: {
           description: promptTemplates.description,
           body: promptTemplates.body,
           variations: promptTemplates.variations,
+          tags: promptTemplates.tags,
           defaultCount: promptTemplates.defaultCount,
           defaultAspect: promptTemplates.defaultAspect,
           providerPref: promptTemplates.providerPref,
@@ -111,11 +133,34 @@ export async function getStudioData(viewer: {
           assetId: characters.assetId,
           width: assets.width,
           height: assets.height,
+          imageIds: sql<
+            string[]
+          >`array(select ci.asset_id::text from ${characterImages} ci
+            join ${assets} a2 on a2.id = ci.asset_id and a2.deleted_at is null
+            where ci.character_id = "characters"."id" order by ci.position, ci.created_at)`,
         })
         .from(characters)
         .innerJoin(assets, eq(assets.id, characters.assetId))
         .where(eq(characters.hidden, false))
         .orderBy(desc(characters.createdAt)),
+      db
+        .select({
+          id: backgrounds.id,
+          name: backgrounds.name,
+          tags: backgrounds.tags,
+          assetId: backgrounds.assetId,
+          width: assets.width,
+          height: assets.height,
+          imageIds: sql<
+            string[]
+          >`array(select gi.asset_id::text from ${backgroundImages} gi
+            join ${assets} a2 on a2.id = gi.asset_id and a2.deleted_at is null
+            where gi.background_id = "backgrounds"."id" order by gi.position, gi.created_at)`,
+        })
+        .from(backgrounds)
+        .innerJoin(assets, eq(assets.id, backgrounds.assetId))
+        .where(eq(backgrounds.hidden, false))
+        .orderBy(desc(backgrounds.createdAt)),
       db
         .select({
           id: logoPresets.id,
@@ -131,29 +176,41 @@ export async function getStudioData(viewer: {
         .where(and(eq(aiAccounts.enabled, true))),
       listUsableAccounts("auto"),
       getSetting("image_processing"),
+      listStarredTemplateIds(viewer.id),
     ])
 
+  const withImages = (rows: typeof chars) =>
+    rows.map(({ imageIds, ...c }) => {
+      const ids = imageIds?.length ? imageIds : [c.assetId]
+      return { ...c, imageIds: ids, imageCount: ids.length }
+    })
   const count = (rows: { provider: string }[]) => ({
     chatgpt: rows.filter((r) => r.provider === "chatgpt").length,
     gemini: rows.filter((r) => r.provider === "gemini").length,
   })
 
   return {
-    templates: templates.map(({ variations, ...r }) => {
-      const lines = variations.map((v) => v.trim()).filter(Boolean)
-      return {
-        ...r,
-        mode: r.mode as GenerationMode,
-        defaultAspect: r.defaultAspect as AspectRatio,
-        providerPref: r.providerPref as ProviderPref,
-        variations: lines,
-        variationCount: lines.length,
-      }
-    }),
-    characters: chars,
+    // starred first (stable: keeps active / sort / name order inside each group)
+    templates: templates
+      .map(({ variations, ...r }) => {
+        const lines = variations.map((v) => v.trim()).filter(Boolean)
+        return {
+          ...r,
+          mode: r.mode as GenerationMode,
+          defaultAspect: r.defaultAspect as AspectRatio,
+          providerPref: r.providerPref as ProviderPref,
+          variations: lines,
+          variationCount: lines.length,
+          starred: starred.has(r.id),
+        }
+      })
+      .sort((a, b) => Number(b.starred) - Number(a.starred)),
+    characters: withImages(chars),
+    backgrounds: withImages(bgs),
     logos,
     accounts: { configured: count(enabled), usable: count(usable) },
     maxUploadEdge: settings.maxUploadEdge,
+    synthidRemoval: settings.synthidRemoval,
   }
 }
 
@@ -175,9 +232,12 @@ export type PrefillCharacter =
   | { kind: "upload"; image: PrefillImage }
   | null
 
+/** Same choice for the optional background (null = none). */
+export type PrefillBackground = PrefillCharacter
+
 /** What could not be restored (the form shows one short note per entry). */
 export type PrefillMissing =
-  "photo" | "mask" | "character" | "template" | "logo"
+  "photo" | "mask" | "character" | "background" | "template" | "logo"
 
 export interface StudioBatchPrefill {
   batchId: string
@@ -193,6 +253,7 @@ export interface StudioBatchPrefill {
   image: PrefillImage | null
   mask: { assetId: string; url: string } | null
   character: PrefillCharacter
+  background: PrefillBackground
   missing: PrefillMissing[]
 }
 
@@ -206,7 +267,7 @@ const mediaUrl = (id: string) => `/api/media/${id}`
 export async function getStudioPrefill(
   viewer: { id: string; role: "admin" | "staff" },
   batchId: string,
-  data: Pick<StudioData, "templates" | "characters" | "logos">
+  data: Pick<StudioData, "templates" | "characters" | "backgrounds" | "logos">
 ): Promise<StudioBatchPrefill | null> {
   const visible = await findVisibleBatch(viewer, batchId)
   if (!visible) return null
@@ -224,6 +285,7 @@ export async function getStudioPrefill(
       productAssetId: generationBatches.productAssetId,
       maskAssetId: generationBatches.productMaskAssetId,
       characterId: generationBatches.characterId,
+      backgroundId: generationBatches.backgroundId,
     })
     .from(generationBatches)
     .where(eq(generationBatches.id, batchId))
@@ -247,11 +309,25 @@ export async function getStudioPrefill(
           .limit(1)
       : []
 
+  const [background] = b.backgroundId
+    ? await db
+        .select({
+          id: backgrounds.id,
+          hidden: backgrounds.hidden,
+          createdBy: backgrounds.createdBy,
+          assetId: backgrounds.assetId,
+        })
+        .from(backgrounds)
+        .where(eq(backgrounds.id, b.backgroundId))
+        .limit(1)
+    : []
+
   const photoId = compose ? b.productAssetId : b.sourceAssetId
   const ids = [
     photoId,
     b.maskAssetId,
     character?.hidden ? character.assetId : null,
+    background?.hidden ? background.assetId : null,
   ].filter((x): x is string => !!x)
   const rows = ids.length
     ? await db
@@ -317,6 +393,27 @@ export async function getStudioPrefill(
     missing.push("character")
   }
 
+  let pickedBackground: PrefillBackground = null
+  if (b.backgroundId) {
+    if (background && !background.hidden) {
+      if (data.backgrounds.some((g) => g.id === background.id))
+        pickedBackground = { kind: "library", id: background.id }
+    } else if (background) {
+      const row = usable(background.assetId, ["background"])
+      if (row)
+        pickedBackground = {
+          kind: "upload",
+          image: {
+            assetId: row.id,
+            width: row.width,
+            height: row.height,
+            url: mediaUrl(row.id),
+          },
+        }
+    }
+    if (!pickedBackground) missing.push("background")
+  }
+
   const tpl = b.templateId
     ? data.templates.find((t) => t.id === b.templateId)
     : undefined
@@ -344,6 +441,7 @@ export async function getStudioPrefill(
     image,
     mask,
     character: pickedCharacter,
+    background: pickedBackground,
     missing,
   }
 }

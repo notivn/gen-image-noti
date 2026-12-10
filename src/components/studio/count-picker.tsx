@@ -40,7 +40,8 @@ export function CountPicker({
     setDraft(null)
   }
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
+    // from lg the picker sits in the narrow settings panel: stepper above the quick chips
+    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4 lg:flex-col lg:items-start lg:gap-3">
       <div className="flex items-center gap-2">
         <Button
           type="button"

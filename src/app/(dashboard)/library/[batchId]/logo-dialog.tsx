@@ -1,7 +1,8 @@
 "use client"
 // "Chèn logo" after generation (product.md §4.5): pick a logo preset of the Kho, preview it on the real image (the
 // overlay uses computeLogoRect on the real image size, the same rect the server composites), apply = new output
-// version rendered from the master. Admins may move the logo to another cell / change its opacity for this render.
+// version rendered from the master. Admins may move the logo anywhere (drag / tap / arrow keys, snapping to the grid and
+// the image middle; the same LogoMoveLayer as the Kho editor) and change its opacity for this render.
 import * as React from "react"
 import Link from "next/link"
 import { Stamp01Icon } from "@hugeicons/core-free-icons"
@@ -9,6 +10,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { cn } from "cn"
 
 import { ToneBadge } from "@/components/app"
+import { LogoMoveLayer } from "@/components/assets/logo-placement"
 import { mediaSrc } from "@/components/library/batch-poll"
 import { logoOverlayBox } from "@/components/library/logo-overlay"
 import { Button } from "@/components/ui/button"
@@ -25,11 +27,25 @@ import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { common } from "@/lib/i18n/vi/common"
 import { library as t } from "@/lib/i18n/vi/library"
-import { LOGO_GRID_SIZE, type LogoPlacement } from "@/lib/logo-grid"
+import { assets as tAssets } from "@/lib/i18n/vi/assets"
+import {
+  computeLogoRect,
+  logoCenter,
+  nearestCell,
+  positionArea,
+  type LogoPlacement,
+} from "@/lib/logo-grid"
 
 import type { BatchItemView, LogoPresetOption } from "./types"
 
-type Override = Pick<LogoPlacement, "row" | "col" | "opacity">
+type Override = { x: number; y: number; opacity: number }
+
+/** "Dưới phải", "Chính giữa"... of a placement (free center or cell center). */
+function positionLabel(p: LogoPlacement): string {
+  const c = logoCenter(p)
+  const a = positionArea(c.x, c.y)
+  return tAssets.logos.positionName(a.v, a.h)
+}
 
 function useNaturalSize(
   known: { width: number | null; height: number | null } | null
@@ -56,13 +72,13 @@ function LogoPreview({
   preset,
   placement,
   adjusting,
-  onPickCell,
+  onMove,
 }: {
   item: BatchItemView
   preset: LogoPresetOption | null
   placement: LogoPlacement | null
   adjusting: boolean
-  onPickCell: (row: number, col: number) => void
+  onMove: (center: { x: number; y: number }) => void
 }) {
   // always preview on the plain image (the current one may already carry a logo)
   const plainThumb =
@@ -107,40 +123,23 @@ function LogoPreview({
             }
           />
         )}
-        {adjusting && (
-          <div
-            className="absolute inset-0 grid"
-            style={{
-              gridTemplateColumns: `repeat(${LOGO_GRID_SIZE}, 1fr)`,
-              gridTemplateRows: `repeat(${LOGO_GRID_SIZE}, 1fr)`,
-            }}
-          >
-            {Array.from({ length: LOGO_GRID_SIZE * LOGO_GRID_SIZE }).map(
-              (_, i) => {
-                const row = Math.floor(i / LOGO_GRID_SIZE)
-                const col = i % LOGO_GRID_SIZE
-                const active = placement?.row === row && placement?.col === col
-                return (
-                  <button
-                    key={i}
-                    type="button"
-                    aria-label={t.logo.pickCell(row, col)}
-                    aria-pressed={active}
-                    onClick={() => onPickCell(row, col)}
-                    className={cn(
-                      "border border-white/40 transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset",
-                      active ? "bg-brand-red/25" : "hover:bg-white/15"
-                    )}
-                  />
-                )
-              }
-            )}
-          </div>
+        {adjusting && placement && image.size && logo.size && (
+          <LogoMoveLayer
+            image={image.size}
+            rect={computeLogoRect(image.size.width, image.size.height, {
+              ...placement,
+              logoW: Math.max(1, logo.size.width),
+              logoH: Math.max(1, logo.size.height),
+            })}
+            onMove={onMove}
+            showGrid
+            snap
+          />
         )}
       </div>
       <figcaption className="text-xs text-muted-foreground">
         {t.logo.previewLabel}
-        {placement && ` · ${t.logo.cellLabel(placement.row, placement.col)}`}
+        {placement && ` · ${positionLabel(placement)}`}
       </figcaption>
     </figure>
   )
@@ -170,7 +169,12 @@ export function LogoDialog({
   const [pending, setPending] = React.useState(false)
   const preset = presets.find((p) => p.id === presetId) ?? null
   const placement: LogoPlacement | null = preset
-    ? { ...preset.placement, ...(adjusting && override ? override : {}) }
+    ? {
+        ...preset.placement,
+        ...(adjusting && override
+          ? { ...override, ...nearestCell(override.x, override.y) }
+          : {}),
+      }
     : null
   const first = items[0]
 
@@ -226,10 +230,10 @@ export function LogoDialog({
                   preset={preset}
                   placement={placement}
                   adjusting={isAdmin && adjusting}
-                  onPickCell={(row, col) =>
+                  onMove={({ x, y }) =>
                     setOverride((o) => ({
-                      row,
-                      col,
+                      x,
+                      y,
                       opacity: o?.opacity ?? preset?.placement.opacity ?? 1,
                     }))
                   }
@@ -271,7 +275,7 @@ export function LogoDialog({
                           {p.name}
                         </span>
                         <span className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
-                          {t.logo.cellLabel(p.placement.row, p.placement.col)}
+                          {positionLabel(p.placement)}
                           {p.isDefault && (
                             <ToneBadge tone="info" className="h-5 text-[11px]">
                               {t.logo.defaultBadge}
@@ -325,8 +329,7 @@ export function LogoDialog({
                           value={Math.round((placement?.opacity ?? 1) * 100)}
                           onChange={(e) =>
                             setOverride((o) => ({
-                              row: o?.row ?? preset.placement.row,
-                              col: o?.col ?? preset.placement.col,
+                              ...(o ?? logoCenter(preset.placement)),
                               opacity: Number(e.target.value) / 100,
                             }))
                           }

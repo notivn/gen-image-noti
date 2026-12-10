@@ -17,7 +17,7 @@ export class UploadFailure extends Error {
 
 export function uploadKhoFile(
   file: File,
-  kind: "character" | "logo",
+  kind: "character" | "background" | "logo",
   onProgress?: (percent: number) => void,
   signal?: AbortSignal
 ): Promise<UploadedAsset> {

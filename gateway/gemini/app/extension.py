@@ -88,4 +88,16 @@ async def push_cookies(body: CookiePayload) -> dict:
     provider = registry.get("gemini")
     result["gemini_ready"] = bool(provider and provider.ready)
     result["models"] = provider.list_models() if provider else []
+    # GEN-IMAGE PATCH (2026-12-10): psid trung mot tai khoan trong
+    # /admin/api/gemini-accounts -> cap nhat cookie + ket noi lai tai khoan do (ngoai
+    # luong cu o tren). Tra id tai khoan (null = khong trung), khong tra cookie.
+    from .accounts import manager as gemini_accounts
+
+    try:
+        result["gemini_account"] = await gemini_accounts.apply_extension_cookies(
+            psid, (body.secure_1psidts or "").strip()
+        )
+    except Exception as exc:
+        logger.warning("[ext] cap nhat tai khoan Gemini loi: %s", type(exc).__name__)
+        result["gemini_account"] = None
     return result

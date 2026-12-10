@@ -117,6 +117,46 @@ services:
       # The entrypoint runs `uv sync` on first start.
       start_period: 120s
 
+  raiw-gateway:
+    profiles: ["raiw-gateway"]
+    build:
+      context: ./gateway/raiw
+    image: gen-image-raiw-gateway:local
+    restart: unless-stopped
+    logging: *gateway-logging
+    environment:
+      TZ: ${TZ:-Asia/Ho_Chi_Minh}
+      RAIW_API_KEY: ${RAIW_GATEWAY_API_KEY:-}
+      RAIW_BACKEND: ${RAIW_BACKEND:-qwen-zimage}
+      RAIW_TIMEOUT: ${RAIW_TIMEOUT:-300}
+      RAIW_PRELOAD: ${RAIW_PRELOAD:-0}
+    volumes:
+      - raiw_gateway_cache:/app/cache
+    ports:
+      - "127.0.0.1:${RAIW_GATEWAY_HOST_PORT:-44454}:8000"
+    networks:
+      - ai
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
+    # GPU memory + model weights + processing: needs more than other gateways
+    mem_limit: ${RAIW_GATEWAY_MEM_LIMIT:-8g}
+    # NVIDIA GPU required (install nvidia-container-toolkit on the host)
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      # Model download + loading on first start can take minutes
+      start_period: 300s
+
 networks:
   # Internal gateway network: only web + worker (declared in the main compose file)
   # and the gateways join it. NOT `internal: true` - gateways must reach Google/OpenAI.
@@ -125,3 +165,4 @@ networks:
 volumes:
   gemini_gateway_data:
   chatgpt_gateway_data:
+  raiw_gateway_cache:

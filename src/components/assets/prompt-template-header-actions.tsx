@@ -26,10 +26,47 @@ import {
 import { assets as tAssets } from "@/lib/i18n/vi/assets"
 import { common } from "@/lib/i18n/vi/common"
 
-import { studioHref } from "./prompt-template-list"
+import { PROMPTS_HREF, promptHref } from "./prompt-routes"
+import { StarButton, studioHref } from "./prompt-template-list"
 import type { PromptTemplateActions } from "./types"
 
 const t = tAssets.prompts
+
+/** Star toggle next to the editor title: the signed-in user's own star (optimistic). */
+export function PromptTemplateStarToggle({
+  template,
+  starred: initial,
+  actions,
+}: {
+  template: { id: string; name: string }
+  starred: boolean
+  actions: Pick<PromptTemplateActions, "setStar">
+}) {
+  // local truth after the first toggle (the page keys this by template id, so another template starts fresh)
+  const [starred, setStarred] = React.useState(initial)
+
+  async function toggle(next: boolean) {
+    setStarred(next)
+    const res = await actions
+      .setStar({ id: template.id, starred: next })
+      .catch(() => null)
+    if (!res || !res.ok) {
+      setStarred(!next)
+      toast.error(res && !res.ok ? res.error : t.starFailed)
+      return
+    }
+    toast.success(next ? t.starOn : t.starOff)
+  }
+
+  return (
+    <StarButton
+      name={template.name}
+      starred={starred}
+      onToggle={(next) => void toggle(next)}
+      className="-my-1"
+    />
+  )
+}
 
 export function PromptTemplateHeaderActions({
   template,
@@ -46,7 +83,7 @@ export function PromptTemplateHeaderActions({
     if (!res) return toast.error(common.networkError)
     if (!res.ok) return toast.error(res.error)
     toast.success(res.message ?? t.duplicated)
-    router.push(`/assets/prompts/${res.data.id}`)
+    router.push(promptHref(res.data.id))
   }
 
   async function remove() {
@@ -60,7 +97,7 @@ export function PromptTemplateHeaderActions({
       return false
     }
     toast.success(res.message ?? t.deleted)
-    if (res.data.result === "deleted") router.replace("/assets?tab=prompts")
+    if (res.data.result === "deleted") router.replace(PROMPTS_HREF)
     else router.refresh()
   }
 

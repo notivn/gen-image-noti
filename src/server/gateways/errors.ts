@@ -234,6 +234,13 @@ function byStatus(
         ? "auth_failed"
         : "GATEWAY_UNAVAILABLE"
   }
+  // Gemini: the account of X-Gemini-Account was removed from the gateway = this account is unusable (pick another)
+  if (
+    status === 404 &&
+    provider === "gemini" &&
+    /tài khoản gemini/i.test(message)
+  )
+    return "auth_failed"
   if (status === 403 || status === 404 || status === 405)
     return "GATEWAY_UNAVAILABLE"
   if (status === 408 || status === 504) return "timeout"

@@ -252,7 +252,8 @@ describe.skipIf(!hasDb)("updates (DB)", () => {
       fromVersion: "0.1.0",
       targetVersion: "0.2.0",
       status: "running",
-      startedAt: new Date(),
+      // in the past: started_at (Node clock) is compared with Postgres now(), and the two clocks drift by a few ms
+      startedAt: new Date(Date.now() - 60_000),
     })
     expect(await store.failStaleRunning(0, "gián đoạn")).toBe(1)
     const rows = await db.select().from(systemUpdateRequests)

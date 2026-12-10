@@ -7,6 +7,8 @@
 // - Pointer Events + touch-action:none: 1 pointer = draw (interpolated segments), 2 pointers = pinch zoom + pan (the
 //   half-drawn stroke is discarded), wheel / buttons zoom on desktop, hand tool pans with one pointer.
 // - Brush / eraser, 3 sizes + slider, undo / redo (30 steps, Ctrl+Z / Ctrl+Shift+Z), clear (undoable).
+// - Desktop shortcuts (listed in a small line under the tools): hold Space = hand tool, hold Alt = eraser,
+//   wheel = zoom, Shift + wheel = brush size.
 // - Export: black/white PNG (white = product) + the history, kept by the form as a draft; reopening replays the draft
 //   (the canvas is drawn as soon as it mounts). Closing with new strokes ("Huỷ", Escape) asks first.
 // - Temporary canvases are shrunk to 0 x 0 right after use (iOS frees canvas memory late).
@@ -44,6 +46,7 @@ import {
   BRUSH_PRESETS,
   brushPx,
   canRedo,
+  effectiveTool,
   canUndo,
   emptyHistory,
   fitView,
@@ -57,13 +60,16 @@ import {
   startPinch,
   toImage,
   undo as undoHistory,
+  wheelBrush,
   zoomAt,
   type BrushPreset,
   type GestureState,
+  type HeldKeys,
   type History,
   type PinchStart,
   type Point,
   type Stroke,
+  type Tool,
   type View,
 } from "./mask-math"
 
@@ -92,8 +98,6 @@ export interface MaskPainterProps {
   value?: MaskDraft | null
   onDone: (result: MaskResult) => void | Promise<void>
 }
-
-type Tool = "paint" | "erase" | "pan"
 
 function strokeColor(el: Element | null): string {
   if (!el) return "red"
@@ -310,6 +314,12 @@ function PainterBody({
   )
   const historyRef = React.useRef(history)
   const [tool, setTool] = React.useState<Tool>("paint")
+  /** Space / Alt held on a keyboard: temporary hand tool / eraser */
+  const [held, setHeld] = React.useState<HeldKeys>({
+    space: false,
+    alt: false,
+  })
+  const activeTool = effectiveTool(tool, held)
   const [brush, setBrush] = React.useState<number>(BRUSH_PRESETS.m)
   const [baseReady, setBaseReady] = React.useState(!value?.baseUrl)
   const [hasBase, setHasBase] = React.useState(false)
@@ -463,12 +473,55 @@ function PainterBody({
     return () => window.removeEventListener("keydown", onKey)
   }, [confirmDiscard])
 
+  // hold Space = hand tool, hold Alt = eraser (released on keyup or when the window loses focus)
+  const confirmOpenRef = React.useRef(confirmDiscard)
+  React.useEffect(() => {
+    confirmOpenRef.current = confirmDiscard
+  }, [confirmDiscard])
+  React.useEffect(() => {
+    const typing = (el: EventTarget | null) =>
+      el instanceof HTMLElement &&
+      (el.isContentEditable ||
+        el.tagName === "TEXTAREA" ||
+        (el.tagName === "INPUT" && (el as HTMLInputElement).type !== "range"))
+    const onKey = (e: KeyboardEvent) => {
+      const down = e.type === "keydown"
+      // the discard dialog owns the keyboard (Space on its buttons); key releases still count
+      if (down && confirmOpenRef.current) return
+      if (e.code === "Space") {
+        if (typing(e.target) || e.ctrlKey || e.metaKey) return
+        // keeps a focused button from being "clicked" by Space
+        e.preventDefault()
+        setHeld((h) => (h.space === down ? h : { ...h, space: down }))
+      } else if (e.key === "Alt") {
+        // keeps the browser menu bar from taking focus (Windows)
+        e.preventDefault()
+        setHeld((h) => (h.alt === down ? h : { ...h, alt: down }))
+      }
+    }
+    const release = () => setHeld({ space: false, alt: false })
+    window.addEventListener("keydown", onKey)
+    window.addEventListener("keyup", onKey)
+    window.addEventListener("blur", release)
+    return () => {
+      window.removeEventListener("keydown", onKey)
+      window.removeEventListener("keyup", onKey)
+      window.removeEventListener("blur", release)
+    }
+  }, [])
+
   // wheel zoom (non-passive so the page does not scroll)
   React.useEffect(() => {
     const el = stageRef.current
     if (!el || !fit) return
     const onWheel = (e: WheelEvent) => {
       e.preventDefault()
+      if (e.shiftKey) {
+        // Shift + wheel = brush size (Windows turns Shift + wheel into a horizontal scroll: deltaX)
+        const delta = e.deltaY || e.deltaX
+        if (delta) setBrush((b) => wheelBrush(b, delta))
+        return
+      }
       const v = viewRef.current
       if (!v) return
       const rect = el.getBoundingClientRect()
@@ -501,7 +554,8 @@ function PainterBody({
     e.currentTarget.setPointerCapture(e.pointerId)
     const p = localPoint(e)
     pointers.current.set(e.pointerId, p)
-    const pan = tool === "pan" || (e.pointerType === "mouse" && e.button === 1)
+    const pan =
+      activeTool === "pan" || (e.pointerType === "mouse" && e.button === 1)
     const next = nextGesture(gesture.current, {
       type: "down",
       pointerId: e.pointerId,
@@ -517,7 +571,7 @@ function PainterBody({
       const ip = toImage(p, view)
       current.current = {
         kind: "stroke",
-        mode: tool === "erase" ? "erase" : "paint",
+        mode: activeTool === "erase" ? "erase" : "paint",
         size: sizePx,
         points: [ip],
       }
@@ -686,7 +740,7 @@ function PainterBody({
     (k) => Math.abs(BRUSH_PRESETS[k] - brush) < 1e-6
   )
   const cursorSize = view ? sizePx * view.scale : 0
-  const showCursor = tool !== "pan" && cursorSize > 0
+  const showCursor = activeTool !== "pan" && cursorSize > 0
 
   return (
     <>
@@ -727,7 +781,9 @@ function PainterBody({
         aria-label={t.canvasLabel}
         className={cn(
           "relative min-h-0 flex-1 touch-none overflow-hidden bg-muted/60 select-none",
-          tool === "pan" ? "cursor-grab active:cursor-grabbing" : "cursor-none"
+          activeTool === "pan"
+            ? "cursor-grab active:cursor-grabbing"
+            : "cursor-none"
         )}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -782,53 +838,56 @@ function PainterBody({
       </div>
 
       <footer className="flex flex-col gap-2 border-t px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3 sm:px-5 sm:py-3">
-        <div className="flex items-center justify-between gap-1 sm:justify-start">
-          <div
-            role="group"
-            aria-label={t.tools}
-            className="flex items-center gap-1"
-          >
-            <ToolButton
-              icon={PaintBrush04Icon}
-              label={t.brush}
-              active={tool === "paint"}
-              onClick={() => setTool("paint")}
-            />
-            <ToolButton
-              icon={Eraser01Icon}
-              label={t.eraser}
-              active={tool === "erase"}
-              onClick={() => setTool("erase")}
-            />
-            <ToolButton
-              icon={Hold04Icon}
-              label={t.pan}
-              active={tool === "pan"}
-              onClick={() => setTool("pan")}
-            />
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center justify-between gap-1 sm:justify-start">
+            <div
+              role="group"
+              aria-label={t.tools}
+              className="flex items-center gap-1"
+            >
+              <ToolButton
+                icon={PaintBrush04Icon}
+                label={t.brush}
+                active={activeTool === "paint"}
+                onClick={() => setTool("paint")}
+              />
+              <ToolButton
+                icon={Eraser01Icon}
+                label={t.eraser}
+                active={activeTool === "erase"}
+                onClick={() => setTool("erase")}
+              />
+              <ToolButton
+                icon={Hold04Icon}
+                label={t.pan}
+                active={activeTool === "pan"}
+                onClick={() => setTool("pan")}
+              />
+            </div>
+            <div className="flex items-center gap-0.5 sm:ml-2">
+              <IconButton
+                icon={Undo02Icon}
+                label={t.undoShortcut}
+                onClick={() => setHistory(undoHistory)}
+                disabled={!canUndo(history)}
+              />
+              <IconButton
+                icon={Redo02Icon}
+                label={t.redoShortcut}
+                onClick={() => setHistory(redoHistory)}
+                disabled={!canRedo(history)}
+              />
+              <IconButton
+                icon={Delete02Icon}
+                label={t.clear}
+                onClick={() =>
+                  setHistory((h) => pushAction(h, { kind: "clear" }))
+                }
+                disabled={historyLooksEmpty(history, hasBase)}
+              />
+            </div>
           </div>
-          <div className="flex items-center gap-0.5 sm:ml-2">
-            <IconButton
-              icon={Undo02Icon}
-              label={t.undoShortcut}
-              onClick={() => setHistory(undoHistory)}
-              disabled={!canUndo(history)}
-            />
-            <IconButton
-              icon={Redo02Icon}
-              label={t.redoShortcut}
-              onClick={() => setHistory(redoHistory)}
-              disabled={!canRedo(history)}
-            />
-            <IconButton
-              icon={Delete02Icon}
-              label={t.clear}
-              onClick={() =>
-                setHistory((h) => pushAction(h, { kind: "clear" }))
-              }
-              disabled={historyLooksEmpty(history, hasBase)}
-            />
-          </div>
+          <ShortcutHint />
         </div>
         <div className="flex items-center gap-2">
           <span className="sr-only" id="mask-brush-size">
@@ -899,6 +958,31 @@ function PainterBody({
         onConfirm={() => onOpenChange(false)}
       />
     </>
+  )
+}
+
+/** Small line of desktop shortcuts under the tools; hidden on touch screens (no keyboard, no wheel). */
+function ShortcutHint() {
+  return (
+    <p
+      aria-label={t.shortcutsLabel}
+      className="hidden flex-wrap items-center gap-x-3 gap-y-1 px-1 text-[11px] leading-4 text-muted-foreground pointer-fine:flex"
+    >
+      {t.shortcuts.map((s) => (
+        <span key={s.label} className="inline-flex items-center gap-1">
+          {s.hold && <span>{t.holdKey}</span>}
+          {s.keys.map((k, i) => (
+            <React.Fragment key={k}>
+              {i > 0 && <span aria-hidden>+</span>}
+              <kbd className="rounded border bg-muted px-1 font-sans text-[10px] leading-4 font-medium text-foreground/80">
+                {k}
+              </kbd>
+            </React.Fragment>
+          ))}
+          <span>: {s.label}</span>
+        </span>
+      ))}
+    </p>
   )
 }
 

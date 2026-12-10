@@ -51,6 +51,7 @@ import {
   reauthErrorsOf,
   RiskBox,
 } from "./sensitive-confirm"
+import { GatewayWarning } from "./gateway-warning"
 import type { AiAccountActions, OAuthStartView } from "./types"
 
 const CONTENT_CLASS = "max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg"
@@ -70,26 +71,38 @@ type Actions = Pick<AiAccountActions, "startOAuth" | "finishOAuth" | "addToken">
 
 export function AddChatgptDialog({
   trigger,
+  open: openProp,
+  onOpenChange,
   actions,
   actorTwoFactor,
   fake = false,
+  warning = null,
 }: {
-  trigger: React.ReactNode
+  /** uncontrolled use: the button that opens the dialog */
+  trigger?: React.ReactNode
+  /** controlled use (opened from the "Thêm kết nối" chooser) */
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
   actions: Actions
   actorTwoFactor: boolean
   /** GATEWAY_FAKE=1: the login link is not real, so offer a fake callback instead of opening OpenAI */
   fake?: boolean
+  /** gateway off / down: shown at the top, the form stays usable */
+  warning?: string | null
 }) {
-  const [open, setOpen] = React.useState(false)
+  const [openState, setOpenState] = React.useState(false)
+  const open = openProp ?? openState
+  const setOpen = onOpenChange ?? setOpenState
   const [pending, setPending] = React.useState(false)
   return (
     <Dialog open={open} onOpenChange={(o) => !pending && setOpen(o)}>
-      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
       <DialogContent className={CONTENT_CLASS}>
         <AddChatgptForm
           actions={actions}
           actorTwoFactor={actorTwoFactor}
           fake={fake}
+          warning={warning}
           onClose={() => setOpen(false)}
           onPendingChange={setPending}
         />
@@ -104,10 +117,12 @@ function AddChatgptForm({
   onClose,
   onPendingChange,
   fake,
+  warning,
 }: {
   actions: Actions
   actorTwoFactor: boolean
   fake: boolean
+  warning: string | null
   onClose: () => void
   onPendingChange: (pending: boolean) => void
 }) {
@@ -201,6 +216,7 @@ function AddChatgptForm({
         <DialogTitle>{t.add.title}</DialogTitle>
         <DialogDescription>{t.add.description}</DialogDescription>
       </DialogHeader>
+      {warning && <GatewayWarning text={warning} />}
       <FieldGroup className="gap-5">
         <SegmentedControl<Method>
           value={method}

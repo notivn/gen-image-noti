@@ -21,6 +21,7 @@ export const ASSET_KINDS = [
   "product",
   "mask",
   "character",
+  "background",
   "logo",
   "master",
   "output",
@@ -61,6 +62,13 @@ export type ItemStatus = (typeof ITEM_STATUSES)[number]
 
 export const OUTPUT_VERSION_KINDS = ["plain", "logo"] as const
 export type OutputVersionKind = (typeof OUTPUT_VERSION_KINDS)[number]
+
+/**
+ * Who may open a share link of a library image (.agents/references/share-links.md): signed-in users of this app,
+ * anyone with the link, or anyone with the link + the password.
+ */
+export const SHARE_LINK_MODES = ["account", "public", "password"] as const
+export type ShareLinkMode = (typeof SHARE_LINK_MODES)[number]
 
 /** batch size limits (product.md §4.1) */
 export const BATCH_COUNT_MIN = 1
@@ -125,11 +133,25 @@ export const ACTIVITY_ACTIONS = [
   "item.delete",
   "output.logo.apply",
   "output.logo.remove",
+  // share links of library images (.agents/references/share-links.md)
+  "share.create",
+  "share.update",
+  "share.revoke",
+  "share.delete",
   // assets
   "asset.delete",
   "character.create",
   "character.update",
   "character.delete",
+  "character_tag.create",
+  "character_tag.rename",
+  "character_tag.delete",
+  "background.create",
+  "background.update",
+  "background.delete",
+  "background_tag.create",
+  "background_tag.rename",
+  "background_tag.delete",
   "logo_preset.create",
   "logo_preset.update",
   "logo_preset.delete",

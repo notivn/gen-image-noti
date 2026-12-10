@@ -1,12 +1,20 @@
-// Tests for the 6x6 logo grid geometry shared by UI preview and sharp.
+// Tests for the logo geometry shared by UI preview and sharp: 6x6 cells (legacy presets) and free placement.
 import { describe, expect, it } from "vitest"
 
 import {
   DEFAULT_LOGO_PLACEMENT,
   LOGO_GRID_SIZE,
+  LOGO_SNAP_STOPS,
+  alignedCenter,
+  cellCenter,
   computeLogoRect,
   gridCellRect,
+  logoCenter,
   logoPlacementSchema,
+  nearestCell,
+  placementFromPresetRow,
+  positionArea,
+  snapToStops,
   type Rect,
 } from "./logo-grid"
 
@@ -165,9 +173,141 @@ describe("logoPlacementSchema", () => {
       { ...DEFAULT_LOGO_PLACEMENT, opacity: 1.2 },
       { ...DEFAULT_LOGO_PLACEMENT, scale: 0.05 },
       { ...DEFAULT_LOGO_PLACEMENT, padding: 0.5 },
+      { ...DEFAULT_LOGO_PLACEMENT, x: 1.2, y: 0.5 },
+      { ...DEFAULT_LOGO_PLACEMENT, x: 0.5, y: -0.1 },
     ]
     for (const value of bad) {
       expect(logoPlacementSchema.safeParse(value).success).toBe(false)
     }
+  })
+})
+
+describe("free placement", () => {
+  const logo = { scale: 0.8, padding: 0.1, logoW: 400, logoH: 100 }
+
+  it("same size as the cell mode, wherever the logo goes", () => {
+    for (const [, w, h] of SIZES) {
+      const cell = computeLogoRect(w, h, { row: 2, col: 2, ...logo })
+      for (const [x, y] of [
+        [0.5, 0.5],
+        [1 / 3, 0.25],
+        [0.02, 0.98],
+      ] as const) {
+        const free = computeLogoRect(w, h, { row: 2, col: 2, x, y, ...logo })
+        expect(Math.abs(free.width - cell.width)).toBeLessThanOrEqual(1)
+        expect(Math.abs(free.height - cell.height)).toBeLessThanOrEqual(1)
+      }
+    }
+  })
+
+  it("centers the logo on (x, y): middle of the image, between two cells", () => {
+    const mid = computeLogoRect(1200, 1500, {
+      row: 0,
+      col: 0,
+      x: 0.5,
+      y: 0.5,
+      ...logo,
+    })
+    expect(Math.abs(mid.left + mid.width / 2 - 600)).toBeLessThanOrEqual(1)
+    expect(Math.abs(mid.top + mid.height / 2 - 750)).toBeLessThanOrEqual(1)
+    // the line between columns 1 and 2 is x = 2/6
+    const between = computeLogoRect(1200, 1500, {
+      row: 0,
+      col: 0,
+      x: 2 / 6,
+      y: 0.5,
+      ...logo,
+    })
+    expect(
+      Math.abs(between.left + between.width / 2 - 400)
+    ).toBeLessThanOrEqual(1)
+  })
+
+  it("never leaves the image (slid back inside at the edges)", () => {
+    for (const [, w, h] of SIZES) {
+      for (const [x, y] of [
+        [0, 0],
+        [1, 1],
+        [0, 1],
+        [1, 0],
+      ] as const) {
+        const r = computeLogoRect(w, h, { row: 0, col: 0, x, y, ...logo })
+        expect(r.left).toBeGreaterThanOrEqual(0)
+        expect(r.top).toBeGreaterThanOrEqual(0)
+        expect(r.left + r.width).toBeLessThanOrEqual(w)
+        expect(r.top + r.height).toBeLessThanOrEqual(h)
+      }
+    }
+    const tl = computeLogoRect(1000, 1000, {
+      row: 5,
+      col: 5,
+      x: 0,
+      y: 0,
+      ...logo,
+    })
+    expect([tl.left, tl.top]).toEqual([0, 0])
+  })
+
+  it("ignores a half free center (x without y) and uses the cell", () => {
+    const cell = computeLogoRect(1000, 1000, { row: 1, col: 4, ...logo })
+    expect(
+      computeLogoRect(1000, 1000, { row: 1, col: 4, x: 0.1, y: null, ...logo })
+    ).toEqual(cell)
+  })
+
+  it("cell helpers: center, nearest cell, logoCenter fallback", () => {
+    expect(cellCenter(5, 5)).toEqual({ x: 11 / 12, y: 11 / 12 })
+    expect(nearestCell(0.5, 0.999)).toEqual({ row: 5, col: 3 })
+    expect(nearestCell(0, 0)).toEqual({ row: 0, col: 0 })
+    expect(nearestCell(1, 1)).toEqual({ row: 5, col: 5 })
+    expect(logoCenter({ row: 0, col: 1 })).toEqual({ x: 1.5 / 6, y: 0.5 / 6 })
+    expect(logoCenter({ row: 0, col: 1, x: 0.3, y: 0.7 })).toEqual({
+      x: 0.3,
+      y: 0.7,
+    })
+  })
+
+  it("snaps to cell centers, grid lines and the middle within the threshold", () => {
+    expect(LOGO_SNAP_STOPS).toHaveLength(11)
+    expect(LOGO_SNAP_STOPS).toContain(0.5)
+    expect(snapToStops(0.505)).toEqual({ value: 0.5, stop: 0.5 })
+    expect(snapToStops(1 / 3 + 0.005).stop).toBeCloseTo(1 / 3)
+    expect(snapToStops(0.46)).toEqual({ value: 0.46, stop: null })
+  })
+
+  it("quick align: edge + margin, or the middle", () => {
+    expect(alignedCenter("center", 1000, 100, 20)).toBe(0.5)
+    expect(alignedCenter("start", 1000, 100, 20)).toBeCloseTo(0.07)
+    expect(alignedCenter("end", 1000, 100, 20)).toBeCloseTo(0.93)
+  })
+
+  it("position in words (thirds)", () => {
+    expect(positionArea(0.5, 0.5)).toEqual({ v: "middle", h: "center" })
+    expect(positionArea(0.9, 0.95)).toEqual({ v: "bottom", h: "right" })
+    expect(positionArea(0.1, 0.1)).toEqual({ v: "top", h: "left" })
+  })
+
+  it("preset row mapping: legacy rows stay in their cell, new rows keep x / y", () => {
+    const base = {
+      cellRow: 5,
+      cellCol: 5,
+      opacity: "0.9",
+      scale: "0.8",
+      padding: "0.5",
+    }
+    const legacy = placementFromPresetRow({ ...base, posX: null, posY: null })
+    expect(legacy).toEqual({
+      row: 5,
+      col: 5,
+      opacity: 0.9,
+      scale: 0.8,
+      padding: 0.4,
+    })
+    expect(
+      placementFromPresetRow({ ...base, posX: "0.5", posY: 0.1 })
+    ).toMatchObject({
+      x: 0.5,
+      y: 0.1,
+    })
   })
 })

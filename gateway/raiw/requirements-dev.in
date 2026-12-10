@@ -1,0 +1,11 @@
+# Packages for the Dockerfile `test` stage only (pytest + httpx for fastapi.testclient). The test stage
+# does NOT install torch / remove-ai-watermarks: server.py imports them lazily, the tests stub them.
+# Exact pins (same as gateway/gemini); hashed lock in requirements-dev.lock, compiled with
+# -c requirements.lock so fastapi / anyio / ... match the runtime image:
+#   uv pip compile requirements-dev.in -c requirements.lock --generate-hashes --python-version 3.13 \
+#     --python-platform x86_64-manylinux_2_28 --exclude-newer <today-3d> \
+#     --custom-compile-command "see requirements-dev.in" -o requirements-dev.lock
+fastapi==0.165.2
+python-multipart==0.0.34
+pytest==9.2.0
+httpx==0.29.0

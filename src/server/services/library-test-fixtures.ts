@@ -62,6 +62,7 @@ export async function makeOutputFiles(
     raw,
     provider: "chatgpt",
     watermarkRemoval: false,
+    synthidRemoval: false,
     exif: { daysBack: 30, seed: opts.batchSeed ?? 42, sequence: opts.sequence },
   })
   const master = await saveAsset({

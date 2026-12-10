@@ -36,9 +36,36 @@ Tìm nhanh: `grep -rn "GEN-IMAGE PATCH" app Dockerfile requirements.txt .env.exa
 | 13 | `Dockerfile` | Multi-stage `app` / `test` / `runtime` (cuối); cài từ lock `--require-hashes --no-deps`; user không root uid 10001; `PYTHONDONTWRITEBYTECODE=1`; chép `LICENSE` + `NOTICE` vào image |
 | 14 | `.env.example` | Bỏ mật khẩu mẫu `123456`, ghi chú `API_KEYS` bắt buộc, liệt kê biến tạo ảnh |
 | 15 | `.dockerignore` | Bỏ `.pytest_cache/` |
+| 16 | `app/accounts.py` (mới), `app/main.py` | Nhiều tài khoản Gemini trong 1 container: include router `/admin/api/gemini-accounts`; lifespan nạp + kết nối tài khoản (chạy nền) và đóng hết khi tắt (2026-12-10) |
+| 17 | `app/main.py` | `/v1/images/generations` và `/v1/images/edits` nhận header `X-Gemini-Account` (qua `image_provider()` của `app/accounts.py`); không có header thì `registry.route` như cũ (2026-12-10) |
+| 18 | `app/main.py` | `/health` thêm `"accounts": {"total", "ready"}` (2026-12-10) |
+| 19 | `app/extension.py` | `POST /api/extension/cookies`: psid trùng một tài khoản thì cập nhật cookie + kết nối lại tài khoản đó (ngoài luồng cũ), trả thêm `gemini_account` (id hoặc null) (2026-12-10) |
+| 20 | `app/store.py` | `config.json` ghi với quyền `0600` (giữ cookie của mọi tài khoản) (2026-12-10) |
 
-File mới của gen-image-noti (không có ở topskill): `app/edits.py`, `tests/`, `requirements.lock`,
-`requirements-dev.txt`, `requirements-dev.lock`, `README.md`, `LICENSE`, `NOTICE`, `UPSTREAM.md`.
+File mới của gen-image-noti (không có ở topskill): `app/edits.py`, `app/accounts.py`, `tests/`,
+`requirements.lock`, `requirements-dev.txt`, `requirements-dev.lock`, `README.md`, `LICENSE`, `NOTICE`,
+`UPSTREAM.md`.
+
+## Nhiều tài khoản Gemini (`app/accounts.py`, 2026-12-10)
+
+Thay mô hình "1 container = 1 tài khoản". Mỗi tài khoản là một `GeminiProvider` riêng (dùng lại nguyên
+code tạo ảnh: tiền tố, chỉ `generated_images`, 422, `delete_chat`, ánh xạ lỗi). Cookie chỉ nằm trong
+`data/config.json` khoá `gemini_accounts` (cờ `gemini_accounts_migrated`), không bao giờ có trong
+response hay log (chỉ `psid_hint`). Hợp đồng đầy đủ: `.agents/references/gateway-gemini.md`.
+
+- Admin (`X-Admin-Token`): `GET/POST /admin/api/gemini-accounts`,
+  `PUT /admin/api/gemini-accounts/{id}/cookies`, `PATCH/DELETE /admin/api/gemini-accounts/{id}`,
+  `POST /admin/api/gemini-accounts/{id}/reconnect`.
+- Tạo ảnh: header `X-Gemini-Account: <id>`; 404 id lạ, 503 tài khoản tắt / chưa sẵn sàng; trần
+  `GEMINI_IMAGE_CONCURRENCY` theo từng tài khoản.
+- Kiểm cookie khi thêm / đổi: `gemini-webapi` 2.1.1 **không** ném lỗi khi cookie hỏng mà rơi về phiên
+  khách (`_cookie_source == "Guest"`) hoặc phiên `account_status == UNAUTHENTICATED`; module tự soi hai
+  dấu hiệu này (và trạng thái bị Google chặn hẳn) rồi trả 422. Phiên UNAUTHENTICATED do cache cookie cũ
+  (`_cookie_source` bắt đầu bằng `Cache`, thư viện tự xoá cache) được thử lại 1 lần.
+- Đổi cookie / kết nối lại: tạo client mới trước, thành công mới đổi; client cũ chờ request đang chạy
+  xong (tối đa `REQUEST_TIMEOUT` + 30 giây) rồi mới đóng.
+- Khởi động: lần đầu, chưa có tài khoản mà `providers.gemini` có `__Secure-1PSID` thì nhập thành
+  "Gemini 1" (cấu hình cũ giữ nguyên, đánh cờ để xoá sau này không nhập lại).
 
 ## Hợp đồng `POST /v1/images/edits`
 
@@ -72,7 +99,7 @@ Kết quả `200`: `{"created": <unix>, "data": [{"b64_json": "<base64 thuần>"
 ## Sync bản mới từ topskill
 
 1. Clone topskill vào scratchpad (không clone vào repo này), ghi commit mới.
-2. Thay **cả** `app/` bằng `gateway/app/` mới (giữ lại `app/edits.py` của ta).
+2. Thay **cả** `app/` bằng `gateway/app/` mới (giữ lại `app/edits.py`, `app/accounts.py` của ta).
 3. Áp lại từng patch trong bảng trên (tìm comment `GEN-IMAGE PATCH` trong bản cũ bằng git diff).
 4. So `gateway/requirements.txt`, `Dockerfile`, `.env.example` của topskill với bản này, mang thay
    đổi của họ sang (giữ pin chính xác + lock).

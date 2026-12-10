@@ -56,6 +56,20 @@ describe("presetPlacement", () => {
       padding: 0.4,
     })
   })
+
+  it("a free center (pos_x / pos_y) is passed through; numeric strings are accepted", () => {
+    expect(
+      presetPlacement({
+        cellRow: 2,
+        cellCol: 3,
+        posX: "0.5" as unknown as number,
+        posY: 0.4167,
+        opacity: 1,
+        scale: 0.8,
+        padding: 0.1,
+      })
+    ).toMatchObject({ row: 2, col: 3, x: 0.5, y: 0.4167 })
+  })
 })
 
 const hasDb = isTestDbReady()
@@ -188,7 +202,7 @@ describe.skipIf(!hasDb)("output versions (DB + pipeline)", () => {
     const res = await applyLogo(admin, {
       itemIds: [itemIds[1]!],
       presetId,
-      override: { row: 5, col: 5, opacity: 0.5 },
+      override: { x: 0.5, y: 0.95, opacity: 0.5 },
     })
     const [row] = await db
       .select()
@@ -197,11 +211,11 @@ describe.skipIf(!hasDb)("output versions (DB + pipeline)", () => {
     expect(
       (row!.logoConfig as { placement: { row: number; opacity: number } })
         .placement
-    ).toMatchObject({ row: 5, opacity: 0.5 })
+    ).toMatchObject({ row: 5, col: 3, x: 0.5, y: 0.95, opacity: 0.5 })
     const res2 = await applyLogo(staff, {
       itemIds: [itemIds[1]!],
       presetId,
-      override: { row: 3, col: 3, opacity: 0.2 },
+      override: { x: 0.2, y: 0.5, opacity: 0.2 },
     })
     const [row2] = await db
       .select()

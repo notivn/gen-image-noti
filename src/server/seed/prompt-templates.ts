@@ -30,9 +30,9 @@ export interface SeedPromptTemplate {
   defaultAspect: AspectRatio
 }
 
-const KEEP_PRODUCT =
-  "Keep the product exactly as in the reference image: same shape, colors, materials, label layout and brand text. Do not add, translate or invent any text, logo or sticker."
-const PHONE_LOOK =
+export const KEEP_PRODUCT =
+  "Keep the product exactly as in the reference image: same shape, exact original colors (no recoloring, no other color variant), materials, label layout and brand text. Do not add, translate or invent any text, logo or sticker."
+export const PHONE_LOOK =
   "It must look like an ordinary photo taken with a smartphone camera: natural light, true-to-life colors, real skin and fabric texture, slight imperfections in framing, no studio lighting, no beauty filter, no text overlay, no watermark, no border."
 
 export const SEED_PROMPT_TEMPLATES: readonly SeedPromptTemplate[] = [

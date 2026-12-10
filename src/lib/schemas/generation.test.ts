@@ -6,13 +6,14 @@ import { createBatchSchema, parseStudioPrefill } from "./generation"
 const ID = "0b6f5c1e-3c1f-4a59-9d1e-2f3a4b5c6d7e"
 
 describe("parseStudioPrefill", () => {
-  it("reads mode, template, count, character and from", () => {
+  it("reads mode, template, count, character, background and from", () => {
     expect(
       parseStudioPrefill({
         mode: "compose",
         template: ID,
         count: "8",
         character: ID,
+        background: ID,
         from: ID,
       })
     ).toEqual({
@@ -20,6 +21,7 @@ describe("parseStudioPrefill", () => {
       templateId: ID,
       count: 8,
       characterId: ID,
+      backgroundId: ID,
       fromBatchId: ID,
     })
   })
@@ -30,6 +32,7 @@ describe("parseStudioPrefill", () => {
         mode: "x",
         template: "nope",
         count: "50",
+        background: "nope",
         from: ["not-a-uuid", ID],
       })
     ).toEqual({
@@ -37,6 +40,7 @@ describe("parseStudioPrefill", () => {
       templateId: null,
       count: null,
       characterId: null,
+      backgroundId: null,
       fromBatchId: null,
     })
     expect(parseStudioPrefill({ count: "2.5" }).count).toBeNull()

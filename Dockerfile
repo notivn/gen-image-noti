@@ -105,6 +105,8 @@ COPY --from=builder --chown=root:root /app/dist ./dist
 COPY --from=builder --chown=root:root /app/drizzle ./drizzle
 # Gemini watermark remover (MIT, vendored): loaded by filesystem path from process.cwd()/vendor in a worker thread
 COPY --from=builder --chown=root:root /app/vendor ./vendor
+# starter content installed on first run (src/server/seed/characters-seed.ts reads process.cwd()/seed)
+COPY --from=builder --chown=root:root /app/seed ./seed
 # sharp must load on this platform (libvips binary of the target arch), the worker bundle must find it
 RUN node -e "require('sharp')" \
  && node --input-type=module -e "await import('/app/vendor/gemini-watermark-remover/src/sdk/image-data.js')" \

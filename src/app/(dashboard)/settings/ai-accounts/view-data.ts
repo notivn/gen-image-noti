@@ -13,36 +13,33 @@ export function buildAiAccountsViewData(input: {
   rows: AiAccountCard[]
   snapshot: AiGatewaySnapshot | null
   hideImageChats: boolean
-  geminiExtension: boolean
   actorTwoFactor: boolean
   now: Date
 }): AiAccountsViewData {
   const { rows, snapshot: snap, hideImageChats } = input
-  const probes = new Map((snap?.gemini.instances ?? []).map((p) => [p.name, p]))
   const nowMs = input.now.getTime()
   const accounts: AccountView[] = rows.map((r) => {
     const live =
       r.provider === "chatgpt" ? snap?.chatgpt.live[r.gatewayRef] : undefined
-    const probe = r.provider === "gemini" ? probes.get(r.gatewayRef) : undefined
+    const gm =
+      r.provider === "gemini" ? snap?.gemini.live[r.gatewayRef] : undefined
     return {
       ...r,
       accessExpired:
         !!r.accessExpiresAt && Date.parse(r.accessExpiresAt) < nowMs,
       quota: live?.quota ?? null,
-      gemini: probe
+      gemini: gm
         ? {
-            reachable: probe.reachable,
-            ready: probe.ready,
-            hasCookie: probe.hasCookie,
-            models: probe.models,
-            lastError: probe.lastError,
-            adminConfigured: probe.adminConfigured,
-            error: probe.error ?? null,
+            ready: gm.ready,
+            state: gm.state,
+            lastError: gm.lastError,
+            hasPsidts: gm.hasPsidts,
           }
         : null,
     }
   })
   const chatgpt = snap?.chatgpt
+  const gemini = snap?.gemini
   return {
     fake: snap?.fake ?? false,
     chatgpt: {
@@ -55,14 +52,14 @@ export function buildAiAccountsViewData(input: {
         !!chatgpt?.configured &&
         chatgpt.gatewayHidesImageChats !== hideImageChats,
     },
-    geminiConfigured: snap?.gemini.configured ?? false,
-    geminiExtension: input.geminiExtension,
+    gemini: {
+      configured: gemini?.configured ?? false,
+      adminConfigured: gemini?.adminConfigured ?? false,
+      reachable: gemini?.reachable ?? false,
+      error: gemini?.error ?? null,
+      models: gemini?.models ?? [],
+    },
     accounts,
     actorTwoFactor: input.actorTwoFactor,
   }
-}
-
-/** The page can add ChatGPT accounts (fake mode or a reachable configured gateway). */
-export function canAddChatgpt(data: AiAccountsViewData): boolean {
-  return data.fake || (data.chatgpt.configured && data.chatgpt.reachable)
 }

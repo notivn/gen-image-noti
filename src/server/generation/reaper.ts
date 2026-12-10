@@ -1,13 +1,13 @@
 // Recovers generation items that no job will ever run again (the runner alone cannot: it only acts when a job arrives).
-//   1. "generating" / "processing" for longer than STALE_AFTER_MS: the worker died under it (SIGKILL, OOM, a stop that
-//      timed out). Back to "queued" + a new job, or "failed" (too_many_attempts) past MAX_ATTEMPTS, or "cancelled"
+//   1. "generating" / "processing" without a heartbeat for HEARTBEAT_STALE_MS, or for longer than STALE_AFTER_MS
+//      (liveness.ts): the worker died under it (tsx watch / deploy restart, SIGKILL, OOM, a stop that timed out). Back to "queued" + a new job, or "failed" (too_many_attempts) past MAX_ATTEMPTS, or "cancelled"
 //      when its batch was cancelled / deleted meanwhile.
 //   2. "queued" for longer than QUEUED_ORPHAN_AFTER_MS with NO pending pg-boss job for it (enqueue failed after a
 //      commit, a job lost with its worker, a re-send that threw): a new job.
 // Safe to run any time and twice in a row: every change is guarded by the state it expects, claimItem (runner.ts) is
 // atomic, so at worst a duplicate job finds the item taken and skips it. Run by the "generation-reaper" cron job and
 // once at worker start. Framework-free (worker).
-import { and, eq, inArray, lt, or, sql, type SQL } from "drizzle-orm"
+import { and, eq, lt, or, sql, type SQL } from "drizzle-orm"
 
 import { studio as tStudio } from "@/lib/i18n/vi/studio"
 import { safeErrorForLog } from "@/server/audit/safe-error"
@@ -22,7 +22,8 @@ import {
   markItemsEnqueueFailed,
   type GenerateItemJobData,
 } from "./enqueue"
-import { MAX_ATTEMPTS, STALE_AFTER_MS } from "./runner"
+import { abandonedSql } from "./liveness"
+import { MAX_ATTEMPTS } from "./runner"
 
 /** a queued item this old without a pending job is re-sent (a fresh batch is still being enqueued before that) */
 export const QUEUED_ORPHAN_AFTER_MS = 5 * 60_000
@@ -86,7 +87,6 @@ function batchDeletedSql(): SQL<boolean> {
 /** Step 1 for one item (own transaction). */
 async function recoverStale(
   item: { id: string; batchId: string },
-  staleBefore: Date,
   now: Date
 ): Promise<"requeued" | "failed" | "cancelled" | null> {
   return withTx(async (tx) => {
@@ -96,11 +96,7 @@ async function recoverStale(
       .from(generationBatches)
       .where(eq(generationBatches.id, item.batchId))
       .for("update")
-    const abandoned = and(
-      eq(generationItems.id, item.id),
-      inArray(generationItems.status, ["generating", "processing"]),
-      lt(generationItems.startedAt, staleBefore)
-    )
+    const abandoned = and(eq(generationItems.id, item.id), abandonedSql(now))
     let outcome: "requeued" | "failed" | "cancelled" | null = null
     const cancelled = await tx
       .update(generationItems)
@@ -129,6 +125,7 @@ async function recoverStale(
         .set({
           status: "queued",
           startedAt: null,
+          heartbeatAt: null,
           errorCode: null,
           errorMessage: null,
         })
@@ -155,20 +152,14 @@ export async function reapGenerationItems(
   }
   const toSend: string[] = []
 
-  // 1. abandoned running items
-  const staleBefore = new Date(now.getTime() - STALE_AFTER_MS)
+  // 1. abandoned running items (no heartbeat for HEARTBEAT_STALE_MS, or running past STALE_AFTER_MS)
   const stale = await db
     .select({ id: generationItems.id, batchId: generationItems.batchId })
     .from(generationItems)
-    .where(
-      and(
-        inArray(generationItems.status, ["generating", "processing"]),
-        lt(generationItems.startedAt, staleBefore)
-      )
-    )
+    .where(abandonedSql(now))
     .limit(REAPER_LIMIT)
   for (const item of stale) {
-    const outcome = await recoverStale(item, staleBefore, now)
+    const outcome = await recoverStale(item, now)
     if (!outcome) continue
     result[outcome]++
     if (outcome === "requeued") toSend.push(item.id)

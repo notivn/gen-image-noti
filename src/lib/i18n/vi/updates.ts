@@ -37,6 +37,7 @@ export const updates = {
 
   versionCard: {
     title: "Phiên bản",
+    hint: "Bản đang chạy trên máy chủ và bản mới nhất trên GitHub.",
     running: "Đang chạy",
     latest: "Bản mới nhất",
     lastChecked: "Kiểm tra lần cuối",
@@ -56,6 +57,7 @@ export const updates = {
 
   release: {
     title: (v: string) => `Có gì mới trong ${v}`,
+    hint: "Ghi chú phát hành từ GitHub.",
     empty: "Bản phát hành này không có ghi chú.",
     viewOnGithub: "Xem trên GitHub",
     newTab: "(mở tab mới)",
@@ -133,6 +135,7 @@ export const updates = {
 
   updater: {
     title: "Bộ cập nhật",
+    hint: "Dịch vụ trên máy chủ tự cài bản mới.",
     online: "Đang hoạt động",
     offline: "Chưa kết nối",
     onlineHint:

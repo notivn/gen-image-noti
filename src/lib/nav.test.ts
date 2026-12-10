@@ -10,18 +10,21 @@ import {
 } from "./nav"
 
 describe("nav (product.md §3)", () => {
-  it("nhân viên thấy 4 mục chính, không thấy mục Quản trị", () => {
+  it("nhân viên thấy 6 mục chính (có Link chia sẻ, Hướng dẫn), không thấy mục Quản trị", () => {
     const staff = navItemsForRole("staff")
     expect(staff.main.map((i) => i.href)).toEqual([
       "/",
       "/studio",
       "/library",
+      "/library/shares",
       "/assets",
+      "/guide",
     ])
     expect(staff.admin).toEqual([])
     const menu = bottomMenuItemsForRole("staff")
     expect(menu.admin).toEqual([])
-    expect(menu.main).toEqual([])
+    // Link chia sẻ + Hướng dẫn have no bottom tab: they live in the Menu sheet on phones
+    expect(menu.main.map((i) => i.href)).toEqual(["/library/shares", "/guide"])
     expect(menu.account.href).toBe("/account")
   })
 
@@ -29,11 +32,12 @@ describe("nav (product.md §3)", () => {
     const admin = navItemsForRole("admin")
     expect(admin.admin.map((i) => i.href)).toEqual([
       "/settings/ai-accounts",
+      "/settings/prompts",
       "/settings/image-processing",
       "/settings/users",
       "/settings/updates",
     ])
-    expect(bottomMenuItemsForRole("admin").admin).toHaveLength(4)
+    expect(bottomMenuItemsForRole("admin").admin).toHaveLength(5)
   })
 
   it("thanh đáy điện thoại: Tổng quan, Tạo ảnh, Thư viện, Kho (+ Menu do shell vẽ)", () => {
@@ -52,6 +56,10 @@ describe("nav (product.md §3)", () => {
     expect(isNavActive("/library/", "/library")).toBe(true)
     expect(isNavActive("/libraryx", "/library")).toBe(false)
     expect(isNavActive("/settings/users", "/settings/users")).toBe(true)
+    // Link chia sẻ owns its sub-tree under /library
+    expect(isNavActive("/library/shares", "/library/shares")).toBe(true)
+    expect(isNavActive("/library/shares", "/library")).toBe(false)
+    expect(isNavActive("/library/0190", "/library/shares")).toBe(false)
   })
 
   it("tab Menu sáng khi đang ở trang quản trị hoặc tài khoản", () => {
@@ -69,6 +77,10 @@ describe("nav (product.md §3)", () => {
     expect(buildBreadcrumbs("/library/0190")).toEqual([
       { label: "Thư viện", href: "/library" },
       { label: "Lô ảnh" },
+    ])
+    expect(buildBreadcrumbs("/library/shares")).toEqual([
+      { label: "Thư viện", href: "/library" },
+      { label: "Link chia sẻ" },
     ])
     expect(
       buildBreadcrumbs("/library/0190", { "/library/0190": "Lô 12/05" })

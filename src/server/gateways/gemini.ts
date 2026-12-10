@@ -1,11 +1,13 @@
 // Gemini image generation through the patched Gemini gateway (gateway/gemini, GEN-IMAGE PATCH 1): POST
 // /v1/images/edits (multipart image[] 1..3, real file extensions) or /v1/images/generations (JSON) without references.
 // n=1, b64_json, `size` WxH (the gateway turns it into an aspect-ratio sentence), Bearer GEMINI_GATEWAY_API_KEY.
-// One instance (container) = one Google account: the instance comes from `account.gatewayRef` in GEMINI_GATEWAYS.
+// One gateway holds every Google account: `account.gatewayRef` is the gateway's account id ("gacc_...") and is sent as
+// header X-Gemini-Account so that account generates the image (the worker picks / fails over between accounts).
 // No mask (Gemini web has none; the prompt builder sends a highlight image instead). Framework-free (worker-safe).
 import { aiAccounts as t } from "@/lib/i18n/vi/ai-accounts"
 
-import { geminiApiKey, geminiInstance, GENERATE_TIMEOUT_MS } from "./config"
+import { GEMINI_ACCOUNT_ID_RE } from "./admin/gemini-admin"
+import { geminiApiKey, geminiGateway, GENERATE_TIMEOUT_MS } from "./config"
 import { GatewayError } from "./errors"
 import {
   buildEditsForm,
@@ -21,13 +23,21 @@ const SIZE_RE = /^\d{2,5}x\d{2,5}$/
 export async function generateGeminiImage(
   input: GenerateImageInput
 ): Promise<GenerateImageResult> {
-  const instance = geminiInstance(input.account.gatewayRef)
+  const instance = geminiGateway()
   if (!instance)
     throw new GatewayError({
       code: "GATEWAY_UNAVAILABLE",
       provider: "gemini",
-      userMessage: t.errors.unknownInstance(input.account.gatewayRef),
-      detail: "instance not in GEMINI_GATEWAYS",
+      userMessage: t.errors.notConfigured.gemini,
+      detail: "GEMINI_GATEWAYS not set",
+    })
+  const accountId = input.account.gatewayRef
+  if (!GEMINI_ACCOUNT_ID_RE.test(accountId))
+    throw new GatewayError({
+      code: "auth_failed",
+      provider: "gemini",
+      userMessage: t.errors.geminiAccountGone,
+      detail: "not a gateway account id",
     })
   const key = geminiApiKey()
   if (!key)
@@ -40,7 +50,10 @@ export async function generateGeminiImage(
     input.model?.trim() || input.account.defaultModel?.trim() || undefined
   const size = input.size && SIZE_RE.test(input.size) ? input.size : undefined
   const started = Date.now()
-  const headers = { Authorization: `Bearer ${key}` }
+  const headers = {
+    Authorization: `Bearer ${key}`,
+    "X-Gemini-Account": accountId,
+  }
   const images = input.images.slice(0, 3)
   const opts = {
     provider: "gemini" as const,

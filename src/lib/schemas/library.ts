@@ -203,6 +203,20 @@ export const loadMoreSchema = z.object({
 
 export const batchIdSchema = z.object({ batchId: uuidSchema })
 
+/** how many batches one bulk delete accepts (the selection on /library may hold more after "Xem thêm") */
+export const BULK_DELETE_BATCHES_MAX = 100
+
+/** Bulk delete on /library: 1..100 batch ids, de-duplicated (after lower-casing). */
+export const batchIdsSchema = z.object({
+  batchIds: z
+    .array(uuidSchema)
+    .min(1, { error: t.validation.batchIdsRequired })
+    .max(BULK_DELETE_BATCHES_MAX, {
+      error: t.validation.batchIdsMax(BULK_DELETE_BATCHES_MAX),
+    })
+    .transform((ids) => [...new Set(ids)]),
+})
+
 export const itemIdsSchema = z.object({
   itemIds: z
     .array(uuidSchema)
@@ -210,12 +224,16 @@ export const itemIdsSchema = z.object({
     .max(BATCH_COUNT_MAX * 5),
 })
 
-/** Apply a logo preset to items; admins may override cell / opacity for this render only. */
+/** Apply a logo preset to items; admins may override the position (free center) / opacity for this render only. */
 export const applyLogoSchema = z.object({
   itemIds: z.array(uuidSchema).min(1).max(BATCH_COUNT_MAX),
   presetId: uuidSchema,
-  override: logoPlacementSchema
-    .pick({ row: true, col: true, opacity: true })
+  override: z
+    .object({
+      x: z.number().min(0).max(1),
+      y: z.number().min(0).max(1),
+      opacity: logoPlacementSchema.shape.opacity,
+    })
     .optional(),
 })
 export type ApplyLogoInput = z.infer<typeof applyLogoSchema>

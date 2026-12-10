@@ -1,20 +1,27 @@
 "use server"
-// Kho actions (prompt templates, characters, logo presets, logo preview): requireUserForAction -> zod (shared schema)
+// Kho actions (prompt templates, characters, backgrounds, logo presets, logo preview): requireUserForAction -> zod (shared schema)
 // -> service in ONE transaction with its activity_log row -> ok()/fail() + revalidatePath. Prompt templates and logos
-// are admin-only; characters may be added by staff (open-questions.md #4) and edited by their creator or an admin.
+// are admin-only; characters and backgrounds may be added by staff (open-questions.md #4) and edited by their creator
+// or an admin.
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
 
 import { fail, ok, type ActionResult } from "@/lib/action-result"
 import { assets as t } from "@/lib/i18n/vi/assets"
+import { studio as tStudio } from "@/lib/i18n/vi/studio"
 import {
+  createBackgroundSchema,
   createCharacterSchema,
+  createCharacterTagsSchema,
   idOnlySchema,
   logoPresetSchema,
   logoPreviewSchema,
   restoreRevisionSchema,
   setTemplateActiveSchema,
+  setTemplateStarSchema,
   promptTemplateSchema,
+  renameCharacterTagSchema,
+  updateBackgroundSchema,
   updateCharacterSchema,
   updateLogoPresetSchema,
   updatePromptTemplateSchema,
@@ -35,6 +42,21 @@ import {
   type CharacterActor,
 } from "@/server/services/characters"
 import {
+  createBackground,
+  deleteBackground,
+  updateBackground,
+} from "@/server/services/backgrounds"
+import {
+  createBackgroundTags,
+  deleteBackgroundTag,
+  renameBackgroundTag,
+} from "@/server/services/background-tags"
+import {
+  createCharacterTags,
+  deleteCharacterTag,
+  renameCharacterTag,
+} from "@/server/services/character-tags"
+import {
   createLogoPreset,
   deleteLogoPreset,
   getLogoAsset,
@@ -50,12 +72,20 @@ import {
   setPromptTemplateActive,
   updatePromptTemplate,
 } from "@/server/services/prompt-templates"
+import { setTemplateStar } from "@/server/services/template-stars"
 import { readAssetBuffer } from "@/server/storage/media-store"
 
 function refreshKho(extra: string[] = []) {
   revalidatePath("/assets")
   revalidatePath("/")
   for (const p of extra) revalidatePath(p)
+}
+
+/** prompt templates live under Quản trị → Prompt mẫu (+ the Tạo ảnh picker and the overview checklist) */
+function refreshPrompts(id?: string) {
+  revalidatePath("/settings/prompts")
+  revalidatePath("/")
+  if (id) revalidatePath(`/settings/prompts/${id}`)
 }
 
 async function admin() {
@@ -76,7 +106,7 @@ export async function createPromptTemplateAction(
     const res = await withTx((tx) =>
       createPromptTemplate(tx, parsed.data, actor)
     )
-    refreshKho()
+    refreshPrompts()
     return ok(res, t.prompts.created)
   } catch (e) {
     return fail(toUserMessage(e, "assets.createPromptTemplate"))
@@ -94,7 +124,7 @@ export async function updatePromptTemplateAction(
     const res = await withTx((tx) =>
       updatePromptTemplate(tx, parsed.data, actor)
     )
-    refreshKho([`/assets/prompts/${parsed.data.id}`])
+    refreshPrompts(parsed.data.id)
     return ok(
       { changed: res.changed },
       res.changed ? t.prompts.saved : t.prompts.savedNoChange
@@ -113,13 +143,31 @@ export async function setPromptTemplateActiveAction(
     await withTx((tx) =>
       setPromptTemplateActive(tx, parsed.id, parsed.active, actor)
     )
-    refreshKho([`/assets/prompts/${parsed.id}`])
+    refreshPrompts(parsed.id)
     return ok(
       undefined,
       parsed.active ? t.prompts.activeOn : t.prompts.activeOff
     )
   } catch (e) {
     return fail(toUserMessage(e, "assets.setPromptTemplateActive"))
+  }
+}
+
+/** /studio: star / unstar a template for the signed-in user (staff too; personal, so no activity row). */
+export async function setTemplateStarAction(
+  input: unknown
+): Promise<ActionResult> {
+  try {
+    const { user } = await requireUserForAction()
+    const parsed = setTemplateStarSchema.parse(input)
+    const found = await withTx((tx) =>
+      setTemplateStar(tx, user.id, parsed.id, parsed.starred)
+    )
+    if (!found) return fail(tStudio.templates.starMissing)
+    // no revalidatePath: the picker updates optimistically and /studio is rendered per request anyway
+    return ok(undefined)
+  } catch (e) {
+    return fail(toUserMessage(e, "assets.setTemplateStar"))
   }
 }
 
@@ -130,7 +178,7 @@ export async function duplicatePromptTemplateAction(
     const { actor } = await admin()
     const { id } = idOnlySchema.parse(input)
     const res = await withTx((tx) => duplicatePromptTemplate(tx, id, actor))
-    refreshKho()
+    refreshPrompts()
     return ok(res, t.prompts.duplicated)
   } catch (e) {
     return fail(toUserMessage(e, "assets.duplicatePromptTemplate"))
@@ -144,7 +192,7 @@ export async function deletePromptTemplateAction(
     const { actor } = await admin()
     const { id } = idOnlySchema.parse(input)
     const res = await withTx((tx) => deletePromptTemplate(tx, id, actor))
-    refreshKho([`/assets/prompts/${id}`])
+    refreshPrompts(id)
     return ok(
       { result: res.result },
       res.result === "archived"
@@ -170,7 +218,7 @@ export async function restorePromptTemplateRevisionAction(
         actor
       )
     )
-    refreshKho([`/assets/prompts/${parsed.templateId}`])
+    refreshPrompts(parsed.templateId)
     return ok(
       res,
       res.changed ? t.prompts.history.restored : t.prompts.savedNoChange
@@ -233,6 +281,159 @@ export async function deleteCharacterAction(
     )
   } catch (e) {
     return fail(toUserMessage(e, "assets.deleteCharacter"))
+  }
+}
+
+// ------------------------------------------------------------ character tags
+
+export async function createCharacterTagsAction(
+  input: unknown
+): Promise<ActionResult<{ created: number }>> {
+  try {
+    const actor = await characterActor()
+    const parsed = createCharacterTagsSchema.safeParse(input)
+    if (!parsed.success)
+      return fail(t.prompts.invalid, zodFieldErrors(parsed.error))
+    const res = await withTx((tx) =>
+      createCharacterTags(tx, parsed.data.names, actor)
+    )
+    refreshKho(["/studio"])
+    return ok(res, t.tags.created(res.created))
+  } catch (e) {
+    return fail(toUserMessage(e, "assets.createCharacterTags"))
+  }
+}
+
+export async function renameCharacterTagAction(
+  input: unknown
+): Promise<ActionResult<{ changed: boolean }>> {
+  try {
+    const actor = await characterActor()
+    const parsed = renameCharacterTagSchema.safeParse(input)
+    if (!parsed.success)
+      return fail(t.prompts.invalid, zodFieldErrors(parsed.error))
+    const res = await withTx((tx) => renameCharacterTag(tx, parsed.data, actor))
+    refreshKho(["/studio"])
+    return ok(res, t.tags.renamed)
+  } catch (e) {
+    return fail(toUserMessage(e, "assets.renameCharacterTag"))
+  }
+}
+
+export async function deleteCharacterTagAction(
+  input: unknown
+): Promise<ActionResult<{ deleted: true }>> {
+  try {
+    const actor = await characterActor()
+    const { id } = idOnlySchema.parse(input)
+    const res = await withTx((tx) => deleteCharacterTag(tx, id, actor))
+    refreshKho(["/studio"])
+    return ok(res, t.tags.deleted)
+  } catch (e) {
+    return fail(toUserMessage(e, "assets.deleteCharacterTag"))
+  }
+}
+
+// ------------------------------------------------------------ backgrounds
+
+export async function createBackgroundAction(
+  input: unknown
+): Promise<ActionResult<{ id: string }>> {
+  try {
+    const actor = await characterActor()
+    const parsed = createBackgroundSchema.safeParse(input)
+    if (!parsed.success)
+      return fail(t.prompts.invalid, zodFieldErrors(parsed.error))
+    const res = await withTx((tx) => createBackground(tx, parsed.data, actor))
+    refreshKho()
+    return ok(res, t.backgrounds.created)
+  } catch (e) {
+    return fail(toUserMessage(e, "assets.createBackground"))
+  }
+}
+
+export async function updateBackgroundAction(
+  input: unknown
+): Promise<ActionResult<{ changed: boolean }>> {
+  try {
+    const actor = await characterActor()
+    const parsed = updateBackgroundSchema.safeParse(input)
+    if (!parsed.success)
+      return fail(t.prompts.invalid, zodFieldErrors(parsed.error))
+    const res = await withTx((tx) => updateBackground(tx, parsed.data, actor))
+    refreshKho()
+    return ok(res, t.backgrounds.updated)
+  } catch (e) {
+    return fail(toUserMessage(e, "assets.updateBackground"))
+  }
+}
+
+export async function deleteBackgroundAction(
+  input: unknown
+): Promise<ActionResult<{ result: "deleted" | "hidden" }>> {
+  try {
+    const actor = await characterActor()
+    const { id } = idOnlySchema.parse(input)
+    const res = await withTx((tx) => deleteBackground(tx, id, actor))
+    refreshKho()
+    return ok(
+      res,
+      res.result === "hidden" ? t.backgrounds.hidden : t.backgrounds.deleted
+    )
+  } catch (e) {
+    return fail(toUserMessage(e, "assets.deleteBackground"))
+  }
+}
+
+// ------------------------------------------------------------ background tags
+
+export async function createBackgroundTagsAction(
+  input: unknown
+): Promise<ActionResult<{ created: number }>> {
+  try {
+    const actor = await characterActor()
+    const parsed = createCharacterTagsSchema.safeParse(input)
+    if (!parsed.success)
+      return fail(t.prompts.invalid, zodFieldErrors(parsed.error))
+    const res = await withTx((tx) =>
+      createBackgroundTags(tx, parsed.data.names, actor)
+    )
+    refreshKho(["/studio"])
+    return ok(res, t.backgroundTags.created(res.created))
+  } catch (e) {
+    return fail(toUserMessage(e, "assets.createBackgroundTags"))
+  }
+}
+
+export async function renameBackgroundTagAction(
+  input: unknown
+): Promise<ActionResult<{ changed: boolean }>> {
+  try {
+    const actor = await characterActor()
+    const parsed = renameCharacterTagSchema.safeParse(input)
+    if (!parsed.success)
+      return fail(t.prompts.invalid, zodFieldErrors(parsed.error))
+    const res = await withTx((tx) =>
+      renameBackgroundTag(tx, parsed.data, actor)
+    )
+    refreshKho(["/studio"])
+    return ok(res, t.backgroundTags.renamed)
+  } catch (e) {
+    return fail(toUserMessage(e, "assets.renameBackgroundTag"))
+  }
+}
+
+export async function deleteBackgroundTagAction(
+  input: unknown
+): Promise<ActionResult<{ deleted: true }>> {
+  try {
+    const actor = await characterActor()
+    const { id } = idOnlySchema.parse(input)
+    const res = await withTx((tx) => deleteBackgroundTag(tx, id, actor))
+    refreshKho(["/studio"])
+    return ok(res, t.backgroundTags.deleted)
+  } catch (e) {
+    return fail(toUserMessage(e, "assets.deleteBackgroundTag"))
   }
 }
 

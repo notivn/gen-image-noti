@@ -3,13 +3,7 @@
 import type { Metadata } from "next"
 
 import { PageHeader } from "@/components/app"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
+import { Panel } from "@/components/app/panel"
 import { account as tAccount } from "@/lib/i18n/vi/account"
 import {
   changePasswordAction,
@@ -52,28 +46,28 @@ export default async function AccountPage() {
     device: r.userAgent ? describeUserAgent(r.userAgent) : null,
   }))
 
-  // Phones: one column (profile -> 2FA -> password -> sessions -> activity).
-  // >= lg: main column (profile, sessions, activity) + side column (2FA, password); the wrappers are
-  // `display: contents` below lg so `order-*` can interleave their cards.
+  // Tạo ảnh look: every card a Panel with a header strip, columns that fill the width.
+  // Phones: one column (profile -> 2FA -> password -> sessions -> activity); the wrappers are `display: contents`
+  // below lg so `order-*` can interleave their cards.
+  // lg: main column (profile, sessions, then activity) + side column (2FA, password).
+  // xl+: three columns - profile + sessions | activity (scrolls inside its panel) | 2FA + password.
   return (
     <div className="flex w-full flex-col">
       <PageHeader title={tAccount.title} description={tAccount.description} />
-      <div className="flex flex-col gap-5 lg:grid lg:grid-cols-3 lg:items-start">
-        <div className="contents lg:col-span-2 lg:flex lg:min-w-0 lg:flex-col lg:gap-5">
-          <Card className="order-1 lg:order-none">
-            <CardHeader>
-              <CardTitle>{tAccount.profile.title}</CardTitle>
-              <CardDescription>{tAccount.profile.description}</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <ProfileForm
-                name={user.name}
-                email={user.email}
-                role={user.role === "admin" ? "admin" : "staff"}
-                action={updateProfileAction}
-              />
-            </CardContent>
-          </Card>
+      <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_20rem] 2xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_24rem]">
+        <div className="contents lg:col-start-1 lg:row-start-1 lg:flex lg:min-w-0 lg:flex-col lg:gap-5">
+          <Panel
+            className="order-1 lg:order-none"
+            title={tAccount.profile.title}
+            hint={tAccount.profile.description}
+          >
+            <ProfileForm
+              name={user.name}
+              email={user.email}
+              role={user.role === "admin" ? "admin" : "staff"}
+              action={updateProfileAction}
+            />
+          </Panel>
           <div className="order-4 min-w-0 lg:order-none">
             <SessionsCard
               sessions={sessions}
@@ -81,12 +75,13 @@ export default async function AccountPage() {
               revokeOthers={revokeOtherSessionsAction}
             />
           </div>
-          <div className="order-5 min-w-0 lg:order-none">
-            <ActivityCard items={activity} />
-          </div>
         </div>
 
-        <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-5">
+        <div className="order-5 min-w-0 lg:order-none lg:col-start-1 lg:row-start-2 xl:col-start-2 xl:row-start-1">
+          <ActivityCard items={activity} />
+        </div>
+
+        <div className="contents lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:flex lg:min-w-0 lg:flex-col lg:gap-5 xl:col-start-3 xl:row-span-1">
           <div className="order-2 min-w-0 lg:order-none">
             <TwoFactorCard
               email={user.email}
@@ -98,19 +93,17 @@ export default async function AccountPage() {
               disable={disableTwoFactorAction}
             />
           </div>
-          <Card className="order-3 lg:order-none">
-            <CardHeader>
-              <CardTitle>{tAccount.password.title}</CardTitle>
-              <CardDescription>{tAccount.password.description}</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <ChangePasswordForm
-                action={changePasswordAction}
-                idPrefix="account-pw"
-                withCode={user.twoFactorEnabled}
-              />
-            </CardContent>
-          </Card>
+          <Panel
+            className="order-3 lg:order-none"
+            title={tAccount.password.title}
+            hint={tAccount.password.description}
+          >
+            <ChangePasswordForm
+              action={changePasswordAction}
+              idPrefix="account-pw"
+              withCode={user.twoFactorEnabled}
+            />
+          </Panel>
         </div>
       </div>
     </div>

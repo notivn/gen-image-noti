@@ -1,0 +1,25 @@
+# Direct dependencies of the raiw-gateway (input of requirements.lock).
+# Rule 9 (AGENTS.md): exact pins, every version released >= 3 days before the lock was made
+# (uv --exclude-newer). The Dockerfile installs ONLY from requirements.lock (--require-hashes).
+#
+# Regenerate (linux/amd64 only; set --exclude-newer to today minus 3 days):
+#   cd gateway/raiw
+#   MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W 2>/dev/null || pwd):/w" -w /w python:3.13.18-slim sh -c '
+#     pip install -q uv==0.13.13 &&
+#     uv pip compile requirements.in --generate-hashes --python-version 3.13 \
+#       --python-platform x86_64-manylinux_2_28 --exclude-newer 2026-12-06T00:00:00Z \
+#       --custom-compile-command "see requirements.in" -o requirements.lock'
+
+# remove-ai-watermarks (Apache-2.0). The [qwen-zimage] extra is the one the default
+# "qwen-zimage" pipeline needs (torch + diffusers + diffsynth + lpips + torchvision);
+# [diffusion] alone lacks diffsynth and fails is_available().
+remove-ai-watermarks[qwen-zimage]==0.83.3
+
+# PyPI torch for linux x86_64 is the CUDA 13 build (pulls cuda-toolkit / nvidia-* wheels):
+# the host needs an NVIDIA driver that supports CUDA 13 (>= 580) + nvidia-container-toolkit.
+torch==2.15.0
+torchvision==0.29.2
+
+fastapi==0.165.2
+uvicorn==0.55.0
+python-multipart==0.0.34

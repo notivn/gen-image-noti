@@ -217,6 +217,8 @@ async function main() {
     APP_DOMAIN: "localhost",
     APP_TIMEZONE: "Asia/Ho_Chi_Minh",
     MEDIA_DIR: mediaDir,
+    // throwaway key (share links store the token sealed with it, so the list can copy a link again)
+    ENCRYPTION_KEYS: `e2e:${randomBytes(32).toString("base64")}`,
     GATEWAY_FAKE: "1",
     // the update check must never reach a real repo from tests
     UPDATE_REPO: "notivn/gen-image-e2e-no-such-repo",

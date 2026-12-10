@@ -1,6 +1,6 @@
 "use client"
 
-// Kho tabs (Nhân vật / Logo / Prompt mẫu), kept in the URL (?tab=logos) so links and reloads land on the same tab.
+// Kho tabs (Nhân vật / Ảnh nền / Logo), kept in the URL (?tab=logos) so links and reloads land on the same tab.
 // The server-rendered list is passed as children into the active TabsContent so aria-controls points at a real panel.
 import { usePathname, useRouter } from "next/navigation"
 
@@ -25,7 +25,8 @@ export function AssetsTabs({
   return (
     <Tabs
       value={value}
-      className="gap-4"
+      // fills the rest of the page (the workspace stretches to the bottom of the screen)
+      className="min-h-0 flex-1 gap-4"
       onValueChange={(v) =>
         router.replace(`${pathname}?tab=${v}`, { scroll: false })
       }
@@ -52,7 +53,7 @@ export function AssetsTabs({
           ))}
         </TabsList>
       </div>
-      <TabsContent value={value} className="flex flex-col gap-4">
+      <TabsContent value={value} className="flex min-h-0 flex-1 flex-col">
         {children}
       </TabsContent>
     </Tabs>

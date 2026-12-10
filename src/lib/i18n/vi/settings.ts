@@ -33,8 +33,24 @@ export const settings = {
       description:
         "Gỡ watermark Gemini nhìn thấy được và ghi metadata giống ảnh chụp bằng điện thoại.",
       watermarkRemoval: "Gỡ watermark Gemini hiển thị",
-      watermarkRemovalHint:
-        "Chỉ gỡ logo ngôi sao nhìn thấy ở góc ảnh. Không gỡ được dấu vô hình (SynthID).",
+      watermarkRemovalHint: "Chỉ gỡ logo ngôi sao nhìn thấy ở góc ảnh.",
+      synthidRemoval: "Gỡ watermark vô hình (SynthID)",
+      synthidRemovalHint:
+        "Vẽ lại ảnh bằng mô hình AI (diffusion) để gỡ dấu vô hình. Cần raiw-gateway và GPU NVIDIA. Có thể làm đổi chi tiết nhỏ (mặt, chữ).",
+      /** GPU check of the raiw-gateway: the switch can only be turned on when the server has a GPU */
+      synthidGpu: {
+        ready: (name: string | null, memoryMb: number | null) =>
+          `Máy chủ có GPU${name ? `: ${name}` : ""}${
+            memoryMb ? ` (${Math.round(memoryMb / 1024)} GB)` : ""
+          }.`,
+        no_gpu:
+          "Máy chủ không có GPU NVIDIA nên chưa bật được. raiw-gateway đang chạy nhưng không thấy GPU.",
+        unreachable:
+          "Chưa kết nối được raiw-gateway nên chưa bật được. Máy chủ cần GPU NVIDIA và bật dịch vụ raiw-gateway.",
+        keptOn:
+          "Tính năng đang bật nhưng hiện không dùng được GPU: ảnh sẽ giữ nguyên, không gỡ SynthID.",
+        blocked: "Không bật được: máy chủ chưa có GPU NVIDIA dùng được.",
+      },
       exifDaysBack: "Ngày chụp ngẫu nhiên trong",
       exifDaysBackHint: "Số ngày lùi về trước (1-365).",
       days: "ngày",
@@ -77,6 +93,32 @@ export const settings = {
     invalid: "Giá trị chưa hợp lệ. Bạn kiểm tra lại các ô được đánh dấu.",
     discard: "Huỷ thay đổi",
     noChanges: "Chưa có thay đổi",
+    /** right column: what the next batches will get (values as edited, changed rows marked) */
+    summary: {
+      label: "Tóm tắt cài đặt xử lý ảnh",
+      title: "Tóm tắt",
+      hint: "Áp dụng cho các lô tạo sau khi lưu.",
+      changed: "Đã đổi",
+      changedCount: (n: number) => `${n} mục đã đổi, chưa lưu`,
+      jpg: "Chất lượng JPG",
+      master: "Bản gốc PNG",
+      watermark: "Watermark Gemini",
+      synthid: "SynthID",
+      devices: "Điện thoại EXIF",
+      days: "Ngày chụp",
+      maxEdge: "Cạnh dài gửi AI",
+      retention: "Tự xoá ảnh",
+      keep: "Giữ",
+      drop: "Không giữ",
+      remove: "Gỡ",
+      off: "Tắt",
+      allDevices: (n: number) => `Tất cả (${n} máy)`,
+      someDevices: (n: number, total: number) => `${n}/${total} máy`,
+      daysBack: (n: string) => `Trong ${n} ngày`,
+      px: (n: string) => `${n} px`,
+      forever: "Giữ mãi",
+      after: (n: string) => `Sau ${n} ngày`,
+    },
     /** messages of src/lib/schemas/settings.ts */
     validation: {
       intRange: (min: number, max: number) =>

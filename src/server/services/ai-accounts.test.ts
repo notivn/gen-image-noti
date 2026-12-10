@@ -10,11 +10,11 @@ import { db, type DbOrTx } from "@/server/db"
 import { aiAccounts } from "@/server/db/schema"
 import { isTestDbReady } from "@/server/db/test-utils"
 import type { ChatgptGatewayAccount } from "@/server/gateways/admin/chatgpt-accounts"
-import type { GeminiInstanceStatus } from "@/server/gateways/admin/gemini-admin"
+import type { GeminiGatewayAccount } from "@/server/gateways/admin/gemini-admin"
 
 import {
   applyChatgptPool,
-  applyGeminiInstances,
+  applyGeminiAccounts,
   chatgptRowState,
   coolDownAccounts,
   DEFAULT_LIMIT_MINUTES,
@@ -51,19 +51,22 @@ function poolAccount(
   }
 }
 
-function probe(
-  name: string,
-  over: Partial<GeminiInstanceStatus> = {}
-): GeminiInstanceStatus {
+const gaccId = () => `gacc_${hex(24)}`
+
+function geminiAccount(
+  over: Partial<GeminiGatewayAccount> = {}
+): GeminiGatewayAccount {
   return {
-    name,
-    reachable: true,
+    id: gaccId(),
+    label: "Gemini test",
+    enabled: true,
     ready: true,
-    models: ["gemini-flash"],
-    hasCookie: true,
+    status: "ready",
     lastError: null,
-    defaultModel: null,
-    adminConfigured: true,
+    psidHint: "g.a0…abcd",
+    hasPsidts: true,
+    createdAt: null,
+    updatedAt: null,
     ...over,
   }
 }
@@ -222,40 +225,62 @@ describe.skipIf(!isTestDbReady())("ai-accounts service (DB)", () => {
     })
   })
 
-  it("applyGeminiInstances: ready -> active, no cookie -> auth_failed, unreachable untouched, removed -> disabled", async () => {
+  it("applyGeminiAccounts: ready -> active, error -> auth_failed, disabled -> disabled, starting untouched, gone -> deleted", async () => {
     await inRollback(async (tx) => {
-      const n1 = `gem-${hex(8)}`
-      const n2 = `gem-${hex(8)}`
-      const n3 = `gem-${hex(8)}`
-      await applyGeminiInstances(
-        [n1, n2, n3],
-        [
-          probe(n1),
-          probe(n2, { ready: false, hasCookie: false }),
-          probe(n3, { reachable: false, ready: false }),
-        ],
-        tx
-      )
+      const ok = geminiAccount({ label: "Shop 1" })
+      const bad = geminiAccount({
+        ready: false,
+        status: "error",
+        lastError: "Cookie Gemini không hợp lệ",
+      })
+      const off = geminiAccount({
+        enabled: false,
+        ready: false,
+        status: "disabled",
+      })
+      const boot = geminiAccount({ ready: false, status: "starting" })
+      // a row of the old one-container-per-account setup (gateway_ref = instance name)
+      await tx.insert(aiAccounts).values({
+        provider: "gemini",
+        gatewayRef: `gem-${hex(8)}`,
+        label: "old",
+      })
+      const r = await applyGeminiAccounts([ok, bad, off, boot], tx)
+      expect(r.inserted).toBe(4)
+      expect(r.deleted).toBeGreaterThanOrEqual(1)
       const get = async (ref: string) =>
         (
           await tx
             .select()
             .from(aiAccounts)
             .where(eq(aiAccounts.gatewayRef, ref))
-        )[0]!
-      expect((await get(n1)).status).toBe("active")
-      expect((await get(n2)).status).toBe("auth_failed")
-      expect((await get(n2)).lastError).toBeTruthy()
-      expect((await get(n3)).status).toBe("active") // default, nothing known
-      expect((await get(n3)).lastCheckedAt).toBeNull()
+        )[0]
+      expect(await get(ok.id)).toMatchObject({
+        status: "active",
+        label: "Shop 1",
+        emailHint: "g.a0…abcd",
+      })
+      expect(await get(bad.id)).toMatchObject({ status: "auth_failed" })
+      expect((await get(bad.id))!.lastError).toContain("Cookie")
+      expect((await get(off.id))!.status).toBe("disabled")
+      expect((await get(boot.id))!.status).toBe("active") // default, nothing known yet
 
-      await applyGeminiInstances([n1], [probe(n1)], tx)
-      expect((await get(n2)).status).toBe("disabled")
-      expect((await get(n3)).status).toBe("disabled")
+      // label set in the app is kept; account removed from the gateway -> row deleted
+      await tx
+        .update(aiAccounts)
+        .set({ label: "Renamed" })
+        .where(eq(aiAccounts.gatewayRef, ok.id))
+      await applyGeminiAccounts([{ ...ok, label: "Gateway name" }], tx)
+      expect((await get(ok.id))!.label).toBe("Renamed")
+      expect(await get(bad.id)).toBeUndefined()
 
-      // instance comes back without a probe answer -> re-enabled
-      await applyGeminiInstances([n1, n2], [probe(n1)], tx)
-      expect((await get(n2)).status).toBe("active")
+      // prune: false only upserts
+      const extra = geminiAccount()
+      const r2 = await applyGeminiAccounts([extra], tx, new Date(), {
+        prune: false,
+      })
+      expect(r2).toEqual({ inserted: 1, updated: 0, deleted: 0 })
+      expect(await get(ok.id)).toBeDefined()
     })
   })
 

@@ -1,5 +1,5 @@
 // Lô ảnh (/library/[batchId]) - product.md §4.4: batch facts + live progress + image grid (lightbox, multi-select,
-// zip download, Web Share on phones, logo versions, retry / cancel / delete, "Sửa thông tin lô": name, folder, tags).
+// zip download, Web Share on phones, share links ("Tạo link chia sẻ"), logo versions, retry / cancel / delete, "Sửa thông tin lô": name, folder, tags).
 // The server renders the current state;
 // the client view polls GET /api/batches/[id]/status while the batch runs.
 import type { Metadata } from "next"
@@ -16,6 +16,13 @@ import {
   selectVersionAction,
 } from "@/server/actions/library"
 import { applyLogoAction } from "@/server/actions/library-logo"
+import {
+  createShareLinkAction,
+  deleteShareLinkAction,
+  listItemShareLinksAction,
+  revokeShareLinkAction,
+  updateShareLinkAction,
+} from "@/server/actions/share-links"
 import {
   createFolderAction,
   updateBatchInfoAction,
@@ -55,8 +62,11 @@ export default async function BatchPage({
         listTagSuggestions(user),
       ])
     : [[], null, []]
+  // lg+: exactly one viewport tall (topbar 4rem + main pt 1.5rem above, 1.5rem gap below: -mb-6 takes back half of
+  // main's 3rem bottom padding), so the images panel and the inspector fill the screen and scroll inside; a short
+  // window (min-h) falls back to scrolling the page. Phones / tablets: normal page flow.
   return (
-    <div className="flex w-full flex-col gap-4">
+    <div className="flex w-full flex-col gap-4 lg:-mb-6 lg:h-[calc(100dvh-var(--app-topbar-offset,0px)-2.5rem)] lg:min-h-[36rem]">
       {isGatewayFake() && <FakeModeNotice />}
       <BatchView
         batch={batch}
@@ -79,6 +89,13 @@ export default async function BatchPage({
           selectVersion: selectVersionAction,
           updateInfo: updateBatchInfoAction,
           createFolder: createFolderAction,
+        }}
+        shareActions={{
+          create: createShareLinkAction,
+          update: updateShareLinkAction,
+          revoke: revokeShareLinkAction,
+          remove: deleteShareLinkAction,
+          listForItem: listItemShareLinksAction,
         }}
       />
     </div>

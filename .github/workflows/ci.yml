@@ -1,4 +1,5 @@
-# CI: lint, typecheck, unit/DB tests, production build + bundle load check, compose/shell validation, gateway pytest.
+# CI: lint, typecheck, unit/DB tests, production build + bundle load check, compose/shell validation, gateway pytest
+# (gemini + raiw test stages).
 # Action versions pinned by commit SHA (same pins as Ads-Agent-Simple v0.19.0). No secrets are used.
 name: CI
 
@@ -84,15 +85,16 @@ jobs:
         run: |
           set -euo pipefail
           export APP_IMAGE=ghcr.io/example/gen-image APP_VERSION=0.0.0 APP_DOMAIN=ci.example.test POSTGRES_PASSWORD=ci-only
-          for profiles in "" updater updater,chatgpt-gateway updater,gemini-gateway updater,chatgpt-gateway,gemini-gateway; do
+          for profiles in "" updater updater,chatgpt-gateway updater,gemini-gateway updater,chatgpt-gateway,gemini-gateway \
+            updater,raiw-gateway updater,chatgpt-gateway,gemini-gateway,raiw-gateway; do
             echo "COMPOSE_PROFILES=$profiles"
             COMPOSE_PROFILES="$profiles" docker compose -f docker-compose.yml config -q
             COMPOSE_PROFILES="$profiles" docker compose -f docker-compose.yml -f docker-compose.build.yml config -q
           done
           docker compose -f docker-compose.dev.yml config -q
-          COMPOSE_PROFILES=updater,chatgpt-gateway,gemini-gateway docker compose -f docker-compose.yml config --images | sort -u > /tmp/images.txt
+          COMPOSE_PROFILES=updater,chatgpt-gateway,gemini-gateway,raiw-gateway docker compose -f docker-compose.yml config --images | sort -u > /tmp/images.txt
           cat /tmp/images.txt
-          for suffix in "" -updater -gateway-chatgpt -gateway-gemini; do
+          for suffix in "" -updater -gateway-chatgpt -gateway-gemini -gateway-raiw; do
             grep -qx "ghcr.io/example/gen-image${suffix}:0.0.0" /tmp/images.txt
           done
           bash -n install.sh
@@ -117,6 +119,21 @@ jobs:
           persist-credentials: false
       - name: pytest (Dockerfile target "test")
         run: docker build --target test gateway/gemini
+
+  # Test stage only (fastapi + pytest, no torch / GPU): the ~10 GB CUDA runtime image is built on release
+  # (docker.yml job build-raiw), not on every push.
+  gateway-raiw:
+    name: raiw gateway pytest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: pytest (Dockerfile target "test")
+        run: docker build --target test gateway/raiw
 
   docker:
     name: Docker build (amd64, no push)

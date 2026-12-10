@@ -38,6 +38,7 @@ Removed on purpose: `src/components/ui/chart.tsx` (needs `recharts`, no chart in
 | `reauth-dialog.tsx` | GEN-IMAGE: submit `default`/`destructive` (not `brand`); wrong-password error shown once (field only); Cancel resets the form; network error = `common.networkError`. |
 | `breadcrumb-label.tsx` | GEN-IMAGE: `BreadcrumbReplace` + `replacedTrailKey` to replace the whole trail. |
 | `app-toaster.tsx` | GEN-IMAGE (new file): toasts at the top on phones (< 768px) so they never cover the bottom nav or sticky save bars; bottom-center on larger screens. |
+| `panel.tsx` | GEN-IMAGE (new file): `Panel` / `PanelHeader` / `PanelRow` / `Inspector` - the Tạo ảnh card language (header strip, slot rows, sticky inspector with the action bar) shared by every dashboard page. |
 | `brand-logo.tsx`, `page-header.tsx`, `select-all-row.tsx`, `tone-badge.tsx` | comments only (no em dash, no Ads Agent wording). |
 
 Not vendored (Ads Agent features absent here): `legal-links`, `kpi-card`, `feedback-button`, `page-guide`,

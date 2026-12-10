@@ -34,6 +34,8 @@ export const imageProcessingSchema = z
     maxUploadEdge: int(1024, 8192, 4096),
     /** remove the visible Gemini watermark */
     watermarkRemoval: bool(true),
+    /** remove invisible watermarks (SynthID) via diffusion regeneration (research, needs raiw-gateway + GPU) */
+    synthidRemoval: bool(false),
     /** delete generated images after N days (media-cleanup job); null = keep forever (product.md §4.9) */
     retentionDays: z.number().int().min(1).max(3650).nullable().catch(null),
   })
@@ -44,6 +46,7 @@ export const imageProcessingSchema = z
     exifDaysBack: 30,
     maxUploadEdge: 4096,
     watermarkRemoval: true,
+    synthidRemoval: false,
     retentionDays: null,
   })
 export type ImageProcessingSettings = z.infer<typeof imageProcessingSchema>

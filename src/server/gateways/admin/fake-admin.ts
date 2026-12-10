@@ -1,15 +1,12 @@
-// GATEWAY_FAKE=1 for the ADMIN side: an in-memory ChatGPT pool (one demo account at start) and Gemini instances that
-// are "connected", so /settings/ai-accounts, the sync into ai_accounts and the e2e tests work without gateways or real
+// GATEWAY_FAKE=1 for the ADMIN side: an in-memory ChatGPT pool (one demo account at start) and an in-memory list of
+// Gemini cookie accounts (empty at start), so /settings/ai-accounts, the sync into ai_accounts and the e2e tests work without gateways or real
 // accounts. State lives on globalThis (survives dev hot reload; reset per process). Never touches the network.
 // Framework-free.
 import { isGatewayFake } from "@/server/env"
 
 import type { ChatgptGatewayAccount } from "./chatgpt-accounts"
-import type {
-  GeminiConnectResult,
-  GeminiExtensionInfo,
-  GeminiInstanceStatus,
-} from "./gemini-admin"
+import { GatewayAdminError } from "./admin-error"
+import type { GeminiGatewayAccount, GeminiGatewayStatus } from "./gemini-admin"
 
 export function isAdminFake(): boolean {
   return isGatewayFake()
@@ -20,10 +17,10 @@ interface FakeState {
   hideImageChats: boolean
   revision: number
   seq: number
-  extensionToken: Record<string, string>
 }
 
 const KEY = Symbol.for("gen-image.fake-gateway-admin")
+const GEMINI_KEY = Symbol.for("gen-image.fake-gemini-accounts")
 
 function hex24(n: number): string {
   return n.toString(16).padStart(24, "0")
@@ -68,7 +65,6 @@ function state(): FakeState {
       hideImageChats: false,
       revision: 1,
       seq: 1,
-      extensionToken: {},
     }
     g[KEY] = s
   }
@@ -156,38 +152,101 @@ export function setChatgptAccountEnabled(id: string, enabled: boolean) {
   return { pending: false }
 }
 
-// ---- Gemini ----
+// ---- Gemini (one gateway, many cookie accounts) ----
 
-export function geminiStatus(name: string): GeminiInstanceStatus {
+/** Fake cookie accounts: one demo account at start (like the ChatGPT pool), the admin adds more from the page. */
+function geminiState(): GeminiGatewayAccount[] {
+  const g = globalThis as unknown as Record<symbol, GeminiGatewayAccount[]>
+  return (g[GEMINI_KEY] ??= [demoGemini()])
+}
+
+function demoGemini(): GeminiGatewayAccount {
+  const at = new Date().toISOString()
   return {
-    name,
-    reachable: true,
+    id: `gacc_${hex24(0xa000)}`,
+    label: "Gemini demo",
+    enabled: true,
     ready: true,
-    models: ["gemini-flash", "gemini-pro", "gemini-flash-lite"],
-    hasCookie: true,
+    status: "ready",
     lastError: null,
-    defaultModel: "gemini-flash",
-    adminConfigured: true,
+    psidHint: "g.a0…demo",
+    hasPsidts: true,
+    createdAt: at,
+    updatedAt: at,
   }
 }
 
-export function setGeminiCookies(_name: string): GeminiConnectResult {
-  return { ready: true, models: ["gemini-flash", "gemini-pro"], error: null }
-}
-
-export function reconnectGemini(_name: string): GeminiConnectResult {
-  return { ready: true, models: ["gemini-flash", "gemini-pro"], error: null }
-}
-
-export function geminiExtension(
-  name: string,
-  rotate = false
-): GeminiExtensionInfo {
-  const s = state()
-  if (rotate || !s.extensionToken[name])
-    s.extensionToken[name] = `fake-ext-${name}-${Date.now().toString(36)}`
+export function geminiGatewayStatus(): GeminiGatewayStatus {
   return {
-    token: s.extensionToken[name]!,
-    endpoint: "https://gemini.example.invalid/api/extension/cookies",
+    configured: true,
+    adminConfigured: true,
+    reachable: true,
+    models: ["gemini-flash", "gemini-pro", "gemini-flash-lite"],
+    error: null,
   }
+}
+
+export function listGeminiAccounts(): GeminiGatewayAccount[] {
+  return geminiState().map((a) => ({ ...a }))
+}
+
+/** "[[fake:bad-cookie]]" in the pasted text = the cookie is refused (tests of the error path). */
+export function addGeminiAccount(input: {
+  label?: string
+  cookies: string
+}): GeminiGatewayAccount {
+  if (input.cookies.includes("[[fake:bad-cookie]]"))
+    throw new GatewayAdminError(
+      "Cookie không hợp lệ hoặc đã hết hạn. Lấy lại cookie mới từ gemini.google.com (nên dùng Firefox).",
+      "input"
+    )
+  const list = geminiState()
+  const s = state()
+  s.seq += 1
+  const now = new Date().toISOString()
+  const acc: GeminiGatewayAccount = {
+    id: `gacc_${hex24(0xa000 + s.seq)}`,
+    label: input.label?.trim() || `Gemini ${list.length + 1}`,
+    enabled: true,
+    ready: true,
+    status: "ready",
+    lastError: null,
+    psidHint: "g.a0…fake",
+    hasPsidts: true,
+    createdAt: now,
+    updatedAt: now,
+  }
+  list.push(acc)
+  return { ...acc }
+}
+
+function findGemini(id: string): GeminiGatewayAccount {
+  const acc = geminiState().find((a) => a.id === id)
+  if (!acc)
+    throw new GatewayAdminError(
+      `Không có tài khoản Gemini '${id}'.`,
+      "not_found"
+    )
+  return acc
+}
+
+export function setGeminiAccountCookies(id: string): GeminiGatewayAccount {
+  const acc = findGemini(id)
+  Object.assign(acc, {
+    ready: true,
+    status: "ready",
+    lastError: null,
+    updatedAt: new Date().toISOString(),
+  })
+  return { ...acc }
+}
+
+export function reconnectGeminiAccount(id: string): GeminiGatewayAccount {
+  return setGeminiAccountCookies(id)
+}
+
+export function deleteGeminiAccount(id: string): void {
+  const list = geminiState()
+  const i = list.findIndex((a) => a.id === id)
+  if (i >= 0) list.splice(i, 1)
 }

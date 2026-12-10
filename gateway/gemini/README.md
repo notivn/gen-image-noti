@@ -5,7 +5,10 @@ gemini.google.com (cookie). Vendor từ `giapducthang/topskill` `gateway/` @`b95
 `POST /v1/images/edits` (tạo ảnh có ảnh tham chiếu). Giấy phép **AGPL-3.0** (`LICENSE`, `NOTICE`).
 Nguồn và danh sách patch: `UPSTREAM.md`.
 
-- 1 container = 1 tài khoản Google. Nhiều tài khoản thì chạy nhiều container (`gemini-gateway-N`).
+- **1 container, nhiều tài khoản Google** (từ 2026-12-10): admin dán cookie từng tài khoản qua
+  `/admin/api/gemini-accounts`, app chọn tài khoản cho mỗi ảnh bằng header `X-Gemini-Account: <id>`
+  (`app/accounts.py`). Mô hình cũ "1 container = 1 tài khoản" (`gemini-gateway-N`) được thay thế; cookie
+  cũ trong `providers.gemini` được nhập một lần thành tài khoản "Gemini 1".
 - App chỉ gọi qua HTTP trong mạng Docker `ai`: `http://gemini-gateway:22222`.
 - Ảnh luôn có ngôi sao watermark của Gemini; gateway không xử lý ảnh, mọi xử lý ở pipeline Node.
 
@@ -13,9 +16,10 @@ Nguồn và danh sách patch: `UPSTREAM.md`.
 
 | Route | Xác thực | Ghi chú |
 |---|---|---|
-| `GET /health` | không | `{"status": "ok" \| "initializing", "models": [...]}` |
-| `POST /v1/images/edits` | Bearer `API_KEYS` | multipart, 1-3 ảnh tham chiếu, xem hợp đồng đầy đủ trong `UPSTREAM.md` |
-| `POST /v1/images/generations` | Bearer `API_KEYS` | JSON `{prompt, model, n, size, response_format}` |
+| `GET /health` | không | `{"status": "ok" \| "initializing", "models": [...], "accounts": {"total", "ready"}}` |
+| `POST /v1/images/edits` | Bearer `API_KEYS` | multipart, 1-3 ảnh tham chiếu, xem hợp đồng đầy đủ trong `UPSTREAM.md`; header `X-Gemini-Account` tùy chọn |
+| `POST /v1/images/generations` | Bearer `API_KEYS` | JSON `{prompt, model, n, size, response_format}`; header `X-Gemini-Account` tùy chọn |
+| `/admin/api/gemini-accounts` | `X-Admin-Token` | thêm / đổi cookie / bật tắt / xoá / kết nối lại từng tài khoản, xem `UPSTREAM.md` |
 | `/admin/api/*` | `X-Admin-Token` (đăng nhập `POST /admin/api/login`) | thêm cookie, kết nối lại, token extension |
 | `/api/extension/*` | `X-Extension-Token` | extension trình duyệt đẩy cookie (chỉ path này được ra Internet qua Caddy) |
 
@@ -31,7 +35,8 @@ Lỗi trả `{"detail": "<câu tiếng Việt>"}`: 400 dữ liệu sai, 401 sai 
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | `admin@noti.vn`, (trống) | Mật khẩu trống = khóa đăng nhập admin. Env ghi đè `config.json` mỗi lần khởi động (đổi mật khẩu trên WebUI sẽ bị env ghi đè khi restart) |
 | `GEMINI_IMAGE_TEMPORARY` | `true` | Tạo ảnh trong chat tạm thời |
 | `GEMINI_IMAGE_DELETE_CHAT` | `true` | Khi không tạm thời: xóa hội thoại sau mỗi ảnh (best-effort) |
-| `GEMINI_IMAGE_CONCURRENCY` | `2` (compose đặt `1`) | Số lượt song song khi `n > 1` |
+| `GEMINI_IMAGE_CONCURRENCY` | `2` (compose đặt `1`) | Số lượt song song khi `n > 1`; với header `X-Gemini-Account` còn là trần số ảnh chạy cùng lúc **của mỗi tài khoản** |
+| `GEMINI_ACCOUNT_INIT_TIMEOUT` | `60` | Giây chờ khởi tạo client khi thêm / đổi cookie / kết nối lại một tài khoản |
 | `GEMINI_WATCHDOG_TIMEOUT` | `120` | Giữ nguyên |
 | `PUBLIC_BASE_URL` | `http://127.0.0.1:22222` | Chỉ dùng cho `response_format=url` và hiển thị endpoint extension |
 

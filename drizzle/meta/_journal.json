@@ -22,6 +22,62 @@
       "when": 1796823915578,
       "tag": "0002_batch_name_folders_tags",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796890000000,
+      "tag": "0003_synthid_removed",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796900000000,
+      "tag": "0004_character_images",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796910000000,
+      "tag": "0005_item_heartbeat",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796920000000,
+      "tag": "0006_tags",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796930000000,
+      "tag": "0007_backgrounds",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796940000000,
+      "tag": "0008_template_stars",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796950000000,
+      "tag": "0009_logo_free_position",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796960000000,
+      "tag": "0010_share_links",
+      "breakpoints": true
     }
   ]
 }

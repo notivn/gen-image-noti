@@ -5,7 +5,7 @@
 import { and, asc, eq, isNull } from "drizzle-orm"
 
 import { library as t } from "@/lib/i18n/vi/library"
-import { logoPlacementSchema, type LogoPlacement } from "@/lib/logo-grid"
+import { placementFromPresetRow, type LogoPlacement } from "@/lib/logo-grid"
 import { actorOf, logActivity } from "@/server/audit/activity"
 import { db, withTx, type DbOrTx } from "@/server/db"
 import { assets, logoPresets, outputVersions } from "@/server/db/schema"
@@ -28,22 +28,8 @@ export interface LogoPresetOption {
   isDefault: boolean
 }
 
-/** Preset row -> placement accepted by the pipeline (DB allows padding up to 0.5, the grid caps it at 0.4). */
-export function presetPlacement(p: {
-  cellRow: number
-  cellCol: number
-  opacity: number
-  scale: number
-  padding: number
-}): LogoPlacement {
-  return logoPlacementSchema.parse({
-    row: p.cellRow,
-    col: p.cellCol,
-    opacity: Math.min(1, Math.max(0, Number(p.opacity))),
-    scale: Math.min(1, Math.max(0.1, Number(p.scale))),
-    padding: Math.min(0.4, Math.max(0, Number(p.padding))),
-  })
-}
+/** Preset row -> placement accepted by the pipeline (src/lib/logo-grid.ts placementFromPresetRow). */
+export const presetPlacement = placementFromPresetRow
 
 /** Logo presets of the Kho with what the apply dialog needs to draw an exact preview. */
 export async function listLogoPresetOptions(
@@ -56,6 +42,8 @@ export async function listLogoPresetOptions(
       logoAssetId: logoPresets.assetId,
       cellRow: logoPresets.cellRow,
       cellCol: logoPresets.cellCol,
+      posX: logoPresets.posX,
+      posY: logoPresets.posY,
       opacity: logoPresets.opacity,
       scale: logoPresets.scale,
       padding: logoPresets.padding,

@@ -186,6 +186,14 @@ const runtimeSchema = z.object({
   /** Gemini: run every image in a temporary chat (default on) */
   GEMINI_IMAGE_TEMPORARY: flagDefaultOn,
 
+  // ---- RAIW gateway (invisible watermark removal, research) --------------------------------------------------
+  /** internal base URL of the raiw-gateway container */
+  RAIW_GATEWAY_URL: serviceUrl("RAIW_GATEWAY_URL").default(
+    "http://raiw-gateway:8000"
+  ),
+  RAIW_GATEWAY_API_KEY: optionalSecret("RAIW_GATEWAY_API_KEY"),
+  RAIW_GATEWAY_HOST_PORT: optionalTrimmed,
+
   DB_POOL_MAX: intEnv(1, 100, 10),
   APP_PROCESS_NAME: optionalTrimmed,
 })

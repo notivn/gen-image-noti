@@ -8,6 +8,7 @@ import { fail, ok, type ActionResult } from "@/lib/action-result"
 import { library as t } from "@/lib/i18n/vi/library"
 import {
   batchIdSchema,
+  batchIdsSchema,
   itemIdsSchema,
   LIBRARY_PAGE_SIZE,
   loadMoreSchema,
@@ -18,6 +19,7 @@ import { requireUserForAction } from "@/server/auth/session"
 import { cancelBatch, retryItems } from "@/server/generation/batch-control"
 import {
   deleteBatch,
+  deleteBatches,
   deleteItems,
   failedItemIds,
   LibraryError,
@@ -136,6 +138,25 @@ export async function deleteBatchAction(input: unknown): Promise<ActionResult> {
     return ok(undefined, t.toast.batchDeleted)
   } catch (e) {
     return failFrom(e, "library.deleteBatch")
+  }
+}
+
+/**
+ * Bulk delete from the /library selection. All-or-nothing: if any batch is not manageable by the actor (or gone),
+ * nothing is deleted (one transaction, see deleteBatches). Running batches are cancelled first, in the same transaction.
+ */
+export async function deleteBatchesAction(
+  input: unknown
+): Promise<ActionResult<{ deleted: number }>> {
+  try {
+    const s = await requireUserForAction()
+    const parsed = batchIdsSchema.safeParse(input)
+    if (!parsed.success) return invalid(parsed.error)
+    const res = await deleteBatches(s.user, parsed.data.batchIds)
+    revalidateBatches(parsed.data.batchIds)
+    return ok({ deleted: res.deleted }, t.toast.batchesDeleted(res.deleted))
+  } catch (e) {
+    return failFrom(e, "library.deleteBatches")
   }
 }
 

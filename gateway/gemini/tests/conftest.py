@@ -14,6 +14,7 @@ import sys
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -86,7 +87,23 @@ class SeenFile:
 class FakeGeminiClient:
     """Thay GeminiClient: ghi lai moi luot goi, tra ket qua / nem loi theo cau hinh."""
 
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        secure_1psid: str | None = None,
+        secure_1psidts: str | None = None,
+        proxy: str | None = None,
+        **_: Any,
+    ) -> None:
+        # GEN-IMAGE (2026-12-10): tham so giong GeminiClient de FakeClientFactory tao
+        # client cho tung tai khoan (app/accounts.py).
+        self.secure_1psid = secure_1psid
+        self.secure_1psidts = secure_1psidts
+        self.proxy = proxy
+        self.init_error: BaseException | None = None
+        self.init_kwargs: dict[str, Any] | None = None
+        self.account_status = SimpleNamespace(name="AVAILABLE")
+        self._cookie_source = "Base Cookies"
+        self.closed = False
         self.calls: list[dict[str, Any]] = []
         self.deleted: list[str] = []
         self.output: FakeOutput | None = FakeOutput(
@@ -137,8 +154,52 @@ class FakeGeminiClient:
     def list_models(self) -> list[Any]:
         return []
 
+    async def init(self, **kwargs: Any) -> None:
+        self.init_kwargs = kwargs
+        if self.init_error is not None:
+            raise self.init_error
+
     async def close(self) -> None:
-        return None
+        self.closed = True
+
+
+class FakeClientFactory:
+    """GEN-IMAGE (2026-12-10): thay lop GeminiClient trong app.providers.gemini.
+
+    Cau hinh hanh vi theo psid: loi khi init, phien UNAUTHENTICATED, phien khach,
+    hay cache cu (lan dau UNAUTHENTICATED tu "Cache", lan sau binh thuong).
+    """
+
+    def __init__(self) -> None:
+        self.created: list[FakeGeminiClient] = []
+        self.init_errors: dict[str, BaseException] = {}
+        self.unauthenticated: set[str] = set()
+        self.guest: set[str] = set()
+        self.stale_cache: set[str] = set()
+
+    def __call__(
+        self,
+        secure_1psid: str | None = None,
+        secure_1psidts: str | None = None,
+        proxy: str | None = None,
+        **kwargs: Any,
+    ) -> FakeGeminiClient:
+        client = FakeGeminiClient(secure_1psid, secure_1psidts, proxy, **kwargs)
+        psid = secure_1psid or ""
+        client.init_error = self.init_errors.get(psid)
+        if psid in self.unauthenticated:
+            client.account_status = SimpleNamespace(name="UNAUTHENTICATED")
+        if psid in self.guest:
+            client._cookie_source = "Guest"
+        if psid in self.stale_cache:
+            self.stale_cache.discard(psid)
+            client.account_status = SimpleNamespace(name="UNAUTHENTICATED")
+            client._cookie_source = "Cache"
+        self.created.append(client)
+        return client
+
+    def for_psid(self, psid: str) -> list[FakeGeminiClient]:
+        return [c for c in self.created if c.secure_1psid == psid]
 
 
 @pytest.fixture

@@ -48,18 +48,20 @@ describe("canEditCharacter / presetPlacement", () => {
       canEditCharacter({ id: "s", role: "staff" }, { createdBy: null })
     ).toBe(false)
   })
-  it("placement caps padding at the logo-grid limit (0.4)", () => {
+  it("placement: free center + nearest cell, padding capped at the logo-grid limit (0.4)", () => {
     expect(
       presetPlacement({
-        row: 1,
-        col: 2,
+        x: 0.5,
+        y: 0.212345,
         opacity: 0.5,
         scale: 0.7,
         padding: 0.5,
       })
     ).toEqual({
       row: 1,
-      col: 2,
+      col: 3,
+      x: 0.5,
+      y: 0.2123,
       opacity: 0.5,
       scale: 0.7,
       padding: 0.4,
@@ -137,24 +139,28 @@ describe.skipIf(!hasDb)("characters + logo presets (DB)", () => {
     const logo = await fakeAsset("logo", staffId)
     await expect(
       withTx((tx) =>
-        createCharacter(tx, { assetId: theirs, name: "X", tags: [] }, staff)
+        createCharacter(tx, { assetIds: [theirs], name: "X", tags: [] }, staff)
       )
     ).rejects.toThrow()
     await expect(
       withTx((tx) =>
-        createCharacter(tx, { assetId: logo, name: "X", tags: [] }, staff)
+        createCharacter(tx, { assetIds: [logo], name: "X", tags: [] }, staff)
       )
     ).rejects.toThrow()
     const { id } = await withTx((tx) =>
       createCharacter(
         tx,
-        { assetId: mine, name: "Chị Lan", tags: ["nữ", "30 tuổi"] },
+        { assetIds: [mine], name: "Chị Lan", tags: ["nữ", "30 tuổi"] },
         staff
       )
     )
     await expect(
       withTx((tx) =>
-        createCharacter(tx, { assetId: mine, name: "Lần 2", tags: [] }, staff)
+        createCharacter(
+          tx,
+          { assetIds: [mine], name: "Lần 2", tags: [] },
+          staff
+        )
       )
     ).rejects.toThrow()
     const list = await listCharacterItems()
@@ -166,10 +172,78 @@ describe.skipIf(!hasDb)("characters + logo presets (DB)", () => {
     })
   })
 
+  it("keeps several sample photos in order: cover first, reorder, remove, no sharing", async () => {
+    const [p1, p2, p3, p4] = await Promise.all(
+      [0, 1, 2, 3].map(() => fakeAsset("character", staffId))
+    )
+    const { id } = await withTx((tx) =>
+      createCharacter(
+        tx,
+        { assetIds: [p1!, p2!, p3!], name: "Nhiều dáng", tags: [] },
+        staff
+      )
+    )
+    const item = async () =>
+      (await listCharacterItems()).find((c) => c.id === id)!
+    expect((await item()).assetId).toBe(p1)
+    expect((await item()).images.map((i) => i.assetId)).toEqual([p1, p2, p3])
+
+    // another character cannot take a photo that is already used
+    await expect(
+      withTx((tx) =>
+        createCharacter(
+          tx,
+          { assetIds: [p4!, p2!], name: "Y", tags: [] },
+          staff
+        )
+      )
+    ).rejects.toThrow()
+
+    // new order + p2 removed + p4 added: cover follows, removed photo soft-deleted
+    const res = await withTx((tx) =>
+      updateCharacter(
+        tx,
+        { id, name: "Nhiều dáng", tags: [], assetIds: [p3!, p1!, p4!] },
+        staff
+      )
+    )
+    expect(res.changed).toBe(true)
+    expect((await item()).assetId).toBe(p3)
+    expect((await item()).images.map((i) => i.assetId)).toEqual([p3, p1, p4])
+    const [removed] = await db
+      .select({ deletedAt: assets.deletedAt })
+      .from(assets)
+      .where(eq(assets.id, p2!))
+    expect(removed?.deletedAt).not.toBeNull()
+
+    // same list again -> no change; omitted list keeps the photos
+    expect(
+      await withTx((tx) =>
+        updateCharacter(
+          tx,
+          { id, name: "Nhiều dáng", tags: [], assetIds: [p3!, p1!, p4!] },
+          staff
+        )
+      )
+    ).toEqual({ changed: false })
+    await withTx((tx) =>
+      updateCharacter(tx, { id, name: "Đổi tên", tags: [] }, staff)
+    )
+    expect((await item()).images).toHaveLength(3)
+
+    // hard delete soft-deletes every photo
+    await withTx((tx) => deleteCharacter(tx, id, staff))
+    const rows = await db
+      .select({ deletedAt: assets.deletedAt })
+      .from(assets)
+      .where(inArray(assets.id, [p1!, p3!, p4!]))
+    expect(rows.every((r) => r.deletedAt !== null)).toBe(true)
+  })
+
   it("only the creator or an admin edits; unused -> deleted (asset soft-deleted), used -> hidden", async () => {
     const a1 = await fakeAsset("character", staffId)
     const { id } = await withTx((tx) =>
-      createCharacter(tx, { assetId: a1, name: "Anh Minh", tags: [] }, staff)
+      createCharacter(tx, { assetIds: [a1], name: "Anh Minh", tags: [] }, staff)
     )
     await expect(
       withTx((tx) => updateCharacter(tx, { id, name: "Hack", tags: [] }, other))
@@ -196,7 +270,7 @@ describe.skipIf(!hasDb)("characters + logo presets (DB)", () => {
     // unused -> deleted, its asset soft-deleted
     const a2 = await fakeAsset("character", staffId)
     const c2 = await withTx((tx) =>
-      createCharacter(tx, { assetId: a2, name: "Bé Na", tags: [] }, staff)
+      createCharacter(tx, { assetIds: [a2], name: "Bé Na", tags: [] }, staff)
     )
     expect(await withTx((tx) => deleteCharacter(tx, c2.id, staff))).toEqual({
       result: "deleted",
@@ -211,7 +285,7 @@ describe.skipIf(!hasDb)("characters + logo presets (DB)", () => {
   it("logo presets: at most one default, set / unset default, update + delete", async () => {
     const logoA = await fakeAsset("logo", adminId)
     const logoB = await fakeAsset("logo", adminId)
-    const base = { row: 5, col: 5, opacity: 0.9, scale: 0.8, padding: 0.1 }
+    const base = { x: 0.9, y: 0.9, opacity: 0.9, scale: 0.8, padding: 0.1 }
     const a = await withTx((tx) =>
       createLogoPreset(
         tx,
@@ -250,8 +324,8 @@ describe.skipIf(!hasDb)("characters + logo presets (DB)", () => {
           id: b.id,
           name: `B ${tag}`,
           assetId: logoB,
-          row: 0,
-          col: 2,
+          x: 0.5,
+          y: 0.05,
           opacity: 0.35,
           isDefault: false,
         },
@@ -261,7 +335,9 @@ describe.skipIf(!hasDb)("characters + logo presets (DB)", () => {
     expect(upd.changed).toBe(true)
     expect(await getLogoPreset(b.id)).toMatchObject({
       row: 0,
-      col: 2,
+      col: 3,
+      x: 0.5,
+      y: 0.05,
       opacity: 0.35,
       logoWidth: 200,
       logoHeight: 100,
@@ -274,8 +350,8 @@ describe.skipIf(!hasDb)("characters + logo presets (DB)", () => {
           id: b.id,
           name: `B ${tag}`,
           assetId: logoB,
-          row: 0,
-          col: 2,
+          x: 0.5,
+          y: 0.05,
           opacity: 0.35,
           isDefault: false,
         },
@@ -297,8 +373,8 @@ describe.skipIf(!hasDb)("characters + logo presets (DB)", () => {
           {
             name: "Sai",
             assetId: photo,
-            row: 0,
-            col: 0,
+            x: 0.1,
+            y: 0.1,
             opacity: 1,
             scale: 0.8,
             padding: 0.1,

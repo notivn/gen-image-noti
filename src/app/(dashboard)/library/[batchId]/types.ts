@@ -36,3 +36,18 @@ export interface BatchActions {
     input: unknown
   ) => Promise<ActionResult<{ id: string; name: string }>>
 }
+
+/**
+ * Image grid of the batch page (and its skeleton). Phones: 2 columns. sm+: auto-fill with `minmax(<min>, 1fr)`, so the
+ * column count comes from the min width (a capped `minmax(min, max)` track makes the browser count columns from the
+ * MAX, which left one huge column in a 700px panel). Few images (<= 4) use a larger min so they stay big on wide
+ * screens; many images pack more, smaller columns. Classes are written out in full for Tailwind.
+ */
+export const ITEM_GRID =
+  "grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] sm:gap-3 xl:grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] 2xl:grid-cols-[repeat(auto-fill,minmax(13rem,1fr))]"
+const ITEM_GRID_FEW =
+  "grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] sm:gap-3 xl:grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] 2xl:grid-cols-[repeat(auto-fill,minmax(20rem,1fr))]"
+
+export function itemGridClass(count: number): string {
+  return count <= 4 ? ITEM_GRID_FEW : ITEM_GRID
+}

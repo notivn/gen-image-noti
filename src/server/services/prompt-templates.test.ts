@@ -57,6 +57,7 @@ const input = (
   mode: "feedback",
   body: "A realistic smartphone photo of the product, version one.",
   variations: ["close-up", "on a desk"],
+  tags: [],
   defaultCount: 4,
   defaultAspect: "4:5",
   providerPref: "auto",
