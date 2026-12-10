@@ -337,10 +337,12 @@ else
 		if tty_ok; then
 			[ -n "$cf_found" ] && ok "Máy đang chạy sẵn cloudflared ($([ "$cf_found" = host ] && echo "trên máy chủ" || echo "trong Docker"))"
 			info "Dùng tunnel nào?"
-			info "  1) Tunnel có sẵn trên máy (đang dùng cho dự án khác): chỉ thêm 1 Public hostname, không cần token"
+			info "  1) Tunnel có sẵn trên máy (cloudflared chạy thẳng trên máy chủ): chỉ thêm 1 Public hostname, không cần token"
 			info "  2) Tạo tunnel riêng cho Gen Image: cần token tunnel mới"
 			while :; do
-				ask "Chọn 1 hoặc 2" "$([ -n "$cf_found" ] && echo 1 || echo 2)"
+				# reuse is the default only for a host cloudflared: a bridged container (one per project, the usual Docker
+				# layout) reaches the host through docker0, which ufw may block -> a tunnel of its own is the safe default
+				ask "Chọn 1 hoặc 2" "$([ "$cf_found" = host ] && echo 1 || echo 2)"
 				case "$REPLY" in
 				1) TUNNEL_OWN=0; break ;;
 				2) TUNNEL_OWN=1; break ;;
