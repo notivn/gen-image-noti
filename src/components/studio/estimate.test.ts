@@ -20,6 +20,13 @@ describe("estimateMinutes", () => {
       accounts: 1,
     })
   })
+  it("random: one image per account of either provider", () => {
+    expect(estimateMinutes(6, "random", { chatgpt: 1, gemini: 2 })).toEqual({
+      min: 2,
+      max: 8,
+      accounts: 3,
+    })
+  })
   it("null when nothing can run", () => {
     expect(estimateMinutes(4, "chatgpt", { chatgpt: 0, gemini: 3 })).toBeNull()
   })

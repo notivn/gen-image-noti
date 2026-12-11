@@ -34,7 +34,7 @@ export type AssetKind = (typeof ASSET_KINDS)[number]
 export const GENERATION_MODES = ["feedback", "compose"] as const
 export type GenerationMode = (typeof GENERATION_MODES)[number]
 
-export const PROVIDER_PREFS = ["auto", "chatgpt", "gemini"] as const
+export const PROVIDER_PREFS = ["auto", "random", "chatgpt", "gemini"] as const
 export type ProviderPref = (typeof PROVIDER_PREFS)[number]
 
 export const ASPECT_RATIOS = ["1:1", "4:5", "3:4", "9:16", "16:9"] as const

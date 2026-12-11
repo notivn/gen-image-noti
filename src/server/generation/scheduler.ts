@@ -2,6 +2,8 @@
 // - Gemini: 1 image per instance at a time.
 // - ChatGPT: at most 2 images at a time per available account.
 // - auto: rotate between both providers by health (fewest images today first, then priority).
+// - random: any linked account of either provider, in random order, and ONE image per account at a time (the item
+//   holds every slot of the account), so the images of a batch run in parallel on different accounts.
 // - skipped: disabled accounts, auth_failed / blocked, usage_limited until `limited_until` has passed.
 // Slots are PostgreSQL session advisory locks held on a dedicated connection of a small pool for as long as the
 // gateway call runs: a crashed worker drops its connection and therefore its slots - nothing to clean up.
@@ -47,6 +49,8 @@ export interface PickSlotOptions {
   /** restrict the pick to these accounts (tests; a future "run on this account" action) */
   onlyAccountIds?: readonly string[]
   now?: Date
+  /** random source of the `random` order, [0, 1) (tests) */
+  random?: () => number
 }
 
 const g = globalThis as unknown as { __genImageSlotPool?: Pool | null }
@@ -87,16 +91,26 @@ export async function closeSlotPool(): Promise<void> {
 
 /** Providers an item with this preference may use. */
 export function providersFor(pref: ProviderPref): AiProvider[] {
-  return pref === "auto" ? ["chatgpt", "gemini"] : [pref]
+  return pref === "auto" || pref === "random" ? ["chatgpt", "gemini"] : [pref]
+}
+
+/** `random` takes a whole account (all its slots) for one image; other preferences take one slot. */
+export function isExclusive(pref: ProviderPref): boolean {
+  return pref === "random"
 }
 
 /**
  * Order usable accounts: a fixed provider goes by priority then fewest images today; `auto` spreads load first
- * (fewest images today), then priority, so both providers take turns as they fill up.
+ * (fewest images today), then priority, so both providers take turns as they fill up; `random` shuffles them.
  */
 export function orderCandidates<
   T extends Pick<SlotAccount, "priority" | "imagesToday" | "provider" | "id">,
->(rows: readonly T[], pref: ProviderPref): T[] {
+>(
+  rows: readonly T[],
+  pref: ProviderPref,
+  random: () => number = Math.random
+): T[] {
+  if (pref === "random") return shuffle(rows, random)
   return rows.slice().sort((a, b) => {
     const byLoad = a.imagesToday - b.imagesToday
     const byPriority = a.priority - b.priority
@@ -110,11 +124,22 @@ export function orderCandidates<
   })
 }
 
+/** Fisher-Yates on a copy. */
+function shuffle<T>(rows: readonly T[], random: () => number): T[] {
+  const out = rows.slice()
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.min(i, Math.floor(random() * (i + 1)))
+    ;[out[i], out[j]] = [out[j]!, out[i]!]
+  }
+  return out
+}
+
 /** Accounts that may take work now for `pref` (not yet checked for a free slot). */
 export async function listUsableAccounts(
   pref: ProviderPref,
   now: Date = new Date(),
-  tx: DbOrTx = db
+  tx: DbOrTx = db,
+  random?: () => number
 ): Promise<SlotAccount[]> {
   const rows = await tx
     .select({
@@ -147,7 +172,8 @@ export async function listUsableAccounts(
       provider: r.provider as AiProvider,
       imagesToday: Number(r.imagesToday) || 0,
     })),
-    pref
+    pref,
+    random
   )
 }
 
@@ -180,6 +206,42 @@ async function tryLock(client: PoolClient, key: string): Promise<boolean> {
   return r.rows[0]?.ok === true
 }
 
+async function unlock(client: PoolClient, key: string): Promise<void> {
+  await client.query("select pg_advisory_unlock($1, hashtext($2))", [
+    SLOT_LOCK_NAMESPACE,
+    key,
+  ])
+}
+
+/**
+ * Lock the slots this pick needs on `account`: one free slot, or (exclusive) every slot - an account already running
+ * an image of any preference is then busy. Returns the held keys and the slot index, or null (nothing stays locked).
+ */
+async function lockAccount(
+  client: PoolClient,
+  account: SlotAccount,
+  exclusive: boolean
+): Promise<{ keys: string[]; index: number } | null> {
+  const n = SLOTS_PER_ACCOUNT[account.provider]
+  if (!exclusive) {
+    for (let index = 0; index < n; index++) {
+      const key = slotKey(account.id, index)
+      if (await tryLock(client, key)) return { keys: [key], index }
+    }
+    return null
+  }
+  const keys: string[] = []
+  for (let index = 0; index < n; index++) {
+    const key = slotKey(account.id, index)
+    if (!(await tryLock(client, key))) {
+      for (const k of keys) await unlock(client, k)
+      return null
+    }
+    keys.push(key)
+  }
+  return { keys, index: 0 }
+}
+
 /**
  * Reserve a slot for one image. Returns null when every usable account is busy (or none is usable); the caller then
  * keeps the item queued and tries again later. Always call `release()` once the gateway call has finished.
@@ -190,9 +252,9 @@ export async function pickSlot(
 ): Promise<Slot | null> {
   const exclude = new Set(opts.exclude ?? [])
   const only = opts.onlyAccountIds ? new Set(opts.onlyAccountIds) : null
-  const candidates = (await listUsableAccounts(pref, opts.now)).filter(
-    (a) => !exclude.has(a.id) && (!only || only.has(a.id))
-  )
+  const candidates = (
+    await listUsableAccounts(pref, opts.now, db, opts.random)
+  ).filter((a) => !exclude.has(a.id) && (!only || only.has(a.id)))
   if (candidates.length === 0) return null
 
   let client: PoolClient
@@ -203,37 +265,29 @@ export async function pickSlot(
     return null
   }
   try {
+    const exclusive = isExclusive(pref)
     for (const account of candidates) {
-      for (
-        let index = 0;
-        index < SLOTS_PER_ACCOUNT[account.provider];
-        index++
-      ) {
-        const key = slotKey(account.id, index)
-        if (!(await tryLock(client, key))) continue
-        let released = false
-        return {
-          account,
-          index,
-          release: async () => {
-            if (released) return
-            released = true
+      const held = await lockAccount(client, account, exclusive)
+      if (!held) continue
+      let released = false
+      return {
+        account,
+        index: held.index,
+        release: async () => {
+          if (released) return
+          released = true
+          try {
+            for (const key of held.keys) await unlock(client, key)
+            client.release()
+          } catch {
+            // dead connection or failed unlock: destroying the connection drops its locks
             try {
-              await client.query(
-                "select pg_advisory_unlock($1, hashtext($2))",
-                [SLOT_LOCK_NAMESPACE, key]
-              )
-              client.release()
+              client.release(true)
             } catch {
-              // dead connection or failed unlock: destroying the connection drops its locks
-              try {
-                client.release(true)
-              } catch {
-                /* already released / destroyed */
-              }
+              /* already released / destroyed */
             }
-          },
-        }
+          }
+        },
       }
     }
   } catch (e) {

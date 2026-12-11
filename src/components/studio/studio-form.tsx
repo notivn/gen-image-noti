@@ -634,6 +634,7 @@ export function StudioForm({
   const estimate = estimateMinutes(count, providerPref, data.accounts.usable)
   const providerMissing =
     providerPref !== "auto" &&
+    providerPref !== "random" &&
     data.accounts.configured[providerPref] === 0 &&
     configuredTotal > 0
 
@@ -1147,7 +1148,8 @@ export function StudioForm({
                     value={providerPref}
                     onValueChange={setProviderPref}
                     fill="always"
-                    className="sm:max-w-md lg:max-w-none"
+                    // 4 options do not fit the narrow settings column of the desktop layout: 2 x 2 there
+                    className="sm:max-w-md lg:grid lg:max-w-none lg:grid-cols-2"
                     options={PROVIDER_PREFS.map((p) => ({
                       value: p,
                       label: studio.providers[p] ?? p,
@@ -1158,7 +1160,9 @@ export function StudioForm({
                       ? studio.accounts.noneProvider(
                           studio.providers[providerPref] ?? providerPref
                         )
-                      : studio.providers.autoHint}
+                      : providerPref === "random"
+                        ? studio.providers.randomHint
+                        : studio.providers.autoHint}
                   </p>
                 </div>
                 <div className="flex flex-col gap-2">

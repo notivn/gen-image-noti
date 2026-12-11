@@ -183,6 +183,7 @@ export const assets = {
     },
     providers: {
       auto: "Tự động",
+      random: "Ngẫu nhiên",
       chatgpt: "ChatGPT",
       gemini: "Gemini",
     },

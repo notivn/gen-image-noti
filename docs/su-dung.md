@@ -37,7 +37,7 @@ Từ 1 ảnh sản phẩm (hoặc ảnh khách gửi), tạo 1-20 ảnh feedback
 4. **Prompt mẫu**: chọn một thẻ (ví dụ feedback mỹ phẩm, cầm tay, selfie gương). Bấm ngôi sao để mẫu hay dùng hiện đầu tiên. Quản trị viên thêm và sửa mẫu ở **Quản trị** → **Prompt mẫu** (`/settings/prompts`).
 5. **Ghi chú thêm** (tuỳ chọn): ví dụ "người dùng nữ 25-30 tuổi, bối cảnh văn phòng".
 6. **Số lượng**: bấm chip 1 / 4 / 8 / 12 / 20 hoặc dùng nút cộng trừ.
-7. **Tùy chọn nâng cao** (đang thu gọn, thường không cần mở): tỉ lệ khung (1:1, 4:5, 3:4, 9:16, 16:9), nhà cung cấp (**Tự động** / ChatGPT / Gemini), logo chèn sẵn.
+7. **Tùy chọn nâng cao** (đang thu gọn, thường không cần mở): tỉ lệ khung (1:1, 4:5, 3:4, 9:16, 16:9), nhà cung cấp (**Tự động** / **Ngẫu nhiên** / ChatGPT / Gemini), logo chèn sẵn. **Ngẫu nhiên**: mỗi ảnh chạy trên một kết nối AI chọn ngẫu nhiên trong các kết nối đã liên kết, mỗi kết nối chỉ tạo 1 ảnh một lúc, nên có nhiều kết nối thì các ảnh chạy song song và xong nhanh hơn.
 8. Bấm **Tạo N ảnh** (nút đỏ ở đáy màn hình).
 
 ## Tạo ảnh: Ghép UGC

@@ -61,7 +61,7 @@ const t = tAssets.prompts
 const f = t.fields
 
 const ASPECTS = ["1:1", "4:5", "3:4", "9:16", "16:9"] as const
-const PROVIDERS = ["auto", "chatgpt", "gemini"] as const
+const PROVIDERS = ["auto", "random", "chatgpt", "gemini"] as const
 const MODES = ["feedback", "compose"] as const
 
 export const EMPTY_TEMPLATE: PromptTemplateInput = {
@@ -418,6 +418,8 @@ export function PromptTemplateForm({
                 }))}
                 ariaLabel={f.providerPref}
                 fill="always"
+                // 4 options do not fit the narrow side column of the desktop layout: 2 x 2 there
+                className="lg:grid lg:grid-cols-2"
               />
             </Field>
             <SwitchTile

@@ -37,8 +37,26 @@ describe("orderCandidates", () => {
       "g1",
     ])
   })
+  it("random: a shuffle of every account, whatever load or priority", () => {
+    // random() = 0 always swaps with the first element: [c1, g1, g2] -> [g1, g2, c1]
+    expect(orderCandidates(rows, "random", () => 0).map((r) => r.id)).toEqual([
+      "g1",
+      "g2",
+      "c1",
+    ])
+    // random() close to 1 keeps the order
+    expect(
+      orderCandidates(rows, "random", () => 0.999).map((r) => r.id)
+    ).toEqual(["c1", "g1", "g2"])
+    const seen = new Set<string>()
+    for (let i = 0; i < 200; i++)
+      seen.add(orderCandidates(rows, "random")[0]!.id)
+    expect([...seen].sort()).toEqual(["c1", "g1", "g2"])
+    expect(rows.map((r) => r.id)).toEqual(["c1", "g1", "g2"]) // input untouched
+  })
   it("providersFor", () => {
     expect(providersFor("auto")).toEqual(["chatgpt", "gemini"])
+    expect(providersFor("random")).toEqual(["chatgpt", "gemini"])
     expect(providersFor("gemini")).toEqual(["gemini"])
   })
 })
@@ -200,6 +218,51 @@ describe.skipIf(!hasDb)("scheduler (DB)", () => {
       expect(s?.account.label).toBe("g-ok2")
     } finally {
       await s?.release()
+    }
+  })
+
+  it("random: one image per account (ChatGPT too), a different account for each image", async () => {
+    const only = [ids["c-ok"]!, ids["g-ok"]!, ids["g-ok2"]!]
+    const slots: (Slot | null)[] = []
+    try {
+      for (let i = 0; i < 4; i++)
+        slots.push(await pickSlot("random", { onlyAccountIds: only }))
+      expect(
+        slots
+          .slice(0, 3)
+          .map((s) => s?.account.label)
+          .sort()
+      ).toEqual(["c-ok", "g-ok", "g-ok2"])
+      expect(slots[3]).toBeNull()
+      // the ChatGPT account is fully taken: a fixed-ChatGPT image cannot squeeze in next to it
+      expect(
+        await pickSlot("chatgpt", { onlyAccountIds: [ids["c-ok"]!] })
+      ).toBeNull()
+      const chat = slots.find((s) => s?.account.label === "c-ok")!
+      await chat.release()
+      const again = await pickSlot("random", { onlyAccountIds: only })
+      expect(again?.account.label).toBe("c-ok")
+      slots.push(again)
+    } finally {
+      await Promise.all(slots.map((s) => s?.release()))
+    }
+  })
+
+  it("random skips an account already running an image of another preference", async () => {
+    const only = { onlyAccountIds: [ids["c-ok"]!] }
+    const first = await pickSlot("chatgpt", only)
+    const busy = await pickSlot("chatgpt", only)
+    try {
+      expect(busy?.index).toBe(1)
+      await first?.release() // slot 0 free, slot 1 still running
+      expect(await pickSlot("random", only)).toBeNull()
+      // the exclusive pick gave slot 0 back when slot 1 turned out busy
+      const again = await pickSlot("chatgpt", only)
+      expect(again?.index).toBe(0)
+      await again?.release()
+    } finally {
+      await first?.release()
+      await busy?.release()
     }
   })
 

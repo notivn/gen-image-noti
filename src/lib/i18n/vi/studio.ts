@@ -278,9 +278,12 @@ export const studio = {
 
   providers: {
     auto: "Tự động",
+    random: "Ngẫu nhiên",
     chatgpt: "ChatGPT",
     gemini: "Gemini",
     autoHint: "Luân phiên giữa các tài khoản đang rảnh.",
+    randomHint:
+      "Mỗi ảnh chạy trên một kết nối chọn ngẫu nhiên, mỗi kết nối chỉ tạo 1 ảnh một lúc nên các ảnh chạy song song.",
   } as Record<string, string>,
 
   logo: {
