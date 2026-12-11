@@ -27,6 +27,7 @@ from app.accounts import (
     MIGRATED_KEY,
     MSG_AUTH,
     MSG_NO_PSID,
+    MSG_ONLY_PAIR,
     AccountManager,
     parse_cookies,
     psid_hint,
@@ -51,7 +52,27 @@ TS_A = "sidts-FAKEtsA-not-real-000000000000AAAA"
 TS_A2 = "sidts-FAKEtsA2-not-real-00000000000A2A2"
 TS_B = "sidts-FAKEtsB-not-real-000000000000BBBB"
 TS_LEGACY = "sidts-FAKEtsLegacy-not-real-0000000LLLL"
-SECRETS = (PSID_A, PSID_B, PSID_C, PSID_LEGACY, TS_A, TS_A2, TS_B, TS_LEGACY)
+SID_A = "FAKEsidA-not-a-real-cookie-0000000000SIDA"
+OSID_A = "FAKEosidA-not-a-real-cookie-000000000OSIDA"
+SAPISID_A = "FAKEsapisidA-not-real-00000SAPI/A"
+SECRETS = (
+    PSID_A,
+    PSID_B,
+    PSID_C,
+    PSID_LEGACY,
+    TS_A,
+    TS_A2,
+    TS_B,
+    TS_LEGACY,
+    SID_A,
+    OSID_A,
+    SAPISID_A,
+)
+# GEN-IMAGE (2026-12-11): ca dong Cookie cua gemini.google.com (Google can ca bo tu 11/2026).
+FULL_A = (
+    f"SID={SID_A}; HSID=AhFAKEhsid0000; __Secure-1PSID={PSID_A}; SAPISID={SAPISID_A}; "
+    f"__Secure-1PSIDTS={TS_A}; OSID={OSID_A}; __Secure-OSID=FAKEsecureOsid000; NID=511=abc"
+)
 
 
 def assert_no_secrets(text: str) -> None:
@@ -178,6 +199,51 @@ def test_explicit_psidts_wins() -> None:
     assert parsed.secure_1psidts == TS_A
 
 
+def test_parse_keeps_full_cookie_set_on_their_domains() -> None:
+    parsed = parse_cookies(f"Cookie: {FULL_A}; bad name=1; EMPTY=")
+    assert parsed is not None
+    assert parsed.cookies == (
+        ("__Secure-1PSID", PSID_A, ".google.com"),
+        ("__Secure-1PSIDTS", TS_A, ".google.com"),
+        ("SID", SID_A, ".google.com"),
+        ("HSID", "AhFAKEhsid0000", ".google.com"),
+        ("SAPISID", SAPISID_A, ".google.com"),
+        ("OSID", OSID_A, "gemini.google.com"),
+        ("__Secure-OSID", "FAKEsecureOsid000", "gemini.google.com"),
+        ("NID", "511=abc", ".google.com"),
+    )
+
+
+def test_parse_json_export_keeps_google_domains_only() -> None:
+    raw = json.dumps(
+        [
+            {"name": "SID", "value": SID_A, "domain": ".google.com"},
+            {"name": "OSID", "value": OSID_A, "domain": "gemini.google.com"},
+            {"name": "SID", "value": "vnSID000", "domain": ".google.com.vn"},
+            {"name": "VISITOR", "value": "yt000000", "domain": ".youtube.com"},
+            {"name": "__Secure-1PSID", "value": PSID_A, "domain": "google.com"},
+            {"name": "__Secure-1PSIDTS", "value": TS_A, "domain": ".google.com"},
+        ]
+    )
+    parsed = parse_cookies(raw)
+    assert parsed is not None
+    assert parsed.cookies == (
+        ("__Secure-1PSID", PSID_A, ".google.com"),
+        ("__Secure-1PSIDTS", TS_A, ".google.com"),
+        ("SID", SID_A, ".google.com"),
+        ("OSID", OSID_A, "gemini.google.com"),
+    )
+
+
+def test_parse_bare_value_is_pair_only() -> None:
+    parsed = parse_cookies(PSID_A, TS_A)
+    assert parsed is not None
+    assert parsed.cookies == (
+        ("__Secure-1PSID", PSID_A, ".google.com"),
+        ("__Secure-1PSIDTS", TS_A, ".google.com"),
+    )
+
+
 def test_psid_hint() -> None:
     assert psid_hint(PSID_A) == "g.a0…AAAA"
     assert psid_hint("short") == "…"
@@ -210,6 +276,7 @@ def test_account_lifecycle(
         "last_error",
         "psid_hint",
         "has_psidts",
+        "cookie_count",
         "created_at",
         "updated_at",
     }
@@ -340,7 +407,8 @@ def test_add_invalid_cookie_is_422_and_not_persisted(
 
     res = _add(client, admin, PSID_C)
     assert res.status_code == 422
-    assert res.json()["detail"] == MSG_AUTH
+    # chi 2 cookie chinh -> noi ro Google can ca dong Cookie
+    assert res.json()["detail"] == MSG_ONLY_PAIR
     assert store.data.get(ACCOUNTS_KEY) in (None, [])
     assert manager.list() == []
     assert all(c.closed for c in factory.for_psid(PSID_C))
@@ -449,7 +517,7 @@ def test_update_cookies_conflict_and_failure_keep_old(
     # Cookie moi hong -> 422, cookie + client cu giu nguyen
     factory.init_errors[PSID_C] = AuthError("expired")
     res = client.put(f"{BASE}/{a['id']}/cookies", headers=admin, json={"cookies": PSID_C})
-    assert res.status_code == 422 and res.json()["detail"] == MSG_AUTH
+    assert res.status_code == 422 and res.json()["detail"] == MSG_ONLY_PAIR
     account = manager.get(a["id"])
     assert account is not None
     assert account.secure_1psid == PSID_A and account.secure_1psidts == TS_A
@@ -490,7 +558,7 @@ def test_reconnect_failure_marks_error(
     res = client.post(f"{BASE}/{a['id']}/reconnect", headers=admin)
     assert res.status_code == 200
     view = res.json()["account"]
-    assert view["status"] == "error" and view["last_error"] == MSG_AUTH
+    assert view["status"] == "error" and view["last_error"] == MSG_ONLY_PAIR
     assert old.closed is True
 
 
@@ -585,7 +653,7 @@ def test_generation_unknown_or_unready_account(
     client.patch(f"{BASE}/{a['id']}", headers=admin, json={"enabled": True})
     res = client.post(GENERATIONS, headers={**auth, HEADER: a["id"]}, json={"prompt": "x"})
     assert res.status_code == 503
-    assert res.json()["detail"] == f"Tài khoản Gemini 'Shop A' chưa sẵn sàng: {MSG_AUTH}"
+    assert res.json()["detail"] == f"Tài khoản Gemini 'Shop A' chưa sẵn sàng: {MSG_ONLY_PAIR}"
 
     # Edits: kiem dau vao truoc, roi moi toi tai khoan
     res = client.post(
@@ -765,7 +833,7 @@ def test_startup_one_failure_does_not_block_others(
         await manager._startup_task
         views = [a.view() for a in manager.list()]
         assert [v["status"] for v in views] == ["error", "ready", "disabled"]
-        assert views[0]["last_error"] == MSG_AUTH
+        assert views[0]["last_error"] == MSG_ONLY_PAIR
         assert factory.for_psid(PSID_C) == []
         await manager.close_all()
         assert all(c.closed for c in factory.created)
@@ -861,3 +929,109 @@ def test_cookie_values_never_in_responses_or_logs(
     assert_no_secrets(caplog.text)
     for record in caplog.records:
         assert_no_secrets(record.getMessage())
+
+
+# ------------------------- ca bo cookie (2026-12-11) -------------------------
+
+
+def _jar_entries(client: FakeGeminiClient) -> set[tuple[str, str, str]]:
+    jar = getattr(client, "cookies", None)
+    assert jar is not None, "provider phai gan ca bo cookie vao client"
+    return {(c.name, c.value, c.domain) for c in jar.jar}
+
+
+def test_full_cookie_header_reaches_client_and_survives_restart(
+    client: TestClient, admin: dict[str, str], accounts: tuple[AccountManager, FakeClientFactory]
+) -> None:
+    manager, factory = accounts
+    res = _add(client, admin, FULL_A)
+    assert res.status_code == 201, res.text
+    view = res.json()["account"]
+    assert view["cookie_count"] == 8 and view["has_psidts"] is True
+    assert_no_secrets(res.text)
+
+    entries = _jar_entries(factory.for_psid(PSID_A)[-1])
+    assert ("OSID", OSID_A, "gemini.google.com") in entries
+    assert ("SID", SID_A, ".google.com") in entries
+    assert ("__Secure-1PSID", PSID_A, ".google.com") in entries
+
+    record = store.data[ACCOUNTS_KEY][0]
+    assert record["secure_1psid"] == PSID_A and record["secure_1psidts"] == TS_A
+    names = [c["name"] for c in record["cookies"]]
+    assert "__Secure-1PSID" not in names and "OSID" in names and len(names) == 6
+
+    async def restart() -> None:
+        fresh = AccountManager()
+        await fresh.startup(background=False)
+        account = fresh.list()[0]
+        assert account.ready
+        assert ("OSID", OSID_A, "gemini.google.com") in _jar_entries(account.provider.client)
+        await fresh.close_all()
+
+    asyncio.run(restart())
+
+
+def test_full_cookie_header_rejected_gives_generic_auth_message(
+    client: TestClient, admin: dict[str, str], accounts: tuple[AccountManager, FakeClientFactory]
+) -> None:
+    _, factory = accounts
+    factory.init_errors[PSID_A] = AuthError("Google no longer accepts these cookies")
+    res = _add(client, admin, FULL_A)
+    assert res.status_code == 422
+    assert res.json()["detail"] == MSG_AUTH
+    assert_no_secrets(res.text)
+
+
+def test_old_records_without_cookie_set_still_load(
+    accounts: tuple[AccountManager, FakeClientFactory],
+) -> None:
+    store.data[ACCOUNTS_KEY] = [
+        {
+            "id": "gacc_" + "a" * 24,
+            "label": "Old",
+            "enabled": False,
+            "secure_1psid": PSID_A,
+            "secure_1psidts": TS_A,
+            "cookies": [
+                {"name": "SID", "value": SID_A, "domain": ".google.com"},
+                {"name": "SID", "value": "dupe0000", "domain": ".google.com"},
+                {"name": "X", "value": "evil0000", "domain": ".evil.com"},
+                {"name": "__Secure-1PSID", "value": PSID_B, "domain": ".google.com"},
+                "junk",
+            ],
+        },
+        {
+            "id": "gacc_" + "b" * 24,
+            "label": "Older",
+            "enabled": False,
+            "secure_1psid": PSID_B,
+            "secure_1psidts": "",
+        },
+    ]
+    manager = AccountManager()
+    manager.load()
+    first, second = manager.list()
+    assert first.jar() == (
+        ("__Secure-1PSID", PSID_A, ".google.com"),
+        ("__Secure-1PSIDTS", TS_A, ".google.com"),
+        ("SID", SID_A, ".google.com"),
+    )
+    assert second.jar() == (("__Secure-1PSID", PSID_B, ".google.com"),)
+
+
+def test_extension_psidts_updates_cookie_set(
+    client: TestClient, admin: dict[str, str], accounts: tuple[AccountManager, FakeClientFactory]
+) -> None:
+    manager, factory = accounts
+    a = _added(client, admin, FULL_A)
+
+    async def push() -> None:
+        assert await manager.apply_extension_cookies(PSID_A, TS_A2) == a["id"]
+
+    asyncio.run(push())
+    account = manager.get(a["id"])
+    assert account is not None
+    assert ("__Secure-1PSIDTS", TS_A2, ".google.com") in account.jar()
+    assert ("__Secure-1PSIDTS", TS_A, ".google.com") not in account.jar()
+    assert ("OSID", OSID_A, "gemini.google.com") in account.jar()
+    assert ("__Secure-1PSIDTS", TS_A2, ".google.com") in _jar_entries(factory.for_psid(PSID_A)[-1])

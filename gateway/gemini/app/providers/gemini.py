@@ -13,6 +13,7 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any, ClassVar
 
+from curl_cffi.requests import Cookies
 from fastapi import HTTPException
 from gemini_webapi import (
     APIError,
@@ -60,7 +61,13 @@ def _session_healable(exc: Exception) -> bool:
     retry voi hoi thoai moi chi ton them mot luot goi ma van hong y het."""
     if isinstance(
         exc,
-        (AuthError, UsageLimitExceededError, TemporarilyBlockedError, GeminiTimeoutError, TimeoutError),
+        (
+            AuthError,
+            UsageLimitExceededError,
+            TemporarilyBlockedError,
+            GeminiTimeoutError,
+            TimeoutError,
+        ),
     ):
         return False
     return isinstance(exc, (APIError, GeminiError, ValueError))
@@ -114,6 +121,24 @@ _RATIO_WORDS = {
 }
 
 
+def cookie_jar_from(entries: Any) -> Cookies | None:
+    """GEN-IMAGE PATCH (2026-12-11): [(ten, gia tri, ten mien), ...] -> curl_cffi Cookies.
+
+    None khi khong co gi (client chi dung 1PSID / 1PSIDTS nhu truoc)."""
+    if not isinstance(entries, (list, tuple)) or not entries:
+        return None
+    jar = Cookies()
+    for entry in entries:
+        if (
+            isinstance(entry, (list, tuple))
+            and len(entry) == 3
+            and all(isinstance(part, str) and part for part in entry)
+        ):
+            name, value, domain = entry
+            jar.set(name, value, domain=domain, path="/", secure=True)
+    return jar if jar.jar else None
+
+
 def _size_hint(size: str) -> str:
     """Doi "1920x1080" thanh cau goi y ti le. Chuoi la thi giu nguyen van."""
     parts = size.strip().lower().replace(" ", "").split("x")
@@ -139,6 +164,7 @@ def _image_mime(path: Path) -> str:
     """Suy mime tu duoi file that ma thu vien da dat (PNG hoac JPEG deu gap)."""
     mime, _ = mimetypes.guess_type(path.name)
     return mime or "image/png"
+
 
 # Alias cu cua OpenAI: giu de tuong thich nguoc voi client dang tro vao gateway.
 # Chung CHI ve Gemini khi khong provider nao khac nhan - xem registry.route().
@@ -172,6 +198,13 @@ class GeminiProvider(BaseProvider):
             self._config.get("secure_1psidts") or None,
             proxy=self._config.get("proxy") or None,
         )
+        # GEN-IMAGE PATCH (2026-12-11): tu ~2026-11-19 Google can CA BO cookie cua phien dang
+        # nhap (SID, HSID, SAPISID, *PSIDCC, OSID...), 1PSID + 1PSIDTS khong con du
+        # (HanaokaYuzu/Gemini-API#381). accounts.py dua ca bo vao "cookie_jar", moi cookie
+        # tren dung ten mien cua no (OSID cua gemini.google.com; gui sang lh3 -> tai anh 403).
+        cookie_jar = cookie_jar_from(self._config.get("cookie_jar"))
+        if cookie_jar is not None:
+            self.client.cookies = cookie_jar
         await self.client.init(
             timeout=settings.request_timeout,
             auto_close=False,
