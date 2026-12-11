@@ -160,12 +160,25 @@ jobs:
           DIGEST_UPD: ${{ steps.build-updater.outputs.digest }}
           DIGEST_CGPT: ${{ steps.build-chatgpt.outputs.digest }}
           DIGEST_GEM: ${{ steps.build-gemini.outputs.digest }}
+        # Each image is retried on its own: Rekor v1 (rekor.sigstore.dev) sometimes refuses uploads for hours
+        # (2026-12-11: "Rekor v1 is intermittently returning errors when uploading entries"; cosign gives up after
+        # 2 attempts), and one refusal used to fail the whole release. Signing a digest twice is harmless.
         run: |
           set -euo pipefail
-          cosign sign --yes "${IMAGE}@${DIGEST_WEB}"
-          cosign sign --yes "${IMAGE}-updater@${DIGEST_UPD}"
-          cosign sign --yes "${IMAGE}-gateway-chatgpt@${DIGEST_CGPT}"
-          cosign sign --yes "${IMAGE}-gateway-gemini@${DIGEST_GEM}"
+          sign() {
+            local ref="$1" n
+            for n in 1 2 3 4 5 6; do
+              if cosign sign --yes "$ref"; then return 0; fi
+              echo "::warning::cosign sign $ref failed (attempt $n/6), retrying in $((n * 20))s"
+              sleep $((n * 20))
+            done
+            echo "::error::cosign sign $ref failed 6 times"
+            return 1
+          }
+          sign "${IMAGE}@${DIGEST_WEB}"
+          sign "${IMAGE}-updater@${DIGEST_UPD}"
+          sign "${IMAGE}-gateway-chatgpt@${DIGEST_CGPT}"
+          sign "${IMAGE}-gateway-gemini@${DIGEST_GEM}"
 
   # Separate job: the CUDA image needs most of a runner's disk, so it does not share one with the 4 multi-arch
   # builds. No GHA layer cache (one ~10 GB layer would evict every other scope from the 10 GB repo cache).
