@@ -75,6 +75,14 @@ echo "$GH_TOKEN" | sudo docker --config /root/.docker-gen-image login ghcr.io -u
 unset GH_TOKEN
 ```
 
+## Lên bản 0.1.6 (2026-12-12)
+
+- Bấm **Cập nhật ngay**. Không cần thêm biến `.env`.
+- Migration `0013` (bảng sản phẩm của lô **Ghép UGC** nhiều sản phẩm) chạy tự động; lô cũ vẫn chạy như trước.
+- Gateway Gemini nhận tối đa 8 ảnh tham chiếu (trước là 3). Tùy chọn: đổi bằng `GEMINI_EDIT_MAX_IMAGES` (1-10) trong `.env`, cần chạy `sudo gen-image reinstall` một lần để lấy `docker-compose.yml` mới.
+- Quay về 0.1.5 an toàn, nhưng lô nhiều sản phẩm khi chạy lại ở bản cũ chỉ dùng sản phẩm đầu tiên.
+- Image: app (kèm worker), `-updater`, `-gateway-chatgpt`, `-gateway-gemini`, phiên bản 0.1.6.
+
 ## Lên bản 0.1.5 (2026-12-11)
 
 - Bấm **Cập nhật ngay**. Không cần thêm biến `.env`.

@@ -221,6 +221,8 @@ services:
       GEMINI_IMAGE_DELETE_CHAT: "${GEMINI_IMAGE_DELETE_CHAT:-true}"
       # gemini_webapi log level (cookie values are always redacted)
       GEMINI_WEBAPI_LOG_LEVEL: "${GEMINI_WEBAPI_LOG_LEVEL:-INFO}"
+      # reference images per /v1/images/edits (Ghép UGC: up to 6 products + person + background), 1-10
+      GEMINI_EDIT_MAX_IMAGES: "${GEMINI_EDIT_MAX_IMAGES:-8}"
       DATABASE_ENABLED: "false"
       GEMINI_COOKIE_PATH: /app/data/cookies
     volumes: ["gemini_gateway_data:/app/data"]
