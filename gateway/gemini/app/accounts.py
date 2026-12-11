@@ -31,6 +31,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from gemini_webapi import AuthError
 from gemini_webapi import TimeoutError as GeminiTimeoutError
 
+from . import webapi_patches
 from .admin import require_admin
 from .config import settings
 from .providers.base import BaseProvider
@@ -256,6 +257,8 @@ def _client_unauthenticated(client: Any) -> bool:
 
 
 def _connect_error_message(exc: BaseException, values: tuple[str, ...]) -> str:
+    # GEN-IMAGE PATCH (2026-12-11): init loi -> InitReentryError (webapi_patches); bao loi goc.
+    exc = webapi_patches.root_cause(exc)
     message = str(exc)
     if (
         isinstance(exc, AuthError)

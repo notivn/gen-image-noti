@@ -27,7 +27,7 @@ from .config import settings
 from .db import database
 
 # GEN-IMAGE PATCH (2026-12-09): doc/kiem anh tham chieu cho POST /v1/images/edits.
-from . import log_redact
+from . import log_redact, webapi_patches
 from .edits import FORM_MAX_FIELDS, FORM_MAX_FILES, max_body_bytes, parse_edit_form
 from .extension import router as extension_router
 from .providers.base import BaseProvider, GenerationRequest
@@ -41,6 +41,9 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 # GEN-IMAGE PATCH (2026-12-11): gemini_webapi (loguru) in gia tri __Secure-1PSID trong
 # ten file cache cookie; thay handler bang ban co che cookie (log_redact.py).
 log_redact.install()
+# GEN-IMAGE PATCH (2026-12-11): GeminiClient.init tu deadlock khi batchexecute loi luc khoi
+# tao (treo toi het gio); va bang webapi_patches.py.
+webapi_patches.install()
 logger = logging.getLogger("gemini-gateway")
 
 
