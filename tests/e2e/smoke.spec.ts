@@ -59,3 +59,24 @@ test("lô ảnh không tồn tại hiện trang 404 trong khung ứng dụng", a
   ).toBeVisible()
   await expect(page.getByRole("link", { name: "Về Tổng quan" })).toBeVisible()
 })
+
+test("thanh trên điện thoại: logo và tên trang thẳng hàng giữa thanh", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "smoke-390", "logo chỉ hiện trên điện thoại")
+  await page.goto("/")
+  const centers = await page.evaluate(() => {
+    const mid = (el: Element | null) => {
+      const b = el!.getBoundingClientRect()
+      return b.top + b.height / 2
+    }
+    const bar = document.querySelector('[data-slot="app-topbar"] > div')
+    return {
+      bar: mid(bar),
+      logo: mid(bar!.querySelector('[data-slot="brand-logo"]')),
+      title: mid(bar!.querySelector('[data-slot="breadcrumb-page"]')),
+    }
+  })
+  expect(Math.abs(centers.logo - centers.bar)).toBeLessThanOrEqual(1)
+  expect(Math.abs(centers.title - centers.bar)).toBeLessThanOrEqual(1)
+})

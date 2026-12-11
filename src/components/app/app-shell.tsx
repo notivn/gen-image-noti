@@ -211,9 +211,11 @@ export function AppShell({
                 orientation="vertical"
                 className="mx-1 hidden data-[orientation=vertical]:h-5 md:block"
               />
+              {/* GEN-IMAGE: flex so the logo is not set on a text line (inline box added ~6px below it and lifted the
+                  logo 3px above the page title on phones) */}
               <Link
                 href="/"
-                className="relative shrink-0 rounded-lg outline-none after:absolute after:-inset-1.5 after:content-[''] focus-visible:ring-[3px] focus-visible:ring-ring/50 md:hidden"
+                className="relative flex shrink-0 items-center rounded-lg outline-none after:absolute after:-inset-1.5 after:content-[''] focus-visible:ring-[3px] focus-visible:ring-ring/50 md:hidden"
                 aria-label={common.appName}
               >
                 <BrandLogo height={26} priority />
