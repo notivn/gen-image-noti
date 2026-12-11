@@ -86,6 +86,7 @@ describe.skipIf(!hasDb)("getStudioPrefill (DB)", () => {
         url: `/api/media/${src.id}`,
       },
       mask: { assetId: mask.id, url: `/api/media/${mask.id}` },
+      products: [],
       character: null,
       background: null,
       missing: [],
@@ -192,5 +193,42 @@ describe.skipIf(!hasDb)("getStudioPrefill (DB)", () => {
     const gone = await getStudioPrefill(owner, res2.batchId, data)
     expect(gone!.character).toBeNull()
     expect(gone!.missing).toEqual(["character"])
+  })
+
+  it("compose with several products: every photo, painted area and name, in order", async () => {
+    const shirt = await fx.photo(owner.id, "product", 500, 600)
+    const shirtMask = await fx.mask(owner.id, 500, 600)
+    const bag = await fx.photo(owner.id, "product", 300, 300)
+    const bagMask = await fx.mask(owner.id, 300, 300)
+    const person = await fx.photo(owner.id, "character", 400, 400)
+    const res = await createBatch(
+      createBatchSchema.parse({
+        mode: "compose",
+        count: 1,
+        aspect: "1:1",
+        providerPref: "auto",
+        products: [
+          { assetId: shirt.id, maskAssetId: shirtMask.id, label: "áo" },
+          { assetId: bag.id, maskAssetId: bagMask.id },
+        ],
+        characterAssetId: person.id,
+        scene: "dạo phố",
+      }),
+      owner
+    )
+    const p = await getStudioPrefill(owner, res.batchId, data)
+    expect(p!.image?.assetId).toBe(shirt.id)
+    expect(p!.mask?.assetId).toBe(shirtMask.id)
+    expect(
+      p!.products.map((x) => [x.image.assetId, x.mask?.assetId, x.label])
+    ).toEqual([
+      [shirt.id, shirtMask.id, "áo"],
+      [bag.id, bagMask.id, ""],
+    ])
+    expect(p!.missing).toEqual([])
+    // a teammate cannot reuse someone else's uploads: none of them, listed once
+    const mate = await getStudioPrefill(teammate, res.batchId, data)
+    expect(mate!.products).toEqual([])
+    expect(mate!.missing).toContain("photo")
   })
 })

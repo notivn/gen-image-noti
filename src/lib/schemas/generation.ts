@@ -10,7 +10,9 @@ import {
   BATCH_COUNT_MAX,
   BATCH_COUNT_MIN,
   BATCH_TOTAL_MAX,
+  COMPOSE_PRODUCTS_MAX,
   GENERATION_MODES,
+  PRODUCT_LABEL_MAX,
   PROVIDER_PREFS,
 } from "@/server/db/enums"
 
@@ -20,6 +22,8 @@ export {
   BATCH_COUNT_MAX,
   BATCH_COUNT_MIN,
   BATCH_TOTAL_MAX,
+  COMPOSE_PRODUCTS_MAX,
+  PRODUCT_LABEL_MAX,
   PROVIDER_PREFS,
 }
 
@@ -36,6 +40,19 @@ const text = z
   .trim()
   .max(GENERATION_TEXT_MAX, { error: t.validation.textTooLong })
   .default("")
+
+/** one product photo of a "Ghép UGC" batch, with its painted area and an optional short name */
+export const composeProductSchema = z.object({
+  assetId: id,
+  maskAssetId: optionalId,
+  label: z
+    .string()
+    .trim()
+    .max(PRODUCT_LABEL_MAX, { error: t.validation.productLabelTooLong })
+    .default(""),
+})
+
+export type ComposeProductInput = z.output<typeof composeProductSchema>
 
 export const createBatchSchema = z
   .object({
@@ -55,9 +72,14 @@ export const createBatchSchema = z
     logoPresetId: optionalId,
     /** feedback: the uploaded source photo */
     sourceAssetId: optionalId,
-    /** compose: the product photo */
+    /** compose: the product photos (1-COMPOSE_PRODUCTS_MAX), each with its painted area; 2+ need a mask each */
+    products: z
+      .array(composeProductSchema)
+      .max(COMPOSE_PRODUCTS_MAX, { error: t.validation.productsTooMany })
+      .default([]),
+    /** compose, older clients: one product photo (used when `products` is empty) */
     productAssetId: optionalId,
-    /** painted mask of the source (feedback) or product (compose), same size as that image */
+    /** painted mask of the source (feedback) or of `productAssetId` (compose, older clients), same size as it */
     maskAssetId: optionalId,
     /** compose: a character of the Kho ... */
     characterId: optionalId,
@@ -89,8 +111,13 @@ export const createBatchSchema = z
       if (!v.sourceAssetId) issue("sourceAssetId", t.validation.sourceRequired)
       if (!v.templateId) issue("templateId", t.validation.templateRequired)
     } else {
-      if (!v.productAssetId)
-        issue("productAssetId", t.validation.productRequired)
+      if (v.products.length === 0 && !v.productAssetId)
+        issue("products", t.validation.productRequired)
+      if (v.products.length >= 2)
+        v.products.forEach((p, i) => {
+          if (!p.maskAssetId)
+            issue("products", t.validation.productMaskRequired(i + 1))
+        })
       if (!v.characterId && !v.characterAssetId)
         issue("characterId", t.validation.characterRequired)
       if (!v.scene) issue("scene", t.validation.sceneRequired)
@@ -98,6 +125,16 @@ export const createBatchSchema = z
   })
 
 export type CreateBatchInput = z.input<typeof createBatchSchema>
+
+/** The compose products of a request: `products`, or the single legacy `productAssetId` + `maskAssetId`. */
+export function composeProductsOf(
+  v: Pick<CreateBatchValues, "products" | "productAssetId" | "maskAssetId">
+): ComposeProductInput[] {
+  if (v.products.length > 0) return v.products
+  return v.productAssetId
+    ? [{ assetId: v.productAssetId, maskAssetId: v.maskAssetId, label: "" }]
+    : []
+}
 
 /**
  * "Tạo thêm ảnh" on a batch page: N more images in the SAME batch (same photos, character, background, ratio, logo),

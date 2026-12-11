@@ -21,7 +21,7 @@ export interface GatewayAccountRef {
 export interface GenerateImageInput {
   account: GatewayAccountRef
   prompt: string
-  /** 0..3 reference images; 0 => /v1/images/generations */
+  /** 0..MAX_REFERENCE_IMAGES (8) reference images, in prompt order; 0 => /v1/images/generations */
   images: GatewayImage[]
   /**
    * ChatGPT only (PNG, transparent = edit area); ignored for Gemini. Note: chatgpt2api composites the mask into the

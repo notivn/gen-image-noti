@@ -178,6 +178,9 @@ export const library = {
     inputs: "Ảnh đầu vào",
     source: "Ảnh gốc",
     product: "Ảnh đồ vật",
+    /** compose input thumbnail: "Sản phẩm 2 · Quần jean" (n = null: the only product) */
+    productN: (n: number | null, label: string | null) =>
+      [n ? `Sản phẩm ${n}` : "Ảnh đồ vật", label].filter(Boolean).join(" · "),
     character: "Nhân vật",
     background: "Ảnh nền",
     details: "Chi tiết lô",

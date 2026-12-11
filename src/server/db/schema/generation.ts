@@ -21,9 +21,11 @@ import {
   BATCH_COUNT_MIN,
   BATCH_STATUSES,
   BATCH_TOTAL_MAX,
+  COMPOSE_PRODUCTS_MAX,
   GENERATION_MODES,
   ITEM_STATUSES,
   OUTPUT_VERSION_KINDS,
+  PRODUCT_LABEL_MAX,
   PROVIDER_PREFS,
 } from "../enums"
 import {
@@ -154,6 +156,39 @@ export const generationBatches = pgTable(
 )
 
 /** Free-text tags of a batch (max 10, compared case-insensitively, stored as first typed). */
+/**
+ * Product photos of a "Ghép UGC" batch, in the order the user added them (position 0..COMPOSE_PRODUCTS_MAX-1), each
+ * with its painted area (mask, required when there are 2+ products) and an optional short name. Position 0 is also
+ * kept in generation_batches.product_asset_id / product_mask_asset_id (older code and rollbacks read those).
+ */
+export const generationBatchProducts = pgTable(
+  "generation_batch_products",
+  {
+    batchId: uuid("batch_id")
+      .notNull()
+      .references(() => generationBatches.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    assetId: uuid("asset_id")
+      .notNull()
+      .references(() => assets.id),
+    maskAssetId: uuid("mask_asset_id").references(() => assets.id),
+    label: text("label"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.batchId, t.position] }),
+    check(
+      "generation_batch_products_position_chk",
+      sql`${t.position} between 0 and ${sql.raw(String(COMPOSE_PRODUCTS_MAX - 1))}`
+    ),
+    check(
+      "generation_batch_products_label_chk",
+      sql`${t.label} is null or char_length(${t.label}) between 1 and ${sql.raw(String(PRODUCT_LABEL_MAX))}`
+    ),
+    index("generation_batch_products_asset_idx").on(t.assetId),
+    index("generation_batch_products_mask_idx").on(t.maskAssetId),
+  ]
+)
+
 export const batchTags = pgTable(
   "batch_tags",
   {

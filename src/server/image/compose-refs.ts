@@ -2,7 +2,10 @@
 // .agents/references/ugc-compose.md): `product_highlight.jpg` (object outlined
 // in thick red, its own pixels untouched so the AI sees its true colors;
 // outside slightly darkened and blurred) and `product_crop.jpg` (mask bounding
-// box + 10% margin, original pixels). The object is never tinted: a red tint
+// box + 10% margin, original pixels), plus `focus` for batches with several
+// products: the highlight cropped around the object (bounding box + 25% margin)
+// so ONE image per product shows both which object it is and its details. The
+// object is never tinted: a red tint
 // made the AI shift the product color (all photos of a batch must match it).
 // Both are JPEG q90 (no alpha) with the long edge capped at REF_MAX_EDGE: a
 // full-resolution PNG of a phone photo can pass the gateways' 10 MB/image
@@ -14,7 +17,9 @@ import { sanitizeMask } from "./upload"
 export type ProductRefs = {
   highlight: Buffer
   crop: Buffer
-  /** encoding of `highlight` and `crop` */
+  /** the highlight cropped around the object (several products: one reference image each) */
+  focus: Buffer
+  /** encoding of `highlight`, `crop` and `focus` */
   mime: "image/jpeg"
   /** Bounding box of the mask in product pixels (before the margin). */
   bbox: { left: number; top: number; width: number; height: number }
@@ -176,6 +181,17 @@ export async function buildProductRefs(
   const highlight = await encodeRef(
     sharp(out, { raw: { width, height, channels: 3 } })
   )
+  // the outline stays inside the crop (margin >= 2x its thickness)
+  const focusBox = expand(bbox, 0.25, thickness * 2, width, height)
+  const focusRaw = await sharp(out, { raw: { width, height, channels: 3 } })
+    .extract(focusBox)
+    .raw()
+    .toBuffer()
+  const focus = await encodeRef(
+    sharp(focusRaw, {
+      raw: { width: focusBox.width, height: focusBox.height, channels: 3 },
+    })
+  )
 
   const marginX = Math.round(bbox.width * 0.1)
   const marginY = Math.round(bbox.height * 0.1)
@@ -200,5 +216,24 @@ export async function buildProductRefs(
     })
   )
 
-  return { highlight, crop, mime: "image/jpeg", bbox }
+  return { highlight, crop, focus, mime: "image/jpeg", bbox }
+}
+
+type Box = { left: number; top: number; width: number; height: number }
+
+/** `bbox` grown by `ratio` of its size (at least `minPx`) on each side, clamped to the image. */
+function expand(
+  bbox: Box,
+  ratio: number,
+  minPx: number,
+  width: number,
+  height: number
+): Box {
+  const mx = Math.max(minPx, Math.round(bbox.width * ratio))
+  const my = Math.max(minPx, Math.round(bbox.height * ratio))
+  const left = Math.max(0, bbox.left - mx)
+  const top = Math.max(0, bbox.top - my)
+  const right = Math.min(width, bbox.left + bbox.width + mx)
+  const bottom = Math.min(height, bbox.top + bbox.height + my)
+  return { left, top, width: right - left, height: bottom - top }
 }

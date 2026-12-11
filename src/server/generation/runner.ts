@@ -90,7 +90,13 @@ import {
   markEnqueueFailed,
   type GenerateItemJobData,
 } from "./enqueue"
-import { buildPrompt, type ImageRole } from "./prompt-builder"
+import { getBatchProducts, type BatchProduct } from "./batch-products"
+import {
+  buildPrompt,
+  productItemRole,
+  type ComposeProductRef,
+  type ImageRole,
+} from "./prompt-builder"
 import { countAccounts, pickSlot, type Slot } from "./scheduler"
 
 const t = tStudio.worker
@@ -215,7 +221,7 @@ interface ItemContext {
   providerPref: ProviderPref
   logoPresetId: string | null
   sourceAssetId: string | null
-  productAssetId: string | null
+  /** feedback: painted area of the source (compose products: batch-products.ts) */
   productMaskAssetId: string | null
   characterId: string | null
   backgroundId: string | null
@@ -251,7 +257,6 @@ async function loadItem(itemId: string): Promise<ItemContext | null> {
       providerPref: generationBatches.providerPref,
       logoPresetId: generationBatches.logoPresetId,
       sourceAssetId: generationBatches.sourceAssetId,
-      productAssetId: generationBatches.productAssetId,
       productMaskAssetId: generationBatches.productMaskAssetId,
       characterId: generationBatches.characterId,
       backgroundId: generationBatches.backgroundId,
@@ -484,6 +489,35 @@ function extOf(mime: string): string {
   return mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : "jpg"
 }
 
+/** compose with 2+ products: one reference per product (its `focus` crop, or the plain photo when the mask is empty) */
+async function loadProductItems(
+  products: readonly BatchProduct[],
+  images: Partial<Record<ImageRole, GatewayImage>>
+): Promise<ComposeProductRef[] | null> {
+  const refs: ComposeProductRef[] = []
+  for (const [i, p] of products.entries()) {
+    const asset = await getAsset(p.assetId)
+    const photo = asset ? await readAssetBuffer(asset) : null
+    if (!asset || !photo) return null
+    const mask = p.maskAssetId ? await readAssetBuffer(p.maskAssetId) : null
+    const built = mask ? await buildProductRefs(photo, mask) : null
+    const role = productItemRole(i)
+    images[role] = built
+      ? {
+          buffer: built.focus,
+          mime: built.mime,
+          fileName: `${role}.${extOf(built.mime)}`,
+        }
+      : {
+          buffer: photo,
+          mime: asset.mime,
+          fileName: `${role}.${extOf(asset.mime)}`,
+        }
+    refs.push({ outlined: !!built, label: p.label })
+  }
+  return refs
+}
+
 async function loadReferenceImages(item: ItemContext): Promise<
   | {
       ok: true
@@ -491,18 +525,28 @@ async function loadReferenceImages(item: ItemContext): Promise<
       hasMask: boolean
       hasCharacter: boolean
       hasBackground: boolean
+      /** compose with 2+ products (else undefined) */
+      products?: ComposeProductRef[]
     }
   | { ok: false }
 > {
-  const baseId =
-    item.mode === "compose" ? item.productAssetId : item.sourceAssetId
+  const images: Partial<Record<ImageRole, GatewayImage>> = {}
+  const compose = item.mode === "compose"
+  const products = compose ? await getBatchProducts(item.batchId) : []
+  let productRefs: ComposeProductRef[] | undefined
+  if (products.length >= 2) {
+    const refs = await loadProductItems(products, images)
+    if (!refs) return { ok: false }
+    productRefs = refs
+  }
+  const first = products[0]
+  const baseId = compose ? first?.assetId : item.sourceAssetId
   if (!baseId) return { ok: false }
   const baseAsset = await getAsset(baseId)
   const base = baseAsset ? await readAssetBuffer(baseAsset) : null
   if (!baseAsset || !base) return { ok: false }
   const baseMime = baseAsset.mime
-  const images: Partial<Record<ImageRole, GatewayImage>> = {}
-  const baseRole: ImageRole = item.mode === "compose" ? "product" : "source"
+  const baseRole: ImageRole = compose ? "product" : "source"
   images[baseRole] = {
     buffer: base,
     mime: baseMime,
@@ -510,8 +554,11 @@ async function loadReferenceImages(item: ItemContext): Promise<
   }
 
   let hasMask = false
-  if (item.productMaskAssetId) {
-    const mask = await readAssetBuffer(item.productMaskAssetId)
+  const maskId = compose
+    ? (first?.maskAssetId ?? null)
+    : item.productMaskAssetId
+  if (maskId && !productRefs) {
+    const mask = await readAssetBuffer(maskId)
     const refs = mask ? await buildProductRefs(base, mask) : null
     if (refs) {
       hasMask = true
@@ -580,7 +627,14 @@ async function loadReferenceImages(item: ItemContext): Promise<
       hasBackground = true
     }
   }
-  return { ok: true, images, hasMask, hasCharacter, hasBackground }
+  return {
+    ok: true,
+    images,
+    hasMask,
+    hasCharacter,
+    hasBackground,
+    products: productRefs,
+  }
 }
 
 async function loadLogo(
@@ -721,6 +775,7 @@ async function runClaimedItem(
       hasMask: refs.hasMask,
       hasCharacter: refs.hasCharacter,
       hasBackground: refs.hasBackground,
+      products: refs.products,
     })
     await db
       .update(generationItems)

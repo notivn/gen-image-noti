@@ -23,6 +23,7 @@ import {
   backgrounds,
   characterImages,
   characters,
+  generationBatchProducts,
   generationBatches,
   generationItems,
   outputVersions,
@@ -87,7 +88,7 @@ export const ORPHAN_UPLOAD_HOURS = 24
 
 /**
  * Step 0: soft-delete uploads (source / product / mask / character / background / logo) older than ORPHAN_UPLOAD_HOURS
- * that no row references: no batch input (source / product / product_mask), no character or background (cover or
+ * that no row references: no batch input (source / product / product_mask, generation_batch_products), no character or background (cover or
  * photo), no logo preset, no
  * output_versions.logo_config->>'logoAssetId', no generation item, no prompt preview. Step 3 later removes their files
  * after the grace period, so a mistake stays recoverable for MEDIA_CLEANUP_GRACE_DAYS. Idempotent.
@@ -107,6 +108,8 @@ export async function softDeleteOrphanUploads(now: Date): Promise<number> {
         and a2.created_at < ${cutoff}
         and not exists (select 1 from generation_batches b
           where b.source_asset_id = a2.id or b.product_asset_id = a2.id or b.product_mask_asset_id = a2.id)
+        and not exists (select 1 from generation_batch_products bp
+          where bp.asset_id = a2.id or bp.mask_asset_id = a2.id)
         and not exists (select 1 from characters c where c.asset_id = a2.id)
         and not exists (select 1 from character_images ci where ci.asset_id = a2.id)
         and not exists (select 1 from backgrounds g where g.asset_id = a2.id)
@@ -193,12 +196,21 @@ export async function purgeDeletedBatches(
             .from(outputVersions)
             .where(inArray(outputVersions.itemId, itemIds))
         : []
+      const products = await tx
+        .select({
+          asset: generationBatchProducts.assetId,
+          mask: generationBatchProducts.maskAssetId,
+        })
+        .from(generationBatchProducts)
+        .where(eq(generationBatchProducts.batchId, b.id))
       const ids = new Set<string>()
       for (const v of [b.source, b.product, b.mask]) if (v) ids.add(v)
+      for (const p of products)
+        for (const v of [p.asset, p.mask]) if (v) ids.add(v)
       for (const i of items)
         for (const v of [i.raw, i.master, i.output, i.thumb]) if (v) ids.add(v)
       for (const v of versions) if (v.asset) ids.add(v.asset)
-      // batch row first: items + output versions cascade, so the assets lose those references
+      // batch row first: items, output versions and product rows cascade, so the assets lose those references
       await tx.delete(generationBatches).where(eq(generationBatches.id, b.id))
       if (!ids.size) return
       const rows = await tx

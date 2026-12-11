@@ -52,6 +52,7 @@ import {
   type LibraryScope,
 } from "@/lib/schemas/library"
 import { library as t } from "@/lib/i18n/vi/library"
+import { getBatchProducts } from "@/server/generation/batch-products"
 import { cancelBatchInTx } from "@/server/generation/batch-control"
 import { recomputeBatch } from "@/server/generation/batch-state"
 import { getSetting } from "@/server/settings/app-settings"
@@ -174,6 +175,8 @@ export interface BatchDetail extends BatchCard {
   backgroundAssetId: string | null
   sourceAssetId: string | null
   productAssetId: string | null
+  /** compose: every product photo, in order (the first one is `productAssetId`) */
+  products: { assetId: string; label: string | null }[]
   logoPresetName: string | null
   finishedAt: string | null
   items: BatchItemView[]
@@ -987,6 +990,7 @@ export async function getBatchDetail(
     .map((i) => i.thumbAssetId!)
   const firstFailed = views.find((v) => v.status === "failed")
   const tags = (await tagsOfBatches([batchId], tx)).get(batchId) ?? []
+  const products = await getBatchProducts(batchId, tx)
   return {
     ...toCard(
       viewer,
@@ -1013,6 +1017,7 @@ export async function getBatchDetail(
     backgroundAssetId: background?.assetId ?? null,
     sourceAssetId: row.sourceAssetId,
     productAssetId: row.productAssetId,
+    products: products.map((p) => ({ assetId: p.assetId, label: p.label })),
     logoPresetName: preset?.name ?? null,
     finishedAt: row.finishedAt ? row.finishedAt.toISOString() : null,
     items: views,

@@ -53,7 +53,9 @@ class Settings:
     # vua tao anh (best-effort) de lich su tai khoan Google khong day rac.
     gemini_image_delete_chat: bool = _bool("GEMINI_IMAGE_DELETE_CHAT", True)
     # GEN-IMAGE PATCH (2026-12-09): gioi han cho POST /v1/images/edits (anh tham chieu).
-    edit_max_images: int = 3
+    # GEN-IMAGE PATCH (2026-12-12): 3 -> 8 cho Ghep UGC nhieu san pham (toi da 6 san pham
+    # + nhan vat + anh nen; Gemini web nhan toi da 10 tep moi luot). Doi bang GEMINI_EDIT_MAX_IMAGES.
+    edit_max_images: int = max(1, min(10, int(os.getenv("GEMINI_EDIT_MAX_IMAGES", "8"))))
     edit_max_image_bytes: int = 10 * 1024 * 1024
 
 

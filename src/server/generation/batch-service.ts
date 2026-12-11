@@ -5,7 +5,10 @@ import { randomInt } from "node:crypto"
 import { and, eq, inArray, isNull } from "drizzle-orm"
 
 import { studio as t } from "@/lib/i18n/vi/studio"
-import type { CreateBatchValues } from "@/lib/schemas/generation"
+import {
+  composeProductsOf,
+  type CreateBatchValues,
+} from "@/lib/schemas/generation"
 import { actorOf, logActivity } from "@/server/audit/activity"
 import { UserFacingError } from "@/server/auth/errors"
 import { withTx, type DbOrTx } from "@/server/db"
@@ -15,6 +18,7 @@ import {
   backgrounds,
   characterImages,
   characters,
+  generationBatchProducts,
   generationBatches,
   generationItems,
   logoPresets,
@@ -110,27 +114,46 @@ export async function createBatch(
     }
 
     // uploaded files
+    const productsIn = compose ? composeProductsOf(input) : []
     const owned = await loadOwnedAssets(
       tx,
       [
-        input.sourceAssetId,
-        input.productAssetId,
-        input.maskAssetId,
+        compose ? null : input.sourceAssetId,
+        compose ? null : input.maskAssetId,
+        ...productsIn.flatMap((p) => [p.assetId, p.maskAssetId]),
         input.characterAssetId,
         input.backgroundAssetId,
       ].filter((v): v is string => !!v),
       actor
     )
     const photoKinds = ["source", "product"] as const
+    // compose: every product photo + its painted area (required for each one when there are 2+)
+    const products = productsIn.map((p, i) => {
+      const photo = need(owned, p.assetId, photoKinds, "products")!
+      const painted = need(owned, p.maskAssetId, ["mask"], "products")
+      if (
+        painted &&
+        (painted.width !== photo.width || painted.height !== photo.height)
+      )
+        throw new GenerationInputError(t.upload.errors.bad_mask, "products")
+      if (!painted && productsIn.length >= 2)
+        throw new GenerationInputError(
+          t.validation.productMaskRequired(i + 1),
+          "products"
+        )
+      return { photo, mask: painted, label: p.label || null }
+    })
     const base = compose
-      ? need(owned, input.productAssetId, photoKinds, "productAssetId")
+      ? (products[0]?.photo ?? null)
       : need(owned, input.sourceAssetId, photoKinds, "sourceAssetId")
     if (!base)
       throw new GenerationInputError(
         compose ? t.validation.productRequired : t.validation.sourceRequired,
-        compose ? "productAssetId" : "sourceAssetId"
+        compose ? "products" : "sourceAssetId"
       )
-    const mask = need(owned, input.maskAssetId, ["mask"], "maskAssetId")
+    const mask = compose
+      ? (products[0]?.mask ?? null)
+      : need(owned, input.maskAssetId, ["mask"], "maskAssetId")
     if (mask && (mask.width !== base.width || mask.height !== base.height))
       throw new GenerationInputError(t.upload.errors.bad_mask, "maskAssetId")
 
@@ -270,6 +293,16 @@ export async function createBatch(
       })
       .returning({ id: generationBatches.id })
     const batchId = batch!.id
+    if (products.length > 0)
+      await tx.insert(generationBatchProducts).values(
+        products.map((p, position) => ({
+          batchId,
+          position,
+          assetId: p.photo.id,
+          maskAssetId: p.mask?.id ?? null,
+          label: p.label,
+        }))
+      )
 
     const rng = opts.rng ?? createRng(randomInt(0, 2 ** 31))
     const assigned = assignVariations(variations, input.count, rng)
@@ -299,6 +332,7 @@ export async function createBatch(
         templateId: input.templateId,
         logo: !!input.logoPresetId,
         mask: !!mask,
+        ...(compose ? { products: products.length } : {}),
       },
     })
     return { batchId, itemIds: items.map((i) => i.id) }

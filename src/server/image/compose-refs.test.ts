@@ -1,5 +1,6 @@
 // UGC reference images: highlight (red outline, object pixels untouched,
-// outside darkened) and crop (mask bbox + 10% margin).
+// outside darkened), crop (mask bbox + 10% margin) and focus (highlight cut
+// around the object, one per product when a batch has several).
 import sharp from "sharp"
 import { describe, expect, it } from "vitest"
 
@@ -101,6 +102,16 @@ describe("buildProductRefs", () => {
     const meta = await sharp(refs!.crop).metadata()
     expect([meta.format, meta.width, meta.height]).toEqual(["jpeg", 120, 96])
     near(await px(refs!.crop, 5, 5), [120, 200, 120])
+  })
+
+  it("focus (several products): the highlight cut to bbox + 25% margin, outline and darkening kept", async () => {
+    const refs = await buildProductRefs(await product(), await rectMask())
+    const meta = await sharp(refs!.focus).metadata()
+    // bbox 100x80 at (100,100) + 25 / 20 px on each side
+    expect([meta.format, meta.width, meta.height]).toEqual(["jpeg", 150, 120])
+    near(await px(refs!.focus, 75, 60), [120, 200, 120])
+    near(await px(refs!.focus, 23, 60), [235, 28, 36], 10)
+    expect((await px(refs!.focus, 2, 2))[1]).toBeLessThan(150)
   })
 
   it("resizes a mask of a different size to the product", async () => {

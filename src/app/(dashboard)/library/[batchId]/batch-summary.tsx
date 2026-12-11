@@ -63,7 +63,8 @@ function InputThumb({ assetId, label }: { assetId: string; label: string }) {
           className="size-full object-cover"
         />
       </ZoomableImage>
-      <figcaption className="truncate text-xs text-muted-foreground">
+      {/* 2 lines: "Sản phẩm 2 · túi xách da" does not fit one line of 96px */}
+      <figcaption className="line-clamp-2 text-xs break-words text-muted-foreground">
         {label}
       </figcaption>
     </figure>
@@ -179,10 +180,20 @@ export function BatchSummary({
   ].filter(Boolean) as { key: string; text: string; cls: string }[]
   const inputs = [
     batch.sourceAssetId && { id: batch.sourceAssetId, label: t.batch.source },
-    batch.productAssetId && {
-      id: batch.productAssetId,
-      label: t.batch.product,
-    },
+    ...(batch.products.length > 0
+      ? batch.products.map((p, i) => ({
+          id: p.assetId,
+          label: t.batch.productN(
+            batch.products.length > 1 ? i + 1 : null,
+            p.label
+          ),
+        }))
+      : [
+          batch.productAssetId && {
+            id: batch.productAssetId,
+            label: t.batch.product,
+          },
+        ]),
     batch.characterAssetId && {
       id: batch.characterAssetId,
       label: batch.characterName ?? t.batch.character,
@@ -411,8 +422,13 @@ export function BatchSummary({
                 {t.batch.inputs}
               </p>
               <div className="flex flex-wrap gap-3">
-                {inputs.map((i) => (
-                  <InputThumb key={i.id} assetId={i.id} label={i.label} />
+                {inputs.map((i, n) => (
+                  // the same photo may be two products (one outfit photo, two painted areas)
+                  <InputThumb
+                    key={`${i.id}-${n}`}
+                    assetId={i.id}
+                    label={i.label}
+                  />
                 ))}
               </div>
             </div>

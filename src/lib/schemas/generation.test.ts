@@ -59,7 +59,7 @@ describe("createBatchSchema", () => {
     expect(r.success).toBe(false)
     const paths = r.error!.issues.map((i) => i.path[0])
     expect(paths).toEqual(
-      expect.arrayContaining(["productAssetId", "characterId", "scene"])
+      expect.arrayContaining(["products", "characterId", "scene"])
     )
   })
 })

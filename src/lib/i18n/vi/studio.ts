@@ -96,6 +96,31 @@ export const studio = {
     },
   },
 
+  /** "Ghép UGC" với nhiều sản phẩm (áo, quần, túi, giày...) */
+  products: {
+    heading: "Sản phẩm trong ảnh",
+    count: (n: number, max: number) => `${n}/${max}`,
+    add: "Thêm sản phẩm",
+    addShort: "Thêm",
+    addDisabled: "Tải ảnh cho sản phẩm đang chọn trước khi thêm sản phẩm khác.",
+    tileAria: (n: number, label: string, hasPhoto: boolean, painted: boolean) =>
+      [
+        `Sản phẩm ${n}`,
+        label.trim() || null,
+        !hasPhoto ? "chưa có ảnh" : painted ? "đã tô" : "chưa tô",
+      ]
+        .filter(Boolean)
+        .join(", "),
+    multiHint:
+      "Thêm áo, quần, túi, giày... (tối đa 6). Mỗi ảnh phải tô đúng món đồ cần ghép.",
+    maskRequired:
+      "Chưa tô vùng. Khi có từ 2 sản phẩm, mỗi ảnh phải tô đúng món đồ cần ghép.",
+    label: "Tên sản phẩm (không bắt buộc)",
+    labelPlaceholder: "Ví dụ: áo sơ mi trắng",
+    labelHint: "Giúp AI biết đây là món gì và mặc / đặt đúng chỗ.",
+    removed: (n: number) => `Đã bỏ sản phẩm ${n}.`,
+  },
+
   mask: {
     open: "Tô đồ vật",
     edit: "Sửa vùng tô",
@@ -346,6 +371,10 @@ export const studio = {
     invalid: "Thông tin chưa hợp lệ. Kiểm tra các ô được đánh dấu.",
     sourceRequired: "Tải lên 1 ảnh gốc.",
     productRequired: "Tải lên ảnh đồ vật.",
+    productMaskRequired: (n: number) =>
+      `Sản phẩm ${n} chưa tô vùng. Khi có từ 2 sản phẩm, mỗi ảnh phải tô đúng món đồ cần ghép.`,
+    productsTooMany: "Tối đa 6 sản phẩm mỗi lô.",
+    productLabelTooLong: "Tên sản phẩm tối đa 60 ký tự.",
     characterRequired: "Chọn hoặc tải lên 1 nhân vật.",
     sceneRequired: "Nhập mô tả ảnh, ví dụ: đang cầm trên tay.",
     templateRequired: "Chọn 1 prompt mẫu.",

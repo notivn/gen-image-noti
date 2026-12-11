@@ -27,6 +27,7 @@ import { findVisibleBatch } from "@/server/services/library"
 import { listStarredTemplateIds } from "@/server/services/template-stars"
 import { getSetting } from "@/server/settings/app-settings"
 
+import { getBatchProducts } from "./batch-products"
 import { listUsableAccounts } from "./scheduler"
 import { ensureCharactersSeeded } from "@/server/seed/characters-seed"
 import { ensureAllPromptTemplatesSeeded } from "@/server/seed/prompt-library-seed"
@@ -249,12 +250,20 @@ export interface StudioBatchPrefill {
   logoPresetId: string | null
   note: string
   scene: string
-  /** source (feedback) or product (compose) photo, already uploaded */
+  /** source (feedback) or first product (compose) photo, already uploaded */
   image: PrefillImage | null
   mask: { assetId: string; url: string } | null
+  /** compose: every product that could be reused, in order (the first one is `image` / `mask`) */
+  products: PrefillProduct[]
   character: PrefillCharacter
   background: PrefillBackground
   missing: PrefillMissing[]
+}
+
+export interface PrefillProduct {
+  image: PrefillImage
+  mask: { assetId: string; url: string } | null
+  label: string
 }
 
 const mediaUrl = (id: string) => `/api/media/${id}`
@@ -282,7 +291,6 @@ export async function getStudioPrefill(
       providerPref: generationBatches.providerPref,
       logoPresetId: generationBatches.logoPresetId,
       sourceAssetId: generationBatches.sourceAssetId,
-      productAssetId: generationBatches.productAssetId,
       maskAssetId: generationBatches.productMaskAssetId,
       characterId: generationBatches.characterId,
       backgroundId: generationBatches.backgroundId,
@@ -322,10 +330,17 @@ export async function getStudioPrefill(
         .limit(1)
     : []
 
-  const photoId = compose ? b.productAssetId : b.sourceAssetId
+  const batchProducts = compose ? await getBatchProducts(batchId) : []
+  const photoId = compose
+    ? (batchProducts[0]?.assetId ?? null)
+    : b.sourceAssetId
+  const maskAssetId = compose
+    ? (batchProducts[0]?.maskAssetId ?? null)
+    : b.maskAssetId
   const ids = [
     photoId,
-    b.maskAssetId,
+    maskAssetId,
+    ...batchProducts.flatMap((p) => [p.assetId, p.maskAssetId]),
     character?.hidden ? character.assetId : null,
     background?.hidden ? background.assetId : null,
   ].filter((x): x is string => !!x)
@@ -349,26 +364,46 @@ export async function getStudioPrefill(
     return r as typeof r & { width: number; height: number }
   }
 
-  const photoRow = usable(photoId, ["source", "product"])
-  const image: PrefillImage | null = photoRow
-    ? {
-        assetId: photoRow.id,
-        width: photoRow.width,
-        height: photoRow.height,
-        url: mediaUrl(photoRow.id),
-      }
-    : null
-  if (photoId && !image) missing.push("photo")
-
-  const maskRow = image ? usable(b.maskAssetId, ["mask"]) : null
-  const mask =
-    maskRow &&
-    image &&
-    maskRow.width === image.width &&
-    maskRow.height === image.height
-      ? { assetId: maskRow.id, url: mediaUrl(maskRow.id) }
+  const photoOf = (id: string | null): PrefillImage | null => {
+    const row = usable(id, ["source", "product"])
+    return row
+      ? {
+          assetId: row.id,
+          width: row.width,
+          height: row.height,
+          url: mediaUrl(row.id),
+        }
       : null
-  if (b.maskAssetId && !mask && image) missing.push("mask")
+  }
+  const maskOf = (id: string | null, photo: PrefillImage | null) => {
+    const row = photo ? usable(id, ["mask"]) : null
+    return row && row.width === photo!.width && row.height === photo!.height
+      ? { assetId: row.id, url: mediaUrl(row.id) }
+      : null
+  }
+
+  // compose: each product that is still usable (a lost one is left out); feedback: the source photo
+  const products: PrefillProduct[] = []
+  let lostPhoto = false
+  let lostMask = false
+  for (const p of batchProducts) {
+    const photo = photoOf(p.assetId)
+    if (!photo) {
+      lostPhoto = true
+      continue
+    }
+    const painted = maskOf(p.maskAssetId, photo)
+    if (p.maskAssetId && !painted) lostMask = true
+    products.push({ image: photo, mask: painted, label: p.label ?? "" })
+  }
+  const image: PrefillImage | null = compose
+    ? (products[0]?.image ?? null)
+    : photoOf(photoId)
+  const mask = compose
+    ? (products[0]?.mask ?? null)
+    : maskOf(maskAssetId, image)
+  if (compose ? lostPhoto : photoId && !image) missing.push("photo")
+  if (compose ? lostMask : maskAssetId && !mask && image) missing.push("mask")
 
   let pickedCharacter: PrefillCharacter = null
   if (compose && b.characterId) {
@@ -440,6 +475,7 @@ export async function getStudioPrefill(
     scene: compose ? (b.sceneText ?? "") : "",
     image,
     mask,
+    products,
     character: pickedCharacter,
     background: pickedBackground,
     missing,

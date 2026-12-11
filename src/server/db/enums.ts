@@ -76,6 +76,11 @@ export const BATCH_COUNT_MAX = 20
 /** images one batch may hold in total ("Tạo thêm ảnh" appends runs to a finished batch) */
 export const BATCH_TOTAL_MAX = 100
 
+/** "Ghép UGC": product photos of one batch (áo, quần, túi, giày...), each with its own painted area */
+export const COMPOSE_PRODUCTS_MAX = 6
+/** optional short name of a compose product ("áo sơ mi trắng"), sent to the AI */
+export const PRODUCT_LABEL_MAX = 60
+
 export const UPDATE_REQUEST_STATUSES = [
   "pending",
   "running",

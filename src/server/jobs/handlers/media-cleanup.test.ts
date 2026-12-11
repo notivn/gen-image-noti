@@ -20,6 +20,7 @@ import {
   assets,
   characters,
   logoPresets,
+  generationBatchProducts,
   generationBatches,
   generationItems,
   outputVersions,
@@ -165,6 +166,14 @@ describe.skipIf(!hasDb)("media-cleanup (DB)", () => {
     await db
       .insert(outputVersions)
       .values({ itemId: item!.id, kind: "logo", outputAssetId: version.id })
+    const productPhoto = await asset()
+    const productMask = await asset()
+    await db.insert(generationBatchProducts).values({
+      batchId: old.id,
+      position: 1,
+      assetId: productPhoto.id,
+      maskAssetId: productMask.id,
+    })
     // another live batch still uses the same source photo
     const live = await batch({ createdAt: ago(1), sourceAssetId: shared.id })
     const recentOut = await asset()
@@ -186,6 +195,9 @@ describe.skipIf(!hasDb)("media-cleanup (DB)", () => {
     ).toHaveLength(0)
     expect(existsSync(out.abs)).toBe(false)
     expect(existsSync(version.abs)).toBe(false)
+    // its product photos (generation_batch_products) went with it
+    expect(existsSync(productPhoto.abs)).toBe(false)
+    expect(existsSync(productMask.abs)).toBe(false)
     expect(
       await db.select().from(assets).where(eq(assets.id, out.id))
     ).toHaveLength(0)
@@ -250,6 +262,9 @@ describe.skipIf(!hasDb)("media-cleanup (DB)", () => {
     const presetLogo = await asset({ kind: "logo", createdAt: old })
     const versionLogo = await asset({ kind: "logo", createdAt: old })
     const batchProduct = await asset({ kind: "product", createdAt: old })
+    // a second product of a "Ghép UGC" batch: referenced only from generation_batch_products
+    const secondProduct = await asset({ kind: "product", createdAt: old })
+    const secondMask = await asset({ kind: "mask", createdAt: old })
     const charPhoto = await asset({ kind: "character", createdAt: old })
     const freshUpload = await asset({
       kind: "source",
@@ -273,6 +288,15 @@ describe.skipIf(!hasDb)("media-cleanup (DB)", () => {
       .update(generationBatches)
       .set({ productAssetId: batchProduct.id })
       .where(eq(generationBatches.id, b.id))
+    await db.insert(generationBatchProducts).values([
+      { batchId: b.id, position: 0, assetId: batchProduct.id },
+      {
+        batchId: b.id,
+        position: 1,
+        assetId: secondProduct.id,
+        maskAssetId: secondMask.id,
+      },
+    ])
     const [item] = await db
       .insert(generationItems)
       .values({ batchId: b.id, idx: 0, status: "done" })
@@ -290,6 +314,8 @@ describe.skipIf(!hasDb)("media-cleanup (DB)", () => {
       presetLogo,
       versionLogo,
       batchProduct,
+      secondProduct,
+      secondMask,
       charPhoto,
       freshUpload,
       oldOutput,
@@ -313,6 +339,8 @@ describe.skipIf(!hasDb)("media-cleanup (DB)", () => {
       presetLogo,
       versionLogo,
       batchProduct,
+      secondProduct,
+      secondMask,
       charPhoto,
       freshUpload,
       oldOutput,

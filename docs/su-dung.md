@@ -46,6 +46,10 @@ Ghép ảnh đồ vật với ảnh nhân vật thành ảnh người đang dùn
 
 1. Vào **Tạo ảnh**, chọn **Ghép UGC**.
 2. **Bước 1 - Ảnh đồ vật**: chọn hoặc chụp ảnh sản phẩm. Bút tô tự mở: tô kín sản phẩm (nên làm, AI nhận đúng vật hơn hẳn). Bỏ qua được.
+   **Nhiều sản phẩm** (ví dụ ảnh thời trang: áo, quần, túi xách, giày): bấm **Thêm** ở dải **Sản phẩm trong ảnh** trên khung ảnh để thêm sản phẩm khác, tối đa 6. Bấm vào từng ô để xem, tô lại, đổi hoặc bỏ sản phẩm đó.
+   - Khi có từ 2 sản phẩm, **mỗi ảnh phải tô đúng món đồ cần ghép**. Ô chưa tô có dấu chấm than vàng và không tạo được lô cho tới khi tô xong. Cùng một ảnh có nhiều món (ví dụ ảnh cả bộ đồ) thì tải ảnh đó nhiều lần, mỗi lần tô một món.
+   - **Tên sản phẩm** (không bắt buộc, ví dụ "áo sơ mi trắng", "giày thể thao"): giúp AI biết món đồ là gì để mặc / đặt đúng chỗ.
+   - Càng nhiều sản phẩm, AI càng dễ làm sai một món: nên dùng 2-4 sản phẩm, kiểm từng ảnh khi xong.
 3. **Bước 2 - Nhân vật**: chọn một người trong Kho nhân vật, hoặc tải ảnh nhân vật mới (bật **Lưu vào Kho** để lần sau dùng lại).
    Kho có sẵn 6 nhân vật mẫu (2 nam, 4 nữ: ảnh dáng toàn thân và ảnh chân dung nhiều góc) để dùng ngay; thêm nhân vật riêng của bạn bất cứ lúc nào.
 4. **Bước 3 - Mô tả**: viết ảnh tạo ra sẽ như thế nào, hoặc bấm chip gợi ý (cầm trên tay, đang dùng, mở hộp, selfie gương, ngoài trời...). Chọn **Prompt mẫu**, số lượng, tỉ lệ khung.

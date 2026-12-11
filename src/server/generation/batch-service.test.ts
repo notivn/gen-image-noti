@@ -8,6 +8,7 @@ import {
   activityLog,
   backgrounds,
   characters,
+  generationBatchProducts,
   generationBatches,
   generationItems,
 } from "@/server/db/schema"
@@ -15,6 +16,7 @@ import { isTestDbReady } from "@/server/db/test-utils"
 import { createRng } from "@/server/image/rng"
 
 import { cancelBatch, retryItems } from "./batch-control"
+import { getBatchProducts } from "./batch-products"
 import {
   createBatch,
   GenerationInputError,
@@ -194,6 +196,147 @@ describe.skipIf(!hasDb)("createBatch / retry / cancel (DB)", () => {
     })
   })
 
+  it("compose with several products: rows in order, first one also on the batch; a painted area each", async () => {
+    const shirt = await fx.photo(staff.id, "product", 500, 600)
+    const shirtMask = await fx.mask(staff.id, 500, 600)
+    const shoes = await fx.photo(staff.id, "product", 300, 200)
+    const shoesMask = await fx.mask(staff.id, 300, 200)
+    const person = await fx.photo(staff.id, "character", 400, 400)
+    const input = (products: unknown[]) =>
+      createBatchSchema.parse({
+        mode: "compose",
+        count: 1,
+        aspect: "4:5",
+        providerPref: "auto",
+        products,
+        characterAssetId: person.id,
+        scene: "dạo phố",
+      })
+    const res = await createBatch(
+      input([
+        { assetId: shirt.id, maskAssetId: shirtMask.id, label: " áo sơ mi " },
+        { assetId: shoes.id, maskAssetId: shoesMask.id },
+      ]),
+      staff
+    )
+    const [batch] = await db
+      .select()
+      .from(generationBatches)
+      .where(eq(generationBatches.id, res.batchId))
+    expect(batch).toMatchObject({
+      productAssetId: shirt.id,
+      productMaskAssetId: shirtMask.id,
+    })
+    expect(await getBatchProducts(res.batchId)).toEqual([
+      {
+        position: 0,
+        assetId: shirt.id,
+        maskAssetId: shirtMask.id,
+        label: "áo sơ mi",
+      },
+      {
+        position: 1,
+        assetId: shoes.id,
+        maskAssetId: shoesMask.id,
+        label: null,
+      },
+    ])
+
+    // 2+ products: an unpainted one is refused (schema and service)
+    const unpainted = [
+      { assetId: shirt.id, maskAssetId: shirtMask.id },
+      { assetId: shoes.id },
+    ]
+    expect(
+      createBatchSchema.safeParse({
+        mode: "compose",
+        count: 1,
+        aspect: "1:1",
+        providerPref: "auto",
+        products: unpainted,
+        characterAssetId: person.id,
+        scene: "x",
+      }).success
+    ).toBe(false)
+    await expect(
+      createBatch(
+        {
+          ...input([unpainted[0]]),
+          products: unpainted.map((p) => ({
+            maskAssetId: null,
+            label: "",
+            ...p,
+          })),
+        },
+        staff
+      )
+    ).rejects.toMatchObject({ field: "products" })
+    // a painted area of another photo's size
+    await expect(
+      createBatch(
+        input([
+          { assetId: shirt.id, maskAssetId: shoesMask.id },
+          { assetId: shoes.id, maskAssetId: shoesMask.id },
+        ]),
+        staff
+      )
+    ).rejects.toMatchObject({ field: "products" })
+    // someone else's photo
+    const theirs = await fx.photo(admin.id, "product", 300, 200)
+    await expect(
+      createBatch(
+        input([
+          { assetId: shirt.id, maskAssetId: shirtMask.id },
+          { assetId: theirs.id, maskAssetId: shoesMask.id },
+        ]),
+        staff
+      )
+    ).rejects.toMatchObject({ field: "products" })
+    // more than 6
+    expect(
+      createBatchSchema.safeParse({
+        mode: "compose",
+        count: 1,
+        aspect: "1:1",
+        providerPref: "auto",
+        products: Array.from({ length: 7 }, () => ({
+          assetId: shirt.id,
+          maskAssetId: shirtMask.id,
+        })),
+        characterAssetId: person.id,
+        scene: "x",
+      }).success
+    ).toBe(false)
+    const rows = await db
+      .select()
+      .from(generationBatchProducts)
+      .where(eq(generationBatchProducts.batchId, res.batchId))
+    expect(rows).toHaveLength(2)
+  })
+
+  it("an old compose batch (no product rows) reads its single product from the batch columns", async () => {
+    const product = await fx.photo(staff.id, "product")
+    const person = await fx.photo(staff.id, "character", 400, 400)
+    const res = await createBatch(
+      createBatchSchema.parse({
+        mode: "compose",
+        count: 1,
+        aspect: "1:1",
+        providerPref: "auto",
+        productAssetId: product.id,
+        characterAssetId: person.id,
+        scene: "x",
+      }),
+      staff
+    )
+    await db
+      .delete(generationBatchProducts)
+      .where(eq(generationBatchProducts.batchId, res.batchId))
+    expect(await getBatchProducts(res.batchId)).toEqual([
+      { position: 0, assetId: product.id, maskAssetId: null, label: null },
+    ])
+  })
+
   it("background: a Kho one or a one-off upload (hidden unless saved); someone else's hidden one is refused", async () => {
     const src = await fx.photo(staff.id)
     const tpl = await fx.template("feedback", ["a"])
@@ -255,12 +398,7 @@ describe.skipIf(!hasDb)("createBatch / retry / cancel (DB)", () => {
     expect(bad.success).toBe(false)
     const paths = bad.error!.issues.map((i) => i.path[0])
     expect(paths).toEqual(
-      expect.arrayContaining([
-        "count",
-        "productAssetId",
-        "characterId",
-        "scene",
-      ])
+      expect.arrayContaining(["count", "products", "characterId", "scene"])
     )
   })
 

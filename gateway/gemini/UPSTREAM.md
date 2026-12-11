@@ -21,7 +21,7 @@ Tìm nhanh: `grep -rn "GEN-IMAGE PATCH" app Dockerfile requirements.txt .env.exa
 
 | # | File | Tóm tắt |
 |---|---|---|
-| 1 | `app/edits.py` (mới), `app/main.py` | Route `POST /v1/images/edits`: multipart `image`/`image[]` 1-3 ảnh png/jpeg/webp <= 10 MB, đoán định dạng bằng magic bytes, ghi vào thư mục tạm riêng của request với đuôi thật, `mask` nhận và bỏ qua, luôn xóa thư mục tạm |
+| 1 | `app/edits.py` (mới), `app/main.py` | Route `POST /v1/images/edits`: multipart `image`/`image[]` 1-8 ảnh png/jpeg/webp <= 10 MB, đoán định dạng bằng magic bytes, ghi vào thư mục tạm riêng của request với đuôi thật, `mask` nhận và bỏ qua, luôn xóa thư mục tạm |
 | 2 | `app/edits.py` | `mimetypes.add_type("image/webp", ".webp")`: Python 3.12 slim không biết `.webp`, gemini-webapi sẽ upload WebP thành `application/octet-stream` |
 | 3 | `app/main.py` | Tách `_images_response()` dùng chung cho `/generations` và `/edits` (không đổi hành vi) |
 | 4 | `app/providers/gemini.py`, `app/providers/base.py` | `_generate_one_image(prompt, model, files=None)` và `generate_images(..., files=None)` truyền ảnh tham chiếu (đường dẫn) vào `client.generate_content(files=...)` |
@@ -44,6 +44,7 @@ Tìm nhanh: `grep -rn "GEN-IMAGE PATCH" app Dockerfile requirements.txt .env.exa
 | 21 | `app/log_redact.py` (mới), `app/main.py` | Thay handler loguru của gemini-webapi bằng bản che cookie (thư viện in `__Secure-1PSID` trong tên file cache), mức mặc định INFO qua `GEMINI_WEBAPI_LOG_LEVEL` (2026-12-11) |
 | 22 | `app/webapi_patches.py` (mới), `app/main.py` | Vá gemini-webapi 2.1.1 lúc khởi động: `init()` không còn tự deadlock khi RPC khởi tạo lỗi (HanaokaYuzu/Gemini-API#381); không nhận trang đăng nhập Google là phiên; `GET_USER_STATUS` gửi `[1]`; đọc trả lời heartbeat, phiên bị đăng xuất ném `AuthError`. Mục 2-4 theo Nativu5/Gemini-FastAPI `d1fe663` (MIT) (2026-12-11) |
 | 23 | `app/accounts.py`, `app/providers/gemini.py` | Giữ CẢ BỘ cookie google.com đã dán (Google không còn nhận riêng 1PSID + 1PSIDTS từ ~2026-11-19), lưu theo tài khoản, đưa vào client thành jar đúng tên miền (`OSID`, `__Secure-OSID` ở `gemini.google.com`) (2026-12-11) |
+| 24 | `app/config.py` | `edit_max_images` 3 -> 8 (Ghép UGC nhiều sản phẩm: tối đa 6 sản phẩm + nhân vật + ảnh nền), đổi bằng `GEMINI_EDIT_MAX_IMAGES` (1-10) (2026-12-12) |
 
 File mới của gen-image-noti (không có ở topskill): `app/edits.py`, `app/accounts.py`, `app/log_redact.py`,
 `app/webapi_patches.py`, `tests/`,
@@ -77,7 +78,7 @@ response hay log (chỉ `psid_hint`). Hợp đồng đầy đủ: `.agents/refer
 
 | Field | Bắt buộc | Ghi chú |
 |---|---|---|
-| `image` / `image[]` | có | 1-3 file PNG/JPEG/WebP, mỗi file <= 10 MB, định dạng theo magic bytes |
+| `image` / `image[]` | có | 1-8 file PNG/JPEG/WebP (`GEMINI_EDIT_MAX_IMAGES`, tối đa 10), mỗi file <= 10 MB, định dạng theo magic bytes |
 | `prompt` | có | gateway tự thêm tiền tố `Generate an image. ` |
 | `model` | không | `gemini-pro`, `gemini-flash`... (bỏ trống = mặc định gateway; đuôi `@session` bị bỏ qua) |
 | `n` | không | số nguyên, kẹp 1..4 (app luôn gửi 1) |
@@ -89,7 +90,7 @@ Kết quả `200`: `{"created": <unix>, "data": [{"b64_json": "<base64 thuần>"
 
 | Mã | Khi nào |
 |---|---|
-| 400 | không phải multipart, form hỏng, prompt rỗng, `n` không phải số, `response_format` lạ, 0 ảnh hoặc > 3 ảnh, file rỗng, sai magic bytes, field ảnh là chữ |
+| 400 | không phải multipart, form hỏng, prompt rỗng, `n` không phải số, `response_format` lạ, 0 ảnh hoặc quá số ảnh tối đa (mặc định 8), file rỗng, sai magic bytes, field ảnh là chữ |
 | 401 | thiếu/sai API key; hoặc cookie Gemini hết hạn (`AuthError`, `UNAUTHENTICATED`) |
 | 413 | một ảnh > 10 MB, hoặc `Content-Length` > 41 MB |
 | 422 | Gemini không trả ảnh sinh nào (bị từ chối, chỉ có ảnh web, không có candidate) |

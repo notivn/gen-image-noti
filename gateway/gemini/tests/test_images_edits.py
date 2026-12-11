@@ -224,13 +224,24 @@ def test_wrong_magic_bytes_is_400(
     assert fake_client.calls == []
 
 
-def test_more_than_three_images_is_400(
+def test_more_than_max_images_is_400(
     client: TestClient, auth: dict[str, str], fake_client: FakeGeminiClient, image_settings: Any
 ) -> None:
-    files = [("image[]", (f"r{i}.png", PNG_1PX, "image/png")) for i in range(4)]
+    # GEN-IMAGE PATCH (2026-12-12): toi da 8 anh (Ghep UGC nhieu san pham)
+    files = [("image[]", (f"r{i}.png", PNG_1PX, "image/png")) for i in range(9)]
     res = _post_edits(client, auth, files)
     assert res.status_code == 400, res.text
     assert fake_client.calls == []
+
+
+def test_eight_images_are_passed_in_order(
+    client: TestClient, auth: dict[str, str], fake_client: FakeGeminiClient, image_settings: Any
+) -> None:
+    files = [("image[]", (f"r{i}.png", PNG_1PX, "image/png")) for i in range(8)]
+    res = _post_edits(client, auth, files)
+    assert res.status_code == 200, res.text
+    seen = fake_client.calls[0]["files"]
+    assert [f.path.name for f in seen] == [f"ref-{i}.png" for i in range(1, 9)]
 
 
 def test_image_over_10mb_is_413(

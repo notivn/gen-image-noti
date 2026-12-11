@@ -92,6 +92,13 @@
       "when": 1796999025043,
       "tag": "0012_provider_random",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797025228379,
+      "tag": "0013_batch_products",
+      "breakpoints": true
     }
   ]
 }

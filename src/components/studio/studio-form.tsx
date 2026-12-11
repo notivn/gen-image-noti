@@ -11,6 +11,9 @@
 // động" + "Tạo 8 ảnh"); lg: columns 1 and 2 stacked on the left, the settings panel a sticky inspector on the right
 // (its body scrolls, the bar is its footer); xl: three columns.
 // Starred prompt templates come first (per user, toggled in the picker, saved through `starAction`).
+// "Ghép UGC" may hold up to COMPOSE_PRODUCTS_MAX product photos (áo, quần, túi, giày...): a strip of tiles over the
+// canvas picks which one is on it; each has its own painted area (required for every one when there are 2+) and an
+// optional short name.
 // Modes share count / aspect / provider / logo; photos, masks and templates are kept per mode. The draft survives a
 // reload (sessionStorage) and leaving the page while a photo uploads asks for confirmation.
 // `prefill.batch` ("Tạo lại với cài đặt này", /studio?from=<id>) fills every field from an old batch, including the
@@ -59,7 +62,13 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible"
-import { Field, FieldError, FieldLabel } from "@/components/ui/field"
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+} from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import type { ActionResult } from "@/lib/action-result"
@@ -67,8 +76,10 @@ import { common as tCommon } from "@/lib/i18n/vi/common"
 import { studio } from "@/lib/i18n/vi/studio"
 import {
   ASPECT_RATIOS,
+  COMPOSE_PRODUCTS_MAX,
   createBatchSchema,
   GENERATION_TEXT_MAX,
+  PRODUCT_LABEL_MAX,
   PROVIDER_PREFS,
 } from "@/lib/schemas/generation"
 import type { AspectRatio, ProviderPref } from "@/server/db/enums"
@@ -88,6 +99,7 @@ import { estimateMinutes } from "./estimate"
 import { FormSection } from "./form-section"
 import { InspectorBar, Panel, PanelHeader } from "@/components/app/panel"
 import { LogoPicker } from "./logo-picker"
+import { ProductStrip } from "./product-strip"
 import { TemplatePicker } from "./template-picker"
 
 export type StudioMode = "feedback" | "compose"
@@ -114,10 +126,33 @@ interface PhotoState {
   templateId: string | null
 }
 
+/** one product of "Ghép UGC" (`key` only identifies it on this page) */
+interface ProductPhoto {
+  key: string
+  image: UploadedImage | null
+  mask: { assetId: string; url: string } | null
+  maskDraft: MaskDraft | null
+  label: string
+}
+
+type StoredProduct = Omit<ProductPhoto, "key" | "maskDraft">
+
+interface ComposeState {
+  /** at least one; only the last one may still be without a photo */
+  products: ProductPhoto[]
+  /** the product on the canvas */
+  active: number
+  templateId: string | null
+}
+
 interface DraftV1 {
   v: 1
   feedback: Omit<PhotoState, "maskDraft">
+  /** first product + the compose template (drafts from before several products) */
   compose: Omit<PhotoState, "maskDraft">
+  /** added later: every compose product */
+  products?: StoredProduct[]
+  activeProduct?: number
   note: string
   scene: string
   character: CharacterChoice
@@ -143,6 +178,44 @@ function restoreMask(p: Omit<PhotoState, "maskDraft">): PhotoState {
   return {
     ...p,
     maskDraft: p.mask ? { history: emptyHistory(), baseUrl: p.mask.url } : null,
+  }
+}
+
+let productSeq = 0
+const newProductKey = () => `product-${++productSeq}`
+
+function toProduct(p: StoredProduct): ProductPhoto {
+  return {
+    key: newProductKey(),
+    image: p.image ?? null,
+    mask: p.mask ?? null,
+    label: p.label ?? "",
+    maskDraft: p.mask ? { history: emptyHistory(), baseUrl: p.mask.url } : null,
+  }
+}
+
+const emptyProduct = (): ProductPhoto =>
+  toProduct({ image: null, mask: null, label: "" })
+
+/** Compose state: the old batch's products when it was a compose batch, else one empty product. */
+function initialCompose(
+  data: StudioData,
+  prefillTemplate: StudioTemplate | null,
+  batch: StudioBatchPrefill | null | undefined
+): ComposeState {
+  const { templateId } = initialPhoto("compose", data, prefillTemplate, batch)
+  const stored: StoredProduct[] =
+    batch?.mode === "compose"
+      ? batch.products.length > 0
+        ? batch.products
+        : batch.image
+          ? [{ image: batch.image, mask: batch.mask, label: "" }]
+          : []
+      : []
+  return {
+    products: stored.length > 0 ? stored.map(toProduct) : [emptyProduct()],
+    active: 0,
+    templateId,
   }
 }
 
@@ -225,8 +298,8 @@ export function StudioForm({
   const [feedback, setFeedback] = React.useState<PhotoState>(() =>
     initialPhoto("feedback", data, prefillTemplate, batch)
   )
-  const [composeState, setCompose] = React.useState<PhotoState>(() =>
-    initialPhoto("compose", data, prefillTemplate, batch)
+  const [composeState, setCompose] = React.useState<ComposeState>(() =>
+    initialCompose(data, prefillTemplate, batch)
   )
   const [note, setNote] = React.useState(batch?.note ?? "")
   const [scene, setScene] = React.useState(batch?.scene ?? "")
@@ -257,8 +330,8 @@ export function StudioForm({
         ? { kind: "notFound" }
         : null
   )
-  /** the photo of this mode was changed while it had a painted mask (the mask was dropped) */
-  const [maskDropped, setMaskDropped] = React.useState<StudioMode | null>(null)
+  /** the photo (feedback: the mode, compose: the product key) was changed while it had a painted mask */
+  const [maskDropped, setMaskDropped] = React.useState<string | null>(null)
   const [uploads, setUploads] = React.useState(0)
   const [errors, setErrors] = React.useState<Record<string, string>>({})
   const [formError, setFormError] = React.useState<string | null>(null)
@@ -275,8 +348,80 @@ export function StudioForm({
   const [stars, setStars] = React.useState<Record<string, boolean>>({})
   const restored = React.useRef(false)
 
-  const photo = compose ? composeState : feedback
-  const setPhoto = compose ? setCompose : setFeedback
+  const products = composeState.products
+  const activeProduct =
+    products[Math.min(composeState.active, products.length - 1)]!
+  const multiProduct = compose && products.length >= 2
+  /** the photo on the canvas: the feedback source, or the active compose product */
+  const photo: PhotoState = compose
+    ? {
+        image: activeProduct.image,
+        mask: activeProduct.mask,
+        maskDraft: activeProduct.maskDraft,
+        templateId: composeState.templateId,
+      }
+    : feedback
+  /** feedback: the mode; compose: the active product (what a running mask upload / "photo changed" note belongs to) */
+  const photoKey = compose ? activeProduct.key : mode
+  /** Update the canvas photo; `productKey` pins a compose product (an async result must not land on another one). */
+  function setPhoto(fn: (p: PhotoState) => PhotoState, productKey?: string) {
+    if (!compose) return setFeedback(fn)
+    setCompose((c) => {
+      const i = productKey
+        ? c.products.findIndex((x) => x.key === productKey)
+        : Math.min(c.active, c.products.length - 1)
+      const cur = c.products[i]
+      if (!cur) return c
+      const next = fn({
+        image: cur.image,
+        mask: cur.mask,
+        maskDraft: cur.maskDraft,
+        templateId: c.templateId,
+      })
+      const list = c.products.slice()
+      list[i] = {
+        ...cur,
+        image: next.image,
+        mask: next.mask,
+        maskDraft: next.maskDraft,
+      }
+      return { ...c, products: list, templateId: next.templateId }
+    })
+  }
+
+  function addProduct() {
+    setCompose((c) =>
+      c.products.length >= COMPOSE_PRODUCTS_MAX ||
+      c.products.some((p) => !p.image)
+        ? c
+        : {
+            ...c,
+            products: [...c.products, emptyProduct()],
+            active: c.products.length,
+          }
+    )
+  }
+
+  function removeProduct(index: number) {
+    setCompose((c) => {
+      if (c.products.length <= 1) return c
+      const list = c.products.filter((_, i) => i !== index)
+      return {
+        ...c,
+        products: list,
+        active: Math.min(Math.max(0, index - 1), list.length - 1),
+      }
+    })
+    toast.success(studio.products.removed(index + 1))
+  }
+
+  function setProductLabel(label: string) {
+    const key = activeProduct.key
+    setCompose((c) => ({
+      ...c,
+      products: c.products.map((p) => (p.key === key ? { ...p, label } : p)),
+    }))
+  }
   const isStarred = (tpl: StudioTemplate) => stars[tpl.id] ?? tpl.starred
   // starred first (stable sort keeps the server order inside each group)
   const modeTemplates = React.useMemo(
@@ -318,12 +463,17 @@ export function StudioForm({
           templateId: validTpl(d.feedback.templateId) ?? feedback.templateId,
         })
       )
-      setCompose(
-        restoreMask({
-          ...d.compose,
-          templateId: validTpl(d.compose.templateId),
-        })
-      )
+      const stored: StoredProduct[] = d.products?.length
+        ? d.products
+        : [{ image: d.compose.image, mask: d.compose.mask, label: "" }]
+      const restoredProducts = stored
+        .slice(0, COMPOSE_PRODUCTS_MAX)
+        .map(toProduct)
+      setCompose({
+        products: restoredProducts,
+        active: Math.min(d.activeProduct ?? 0, restoredProducts.length - 1),
+        templateId: validTpl(d.compose.templateId),
+      })
       setNote(d.note ?? "")
       setScene(d.scene ?? "")
       const ch = d.character
@@ -350,7 +500,7 @@ export function StudioForm({
           ? d.logoPresetId
           : null
       )
-      if (d.feedback.image || d.compose.image || d.note || d.scene)
+      if (d.feedback.image || stored.some((p) => p.image) || d.note || d.scene)
         setNotice({ kind: "restored" })
     } catch {
       /* corrupted draft: ignore */
@@ -362,10 +512,19 @@ export function StudioForm({
   React.useEffect(() => {
     if (!restored.current) return
     const strip = ({ maskDraft: _m, ...rest }: PhotoState) => rest
+    const first = composeState.products[0]!
     const d: DraftV1 = {
       v: 1,
       feedback: strip(feedback),
-      compose: strip(composeState),
+      compose: {
+        image: first.image,
+        mask: first.mask,
+        templateId: composeState.templateId,
+      },
+      products: composeState.products.map(
+        ({ key: _k, maskDraft: _m, ...rest }) => rest
+      ),
+      activeProduct: composeState.active,
       note,
       scene,
       character,
@@ -454,7 +613,7 @@ export function StudioForm({
       /* ignore */
     }
     setFeedback(initialPhoto("feedback", data, null, null))
-    setCompose(initialPhoto("compose", data, null, null))
+    setCompose(initialCompose(data, null, null))
     setNote("")
     setScene("")
     setCharacter(null)
@@ -475,12 +634,22 @@ export function StudioForm({
   }
 
   function setImage(image: UploadedImage | null) {
+    // "Bỏ ảnh" on one of several products takes that product out
+    if (compose && !image && products.length > 1) {
+      removeProduct(composeState.active)
+      return
+    }
     // a new photo cannot reuse the old painted area: say so instead of dropping it silently
     const hadMask = !!photo.mask
-    setMaskDropped(hadMask && image ? mode : null)
+    setMaskDropped(hadMask && image ? photoKey : null)
     setPhoto((p) => ({ ...p, image, mask: null, maskDraft: null }))
     if (image)
-      setErrors((e) => ({ ...e, sourceAssetId: "", productAssetId: "" }))
+      setErrors((e) => ({
+        ...e,
+        sourceAssetId: "",
+        productAssetId: "",
+        products: "",
+      }))
     // compose: open the painter right after the product photo is uploaded (ugc-compose.md step 1)
     if (image && compose) setPainterOpen(true)
   }
@@ -491,9 +660,10 @@ export function StudioForm({
     empty: boolean
   }) {
     const image = photo.image
+    const key = photoKey
     if (!image) return
     if (result.empty || !result.blob) {
-      setPhoto((p) => ({ ...p, mask: null, maskDraft: result.draft }))
+      setPhoto((p) => ({ ...p, mask: null, maskDraft: result.draft }), key)
       setPainterOpen(false)
       toast.warning(studio.mask.empty)
       return
@@ -504,12 +674,16 @@ export function StudioForm({
         forAssetId: image.assetId,
         fileName: "mask.png",
       })
-      setPhoto((p) => ({
-        ...p,
-        mask: { assetId: up.assetId, url: up.url },
-        maskDraft: result.draft,
-      }))
+      setPhoto(
+        (p) => ({
+          ...p,
+          mask: { assetId: up.assetId, url: up.url },
+          maskDraft: result.draft,
+        }),
+        key
+      )
       setMaskDropped(null)
+      setErrors((e) => ({ ...e, products: "" }))
       setPainterOpen(false)
     } catch (e) {
       toast.error(
@@ -533,8 +707,17 @@ export function StudioForm({
       providerPref,
       logoPresetId,
       sourceAssetId: compose ? null : (photo.image?.assetId ?? null),
-      productAssetId: compose ? (photo.image?.assetId ?? null) : null,
-      maskAssetId: photo.mask?.assetId ?? null,
+      products: compose
+        ? products
+            .filter((p) => p.image)
+            .map((p) => ({
+              assetId: p.image!.assetId,
+              maskAssetId: p.mask?.assetId ?? null,
+              label: p.label,
+            }))
+        : [],
+      productAssetId: null,
+      maskAssetId: compose ? null : (photo.mask?.assetId ?? null),
       characterId:
         compose && characterChoice?.kind === "library"
           ? characterChoice.id
@@ -560,7 +743,7 @@ export function StudioForm({
   function focusFirstError(fields: Record<string, string>) {
     const order = compose
       ? [
-          "productAssetId",
+          "products",
           "characterId",
           "characterAssetId",
           "scene",
@@ -891,7 +1074,11 @@ export function StudioForm({
             titleId="field-photo-title"
             title={photoLabel}
             hint={
-              compose ? studio.sections.productHint : studio.sections.sourceHint
+              compose
+                ? multiProduct
+                  ? studio.products.multiHint
+                  : studio.sections.productHint
+                : studio.sections.sourceHint
             }
             aside={
               photo.mask && (
@@ -906,27 +1093,53 @@ export function StudioForm({
               )
             }
           />
+          {compose && (
+            <ProductStrip
+              products={products.map((p) => ({
+                key: p.key,
+                thumbUrl: p.image?.url ?? null,
+                painted: !!p.mask,
+                label: p.label,
+              }))}
+              active={composeState.active}
+              max={COMPOSE_PRODUCTS_MAX}
+              maskRequired={multiProduct}
+              disabled={uploads > 0}
+              onSelect={(i) => setCompose((c) => ({ ...c, active: i }))}
+              onAdd={addProduct}
+            />
+          )}
           <div
-            id={compose ? "field-productAssetId" : "field-sourceAssetId"}
+            id={compose ? "field-products" : "field-sourceAssetId"}
             className="xl:flex xl:min-h-0 xl:flex-1 xl:flex-col"
           >
             <ImageUploadField
-              // switching modes unmounts the field: an upload still running for the other mode is cancelled
-              key={mode}
+              // switching modes (or products) unmounts the field: an upload still running for the other one is cancelled
+              key={compose ? activeProduct.key : mode}
               id={`studio-${mode}-photo`}
               variant="canvas"
               className="xl:min-h-0 xl:flex-1"
               stageClassName="h-[min(80vw,22rem)] sm:h-[24rem] lg:h-[min(50dvh,28rem)] xl:h-auto xl:min-h-[20rem] xl:flex-1"
               kind={compose ? "product" : "source"}
-              label={photoLabel}
+              label={
+                multiProduct
+                  ? `${photoLabel} ${composeState.active + 1}`
+                  : photoLabel
+              }
               value={photo.image}
               onChange={setImage}
               maxEdge={data.maxUploadEdge}
               onUploadingChange={onUploadingChange}
-              invalid={!!(errors.sourceAssetId || errors.productAssetId)}
+              invalid={
+                !!(
+                  errors.sourceAssetId ||
+                  errors.productAssetId ||
+                  (errors.products && (!photo.image || !photo.mask))
+                )
+              }
               actions={maskButton}
             />
-            {photo.image && !photo.mask && maskDropped === mode && (
+            {photo.image && !photo.mask && maskDropped === photoKey && (
               <p
                 role="status"
                 className="flex items-start gap-1.5 px-4 pb-3 text-[13px] text-warning-strong lg:px-5"
@@ -940,17 +1153,58 @@ export function StudioForm({
                 {studio.mask.droppedOnPhotoChange}
               </p>
             )}
-            {photo.image && !photo.mask && maskDropped !== mode && (
-              <p className="px-4 pb-3 text-[13px] text-muted-foreground lg:px-5">
-                {studio.mask.hint}
-              </p>
+            {photo.image &&
+              !photo.mask &&
+              maskDropped !== photoKey &&
+              // the submit error below already says it: no second, softer copy
+              (multiProduct ? (
+                errors.products ? null : (
+                  <p
+                    role="status"
+                    className="flex items-start gap-1.5 px-4 pb-3 text-[13px] text-warning-strong lg:px-5"
+                  >
+                    <HugeiconsIcon
+                      icon={Alert02Icon}
+                      strokeWidth={2}
+                      aria-hidden
+                      className="mt-0.5 size-3.5 shrink-0"
+                    />
+                    {studio.products.maskRequired}
+                  </p>
+                )
+              ) : (
+                <p className="px-4 pb-3 text-[13px] text-muted-foreground lg:px-5">
+                  {studio.mask.hint}
+                </p>
+              ))}
+            {compose && photo.image && (
+              <Field className="px-4 pb-4 lg:px-5">
+                <FieldLabel htmlFor="studio-product-label">
+                  {studio.products.label}
+                </FieldLabel>
+                <Input
+                  // one input per product: switching products shows that product's name
+                  key={activeProduct.key}
+                  id="studio-product-label"
+                  className="h-10 text-base md:text-sm"
+                  value={activeProduct.label}
+                  maxLength={PRODUCT_LABEL_MAX}
+                  placeholder={studio.products.labelPlaceholder}
+                  onChange={(e) => setProductLabel(e.target.value)}
+                />
+                <FieldDescription className="text-[13px]">
+                  {studio.products.labelHint}
+                </FieldDescription>
+              </Field>
             )}
             {(errors.sourceAssetId ||
               errors.productAssetId ||
+              errors.products ||
               errors.maskAssetId) && (
               <FieldError className="px-4 pb-3 lg:px-5">
                 {errors.sourceAssetId ||
                   errors.productAssetId ||
+                  errors.products ||
                   errors.maskAssetId}
               </FieldError>
             )}
@@ -1343,6 +1597,8 @@ export function StudioForm({
 
       {photo.image && (
         <MaskPainter
+          // one painter per photo: switching products never shows another product's strokes
+          key={photoKey}
           open={painterOpen}
           onOpenChange={setPainterOpen}
           imageUrl={photo.image.url}

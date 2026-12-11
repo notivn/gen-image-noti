@@ -12,6 +12,7 @@ import {
   generationBatches,
   generationItems,
 } from "@/server/db/schema"
+import type { GenerateImageInput } from "@/server/gateways/types"
 import { isTestDbReady } from "@/server/db/test-utils"
 import { readJpegExif } from "@/server/image/exif/exif-read"
 import { getAsset, readAssetBuffer } from "@/server/storage/media-store"
@@ -191,7 +192,7 @@ describe.skipIf(!hasDb)("runGenerateItem (DB, GATEWAY_FAKE=1)", () => {
     expect(it0.watermarkRemoved).toBeNull()
   })
 
-  it("background: sent last as its own reference; with mask + person the crop is left out (3 refs)", async () => {
+  it("background: sent last as its own reference, after highlight, crop and person", async () => {
     only = [chatgpt]
     const product = await fx.photo(staff.id, "product")
     const mask = await fx.mask(staff.id)
@@ -215,9 +216,52 @@ describe.skipIf(!hasDb)("runGenerateItem (DB, GATEWAY_FAKE=1)", () => {
     const out = await runGenerateItem({ itemId: res.itemIds[0]! }, ctx, deps)
     expect(out).toMatchObject({ result: "done" })
     const it0 = await item(res.itemIds[0]!)
-    expect(it0.promptFinal).toContain("Image 2 shows the person.")
-    expect(it0.promptFinal).toContain("Image 3 shows the background location.")
-    expect(it0.promptFinal).not.toContain("close-up crop")
+    expect(it0.promptFinal).toContain("Image 3 shows the person.")
+    expect(it0.promptFinal).toContain("Image 4 shows the background location.")
+    expect(it0.promptFinal).toContain("close-up crop")
+  })
+
+  it("several products: one outlined reference per product, in order, then the person", async () => {
+    only = [gemini]
+    const shirt = await fx.photo(staff.id, "product", 640, 800)
+    const shirtMask = await fx.mask(staff.id, 640, 800)
+    const bag = await fx.photo(staff.id, "product", 640, 800)
+    const bagMask = await fx.mask(staff.id, 640, 800)
+    const person = await fx.character(staff.id)
+    const res = await createBatch(
+      createBatchSchema.parse({
+        mode: "compose",
+        count: 1,
+        aspect: "4:5",
+        providerPref: "gemini",
+        products: [
+          { assetId: shirt.id, maskAssetId: shirtMask.id, label: "áo" },
+          { assetId: bag.id, maskAssetId: bagMask.id, label: "túi xách" },
+        ],
+        characterId: person.id,
+        scene: "[[fake:delay=5]] dạo phố",
+      }),
+      staff
+    )
+    const sent: GenerateImageInput[] = []
+    const out = await runGenerateItem({ itemId: res.itemIds[0]! }, ctx, {
+      ...deps,
+      generateImage: (input) => {
+        sent.push(input)
+        return deps.generateImage(input)
+      },
+    })
+    expect(out).toMatchObject({ result: "done" })
+    expect(sent[0]!.images.map((i) => i.fileName)).toEqual([
+      "product_item_1.jpg",
+      "product_item_2.jpg",
+      "character.jpg",
+    ])
+    const it0 = await item(res.itemIds[0]!)
+    expect(it0.promptFinal).toContain("Image 1 is product 1: áo.")
+    expect(it0.promptFinal).toContain("Image 2 is product 2: túi xách.")
+    expect(it0.promptFinal).toContain("Image 3 shows the person.")
+    expect(it0.promptFinal).toContain("all 2 products together")
   })
 
   it("Tạo thêm ảnh with an edited note: the new item's prompt uses its own note, not the batch's", async () => {

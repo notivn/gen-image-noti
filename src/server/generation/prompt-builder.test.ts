@@ -1,13 +1,18 @@
 // prompt-builder: variations, template placeholders, image order, provider-specific aspect handling.
 import { describe, expect, it } from "vitest"
 
+import { COMPOSE_PRODUCTS_MAX } from "@/server/db/enums"
 import { createRng } from "@/server/image/rng"
 
 import {
   GEMINI_SIZES,
+  MAX_REFERENCE_IMAGES,
   PRODUCT_COLOR,
   PRODUCT_COLOR_CHECK,
   PRODUCT_IDENTITY,
+  PRODUCTS_COLOR,
+  PRODUCTS_COLOR_CHECK,
+  PRODUCTS_IDENTITY,
   aspectSentence,
   assignFreshVariations,
   assignVariations,
@@ -147,7 +152,7 @@ describe("imageRolesFor", () => {
       "character",
     ])
   })
-  it("background last; with mask + person the product crop is left out (max 3)", () => {
+  it("background last, after the product refs and the person", () => {
     expect(imageRolesFor("feedback", false, false, true)).toEqual([
       "source",
       "background",
@@ -162,8 +167,10 @@ describe("imageRolesFor", () => {
       "character",
       "background",
     ])
+    // 8 refs allowed since several products: the close-up crop is no longer dropped
     expect(imageRolesFor("compose", true, true, true)).toEqual([
       "product_highlight",
+      "product_crop",
       "character",
       "background",
     ])
@@ -182,17 +189,90 @@ describe("buildPrompt", () => {
     })
     expect(out.imageRoles).toEqual([
       "product_highlight",
+      "product_crop",
       "character",
       "background",
     ])
-    expect(out.prompt).toContain("Image 2 shows the person.")
-    expect(out.prompt).toContain("Image 3 shows the background location.")
+    expect(out.prompt).toContain("Image 3 shows the person.")
+    expect(out.prompt).toContain("Image 4 shows the background location.")
     expect(out.prompt).toContain(
-      "Set the photo in the exact location of image 3"
+      "Set the photo in the exact location of image 4"
     )
-    expect(out.prompt).not.toContain("close-up crop")
     const none = buildPrompt(base)
     expect(none.prompt).not.toContain("location")
+  })
+
+  it("several products: one outlined reference each, numbered, with its name", () => {
+    const out = buildPrompt({
+      ...base,
+      mode: "compose",
+      templateBody: null,
+      hasMask: false,
+      hasCharacter: true,
+      hasBackground: true,
+      scene: "dạo phố",
+      products: [
+        { outlined: true, label: "áo sơ mi trắng" },
+        { outlined: true, label: "  quần   jean " },
+        { outlined: false, label: null },
+      ],
+    })
+    expect(out.imageRoles).toEqual([
+      "product_item_1",
+      "product_item_2",
+      "product_item_3",
+      "character",
+      "background",
+    ])
+    expect(out.prompt).toContain(
+      "Images 1 to 3 each show one product to use (3 products in total). In each of them the exact product is the object outlined in red"
+    )
+    expect(out.prompt).toContain("Image 1 is product 1: áo sơ mi trắng.")
+    expect(out.prompt).toContain("Image 2 is product 2: quần jean.")
+    expect(out.prompt).toContain(
+      "Image 3 is product 3 (no outline: the main object of the photo)."
+    )
+    expect(out.prompt).toContain("Image 4 shows the person.")
+    expect(out.prompt).toContain("Image 5 shows the background location.")
+    expect(out.prompt).toContain(
+      "of the person in image 4 wearing or using all 3 products together, each one clearly visible and recognizable. Scene: dạo phố"
+    )
+    expect(out.prompt).toContain(PRODUCTS_IDENTITY)
+    expect(out.prompt).toContain(PRODUCTS_COLOR)
+    expect(out.prompt).not.toContain(PRODUCT_IDENTITY)
+    expect(out.prompt).toContain(
+      "Do not add the red outlines or the darkening to the output."
+    )
+    // the colour check stays the last word before the ChatGPT aspect sentence
+    const lines = out.prompt.split("\n")
+    expect(lines.at(-2)).toBe(PRODUCTS_COLOR_CHECK)
+  })
+
+  it("one product in `products` (or feedback mode) keeps the single-product prompt", () => {
+    const one = buildPrompt({
+      ...base,
+      mode: "compose",
+      hasMask: true,
+      hasCharacter: true,
+      products: [{ outlined: true, label: "áo" }],
+    })
+    expect(one.imageRoles).toEqual([
+      "product_highlight",
+      "product_crop",
+      "character",
+    ])
+    expect(one.prompt).toContain(PRODUCT_IDENTITY)
+    const feedback = buildPrompt({
+      ...base,
+      products: [{ outlined: true }, { outlined: true }],
+    })
+    expect(feedback.imageRoles).toEqual(["source"])
+  })
+
+  it("6 products + person + background fit the reference limit", () => {
+    expect(
+      imageRolesFor("compose", false, true, true, COMPOSE_PRODUCTS_MAX)
+    ).toHaveLength(MAX_REFERENCE_IMAGES)
   })
 
   it("ChatGPT: aspect sentence at the end, no size", () => {
