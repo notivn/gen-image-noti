@@ -41,8 +41,12 @@ Tìm nhanh: `grep -rn "GEN-IMAGE PATCH" app Dockerfile requirements.txt .env.exa
 | 18 | `app/main.py` | `/health` thêm `"accounts": {"total", "ready"}` (2026-12-10) |
 | 19 | `app/extension.py` | `POST /api/extension/cookies`: psid trùng một tài khoản thì cập nhật cookie + kết nối lại tài khoản đó (ngoài luồng cũ), trả thêm `gemini_account` (id hoặc null) (2026-12-10) |
 | 20 | `app/store.py` | `config.json` ghi với quyền `0600` (giữ cookie của mọi tài khoản) (2026-12-10) |
+| 21 | `app/log_redact.py` (mới), `app/main.py` | Thay handler loguru của gemini-webapi bằng bản che cookie (thư viện in `__Secure-1PSID` trong tên file cache), mức mặc định INFO qua `GEMINI_WEBAPI_LOG_LEVEL` (2026-12-11) |
+| 22 | `app/webapi_patches.py` (mới), `app/main.py` | Vá gemini-webapi 2.1.1 lúc khởi động: `init()` không còn tự deadlock khi RPC khởi tạo lỗi (HanaokaYuzu/Gemini-API#381); không nhận trang đăng nhập Google là phiên; `GET_USER_STATUS` gửi `[1]`; đọc trả lời heartbeat, phiên bị đăng xuất ném `AuthError`. Mục 2-4 theo Nativu5/Gemini-FastAPI `d1fe663` (MIT) (2026-12-11) |
+| 23 | `app/accounts.py`, `app/providers/gemini.py` | Giữ CẢ BỘ cookie google.com đã dán (Google không còn nhận riêng 1PSID + 1PSIDTS từ ~2026-11-19), lưu theo tài khoản, đưa vào client thành jar đúng tên miền (`OSID`, `__Secure-OSID` ở `gemini.google.com`) (2026-12-11) |
 
-File mới của gen-image-noti (không có ở topskill): `app/edits.py`, `app/accounts.py`, `tests/`,
+File mới của gen-image-noti (không có ở topskill): `app/edits.py`, `app/accounts.py`, `app/log_redact.py`,
+`app/webapi_patches.py`, `tests/`,
 `requirements.lock`, `requirements-dev.txt`, `requirements-dev.lock`, `README.md`, `LICENSE`, `NOTICE`,
 `UPSTREAM.md`.
 
