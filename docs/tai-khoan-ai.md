@@ -57,20 +57,23 @@ Một gateway `gemini-gateway` giữ **nhiều tài khoản Google**. Mỗi tài
 
 Nên dùng **Firefox**: Chrome và Edge có cơ chế làm cookie hết hạn sau vài giờ.
 
-1. Mở Firefox, đăng nhập `https://gemini.google.com` bằng tài khoản dành cho tạo ảnh. Thử tạo một ảnh để chắc tài khoản dùng được.
-2. Nhấn **F12** → tab **Lưu trữ** (Storage; trên Chrome là **Application**) → **Cookies** → `https://gemini.google.com`.
-3. Tìm dòng `__Secure-1PSID`, bấm đúp vào ô **Value** rồi chép. Làm tương tự với `__Secure-1PSIDTS`.
-4. Trên Gen Image bấm **Thêm kết nối** → **Gemini**. Đặt tên gọi (có thể bỏ trống), dán giá trị `__Secure-1PSID` vào ô thứ nhất, `__Secure-1PSIDTS` vào ô thứ hai, tích ô chấp nhận rủi ro, nhập mật khẩu của bạn rồi bấm **Thêm tài khoản**.
-5. Gateway thử kết nối Gemini ngay. Cookie không dùng được thì trang báo lỗi và không lưu gì.
-6. Đóng tab Gemini mà **không đăng xuất** (đăng xuất làm cookie vừa chép hết hiệu lực).
+Từ khoảng 19/11/2026 Google không còn nhận riêng hai cookie `__Secure-1PSID` và `__Secure-1PSIDTS`: phải dán **cả dòng Cookie** của trang Gemini (có `SID`, `HSID`, `SAPISID`, `OSID`...).
 
-Giá trị `__Secure-1PSID` thường bắt đầu bằng `g.a000`, `__Secure-1PSIDTS` thường bắt đầu bằng `sidts-`. Lỡ dán cả dòng **Cookie** (tab Mạng → Request Headers) vào ô thứ nhất cũng được: hai giá trị được tự tách ra.
+1. Mở Firefox, đăng nhập `https://gemini.google.com` bằng tài khoản dành cho tạo ảnh. Gõ thử một câu để chắc tài khoản dùng được. Nên dùng cửa sổ riêng tư chỉ đăng nhập đúng tài khoản này.
+2. Nhấn **F12** → tab **Mạng** (Network), rồi nhấn **F5** để tải lại trang.
+3. Bấm request đầu tiên tên `app`. Trong mục **Tiêu đề yêu cầu** (Request Headers) tìm dòng **Cookie**.
+4. Chuột phải vào dòng **Cookie** → **Sao chép giá trị** (Copy Value). Được một dòng dài dạng `SID=...; HSID=...; __Secure-1PSID=...; ...`.
+5. Trên Gen Image bấm **Thêm kết nối** → **Gemini**. Đặt tên gọi (có thể bỏ trống), dán dòng vừa chép vào ô **Dòng Cookie**, tích ô chấp nhận rủi ro, nhập mật khẩu của bạn rồi bấm **Thêm tài khoản**.
+6. Gateway thử kết nối Gemini ngay. Cookie không dùng được thì trang báo lỗi và không lưu gì.
+7. Đóng tab Gemini mà **không đăng xuất** (đăng xuất làm cookie vừa chép hết hiệu lực).
+
+Dùng tiện ích Cookie-Editor thì chọn **Export** → **JSON** trên trang Gemini rồi dán cả đoạn JSON vào ô **Dòng Cookie** cũng được.
 
 Muốn thêm tài khoản Google thứ hai, thứ ba: làm lại các bước trên với tài khoản đó. Không cần tạo thêm container.
 
 ### Đổi cookie, kết nối lại, xoá
 
-- Thẻ báo **Cần đăng nhập lại**: bấm **Đổi cookie** trên thẻ, dán lại hai giá trị `__Secure-1PSID` và `__Secure-1PSIDTS` mới. Cookie cũ vẫn giữ nếu cookie mới không dùng được.
+- Thẻ báo **Cần đăng nhập lại**: bấm **Đổi cookie** trên thẻ, chép lại cả dòng Cookie theo các bước trên rồi dán. Cookie cũ vẫn giữ nếu cookie mới không dùng được.
 - **Kết nối lại**: thử lại bằng cookie đang lưu (sau khi Google tạm lỗi).
 - **⋯** → **Xoá khỏi gateway**: gỡ tài khoản và cookie khỏi gateway (cần mật khẩu). Ảnh đã tạo vẫn giữ.
 

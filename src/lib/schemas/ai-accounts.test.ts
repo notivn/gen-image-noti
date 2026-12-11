@@ -4,9 +4,9 @@ import { describe, expect, it } from "vitest"
 import {
   addChatgptTokenSchema,
   addGeminiAccountSchema,
-  extractGeminiCookie,
   GEMINI_COOKIES_MAX,
   geminiCookieSchema,
+  parseGeminiCookies,
   updateAccountSchema,
 } from "./ai-accounts"
 
@@ -73,58 +73,67 @@ describe("addChatgptTokenSchema", () => {
 describe("Gemini cookie schemas", () => {
   const PSID = "g.a000fakefakefakefakefakefake076"
   const PSIDTS = "sidts-CjEBfakefakefakefakefakefake"
-  const header = `SID=abc; __Secure-1PSID=${PSID}; __Secure-1PSIDTS=${PSIDTS}; NID=1`
-  const ok = (psid: string, psidts: string) =>
+  const header = `SID=abc; HSID=AbC; __Secure-1PSID=${PSID}; __Secure-1PSIDTS=${PSIDTS}; OSID=os; NID=511=x`
+  const parse = (cookies: string) =>
     geminiCookieSchema.safeParse({
       id: ID,
-      psid,
-      psidts,
+      cookies,
       riskAccepted: true,
       reauth,
     })
+  const messageOf = (cookies: string) =>
+    parse(cookies).error?.issues[0]?.message
 
-  it("extracts the bare value from what is pasted in one field", () => {
-    expect(extractGeminiCookie(` ${PSID} `, "__Secure-1PSID")).toBe(PSID)
-    expect(extractGeminiCookie(`"${PSID}"`, "__Secure-1PSID")).toBe(PSID)
-    expect(
-      extractGeminiCookie(`__Secure-1PSID=${PSID};`, "__Secure-1PSID")
-    ).toBe(PSID)
-    expect(extractGeminiCookie(header, "__Secure-1PSID")).toBe(PSID)
-    expect(extractGeminiCookie(`Cookie: ${header}`, "__Secure-1PSIDTS")).toBe(
-      PSIDTS
+  it("reads a Cookie header and a JSON export", () => {
+    const h = parseGeminiCookies(`Cookie: ${header}`)
+    expect(h.get("__Secure-1PSID")).toBe(PSID)
+    expect(h.get("__Secure-1PSIDTS")).toBe(PSIDTS)
+    expect(h.get("NID")).toBe("511=x")
+    expect(h.size).toBe(6)
+    const j = parseGeminiCookies(
+      JSON.stringify([
+        { name: "SID", value: "abc", domain: ".google.com" },
+        { name: "__Secure-1PSID", value: PSID, domain: ".google.com" },
+      ])
     )
-    // 1PSID never matches 1PSIDTS, a header without the cookie gives ""
-    expect(
-      extractGeminiCookie(`__Secure-1PSIDTS=${PSIDTS}`, "__Secure-1PSID")
-    ).toBe("")
-    expect(extractGeminiCookie("SID=abc; HSID=def", "__Secure-1PSID")).toBe("")
+    expect(j.get("SID")).toBe("abc")
+    expect(j.get("__Secure-1PSID")).toBe(PSID)
+    expect(parseGeminiCookies('{"SID": "a", "x": 1}').get("SID")).toBe("a")
+    expect(parseGeminiCookies("[not json").size).toBe(0)
   })
 
-  it("accepts the 2 values, alone or pasted with their names", () => {
-    const r = ok(` ${PSID} `, `__Secure-1PSIDTS=${PSIDTS};`)
-    expect(r.success && r.data).toMatchObject({ psid: PSID, psidts: PSIDTS })
-    const h = ok(header, header)
-    expect(h.success && h.data).toMatchObject({ psid: PSID, psidts: PSIDTS })
+  it("accepts the whole Cookie line, trimmed and without the Cookie: prefix", () => {
+    const r = parse(`  Cookie: ${header}  `)
+    expect(r.success && r.data.cookies).toBe(header)
   })
 
   it.each([
-    ["", PSIDTS, "psid"],
-    [PSID, "", "psidts"],
-    ["short", PSIDTS, "psid"],
-    ["SID=abc; HSID=def", PSIDTS, "psid"],
-    [PSIDTS, PSIDTS, "psid"], // 1PSIDTS pasted in the 1PSID field
-    [PSID, "has spaces in it, not a cookie value", "psidts"],
-    ["x".repeat(GEMINI_COOKIES_MAX + 1), PSIDTS, "psid"],
-  ])("refuses psid=%s psidts=%s (error on %s)", (psid, psidts, field) => {
-    const r = ok(psid, psidts)
-    expect(r.success).toBe(false)
-    expect(r.error?.issues[0]?.path).toEqual([field])
+    ["", "Dán cả dòng Cookie"],
+    ["just some words", "Không đọc được cookie"],
+    ["SID=abc; HSID=def", "Không thấy __Secure-1PSID"],
+    [
+      `SID=abc; __Secure-1PSID=short; __Secure-1PSIDTS=${PSIDTS}`,
+      "__Secure-1PSID không đúng dạng",
+    ],
+    [`SID=abc; __Secure-1PSID=${PSID}`, "Thiếu __Secure-1PSIDTS"],
+    [
+      `SID=a; __Secure-1PSID=${PSID}; __Secure-1PSIDTS=a b`,
+      "__Secure-1PSIDTS không đúng dạng",
+    ],
+    // the 2 cookies alone are refused by Google since about 2026-11-19
+    [
+      `__Secure-1PSID=${PSID}; __Secure-1PSIDTS=${PSIDTS}`,
+      "Chỉ có __Secure-1PSID",
+    ],
+    ["x".repeat(GEMINI_COOKIES_MAX + 1), "quá dài"],
+  ])("refuses %s", (cookies, message) => {
+    expect(messageOf(cookies)).toContain(message)
+    expect(parse(cookies).error?.issues[0]?.path).toEqual(["cookies"])
   })
 
   it("add: name optional (trimmed, default empty), risk box + re-auth required", () => {
     const r = addGeminiAccountSchema.parse({
-      psid: PSID,
-      psidts: PSIDTS,
+      cookies: header,
       riskAccepted: true,
       reauth,
     })
@@ -132,21 +141,18 @@ describe("Gemini cookie schemas", () => {
     expect(
       addGeminiAccountSchema.parse({
         label: "  Shop 1 ",
-        psid: PSID,
-        psidts: PSIDTS,
+        cookies: header,
         riskAccepted: true,
         reauth,
       }).label
     ).toBe("Shop 1")
     expect(
-      addGeminiAccountSchema.safeParse({ psid: PSID, psidts: PSIDTS, reauth })
-        .success
+      addGeminiAccountSchema.safeParse({ cookies: header, reauth }).success
     ).toBe(false)
     expect(
       addGeminiAccountSchema.safeParse({
         label: "x".repeat(61),
-        psid: PSID,
-        psidts: PSIDTS,
+        cookies: header,
         riskAccepted: true,
         reauth,
       }).success

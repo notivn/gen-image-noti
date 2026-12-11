@@ -193,12 +193,11 @@ export function listGeminiAccounts(): GeminiGatewayAccount[] {
 /** __Secure-1PSID starting with "g.a0badcookie" = the cookie is refused (tests of the error path). */
 export function addGeminiAccount(input: {
   label?: string
-  psid: string
-  psidts: string
+  cookies: string
 }): GeminiGatewayAccount {
-  if (input.psid.startsWith("g.a0badcookie"))
+  if (input.cookies.includes("__Secure-1PSID=g.a0badcookie"))
     throw new GatewayAdminError(
-      "Cookie không hợp lệ hoặc đã hết hạn. Lấy lại cookie mới từ gemini.google.com (nên dùng Firefox).",
+      "Google không nhận phiên đăng nhập này (cookie thiếu hoặc đã hết hạn). Mở gemini.google.com đang đăng nhập, chép lại CẢ DÒNG Cookie rồi dán lại.",
       "input"
     )
   const list = geminiState()

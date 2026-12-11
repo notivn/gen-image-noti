@@ -285,23 +285,25 @@ export async function listGeminiAccounts(
   return list.map(toGeminiAccount).filter((x): x is GeminiGatewayAccount => !!x)
 }
 
-/** The 2 cookie values of one Google account (bare values, see extractGeminiCookie). */
-export interface GeminiCookiePair {
-  psid: string
-  psidts: string
+/**
+ * The cookies of one Google account: the whole Cookie line of gemini.google.com (or a JSON export), checked by
+ * geminiCookiesSchema. Since about 2026-11-19 Google refuses __Secure-1PSID + __Secure-1PSIDTS alone.
+ */
+export interface GeminiCookies {
+  cookies: string
 }
 
-/** Gateway body: the bare __Secure-1PSID goes in `cookies` (the gateway reads a bare value as 1PSID). */
-function cookieBody(c: GeminiCookiePair) {
-  return { cookies: c.psid.trim(), secure_1psidts: c.psidts.trim() }
+/** Gateway body: the gateway keeps every google.com cookie of the pasted text (app/accounts.py parse_cookies). */
+function cookieBody(c: GeminiCookies) {
+  return { cookies: c.cookies.trim() }
 }
 
 /**
- * Add a Google account from its __Secure-1PSID + __Secure-1PSIDTS. The gateway connects to Gemini before saving: a
- * refused cookie throws (kind "input") and nothing is kept. The values are sent once, never returned or logged.
+ * Add a Google account from its Cookie line. The gateway connects to Gemini before saving: a refused cookie throws
+ * (kind "input") and nothing is kept. The cookies are sent once, never returned or logged.
  */
 export async function addGeminiAccount(
-  input: { label?: string } & GeminiCookiePair
+  input: { label?: string } & GeminiCookies
 ): Promise<GeminiGatewayAccount> {
   if (isAdminFake()) return fake.addGeminiAccount(input)
   const r = await withAdmin((req) =>
@@ -323,7 +325,7 @@ export async function addGeminiAccount(
 /** Replace the cookies of an account (validated by the gateway first; the old cookie stays on failure). */
 export async function setGeminiAccountCookies(
   id: string,
-  cookies: GeminiCookiePair
+  cookies: GeminiCookies
 ): Promise<GeminiGatewayAccount> {
   if (isAdminFake()) return fake.setGeminiAccountCookies(id)
   const r = await withAdmin((req) =>

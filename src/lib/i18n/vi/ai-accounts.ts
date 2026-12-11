@@ -225,15 +225,21 @@ export const aiAccounts = {
     tokenFormat: 'Access token không đúng dạng (chuỗi dài bắt đầu bằng "eyJ").',
     sessionInvalid: "Phiên đăng nhập không hợp lệ. Bấm tạo lại link đăng nhập.",
     callbackRequired: "Dán địa chỉ trang sau khi đăng nhập.",
-    cookiesTooLong: "Nội dung dán quá dài. Chỉ copy ô Value của cookie.",
-    psidRequired: "Dán giá trị cookie __Secure-1PSID.",
+    cookiesTooLong:
+      "Nội dung dán quá dài. Chỉ copy giá trị của dòng Cookie (request app của gemini.google.com).",
+    cookiesRequired: "Dán cả dòng Cookie của gemini.google.com.",
+    cookiesFormat:
+      "Không đọc được cookie trong nội dung đã dán. Copy giá trị của dòng Cookie (dạng tên=giá trị; tên=giá trị).",
+    cookiesNoPsid:
+      "Không thấy __Secure-1PSID. Copy cả dòng Cookie của request app trên gemini.google.com (đang đăng nhập).",
+    cookiesNoPsidts:
+      "Thiếu __Secure-1PSIDTS. Tải lại trang Gemini rồi copy lại cả dòng Cookie.",
+    cookiesOnlyPair:
+      "Chỉ có __Secure-1PSID và __Secure-1PSIDTS. Google giờ cần cả dòng Cookie (có SID, HSID, SAPISID...), làm theo các bước bên trên.",
     psidFormat:
-      "Giá trị __Secure-1PSID không đúng dạng (chuỗi dài, thường bắt đầu bằng g.a000). Copy lại ô Value.",
-    psidIsPsidts:
-      "Đây là giá trị __Secure-1PSIDTS. Dán nó vào ô thứ hai, ô này cần __Secure-1PSID.",
-    psidtsRequired: "Dán giá trị cookie __Secure-1PSIDTS.",
+      "Giá trị __Secure-1PSID không đúng dạng (chuỗi dài, thường bắt đầu bằng g.a000). Copy lại cả dòng Cookie.",
     psidtsFormat:
-      "Giá trị __Secure-1PSIDTS không đúng dạng (chuỗi dài, thường bắt đầu bằng sidts-). Copy lại ô Value.",
+      "Giá trị __Secure-1PSIDTS không đúng dạng (chuỗi dài, thường bắt đầu bằng sidts-). Copy lại cả dòng Cookie.",
   },
 
   // ---------------------------------------------------------------- page UI
@@ -350,20 +356,20 @@ export const aiAccounts = {
     updateDescription: (name: string) =>
       `Dán cookie mới của tài khoản "${name}". Cookie cũ vẫn dùng nếu cookie mới không hợp lệ.`,
     cookieSteps: [
-      "Mở Gemini bằng Firefox (khuyên dùng: cookie Chrome hay hết hạn sau vài giờ) và đăng nhập tài khoản Google riêng.",
-      "Nhấn F12, chọn tab Storage (Chrome: Application), mở Cookies → https://gemini.google.com.",
-      "Tìm dòng __Secure-1PSID, bấm đúp vào ô Value, copy rồi dán vào ô thứ nhất. Làm tương tự với __Secure-1PSIDTS cho ô thứ hai.",
+      "Mở gemini.google.com (nên dùng Firefox: cookie Chrome hay hết hạn sau vài giờ), đăng nhập đúng tài khoản Google cần thêm và gõ thử 1 câu.",
+      "Nhấn F12, chọn tab Network (Mạng) rồi nhấn F5 để tải lại trang.",
+      "Bấm request đầu tiên tên app, xem mục Request Headers (Tiêu đề yêu cầu), tìm dòng Cookie.",
+      "Chuột phải vào dòng Cookie, chọn Copy Value (Sao chép giá trị) rồi dán vào ô bên dưới.",
     ],
     cookieStepsAlt:
-      "Lỡ dán cả dòng Cookie vào ô thứ nhất cũng được: hai giá trị được tự tách ra.",
+      "Lấy xong thì đóng tab, không bấm Đăng xuất: đăng xuất làm cookie hết hiệu lực ngay. Dán bản xuất JSON của tiện ích Cookie-Editor cũng được.",
     openGemini: "Mở Gemini",
     label: "Tên gọi",
     labelPlaceholder: "Ví dụ: Gemini shop 1",
     labelHint: "Bỏ trống để tự đặt tên.",
-    psid: "__Secure-1PSID",
-    psidHint: "Thường bắt đầu bằng g.a000. Giá trị được ẩn khi gõ.",
-    psidts: "__Secure-1PSIDTS",
-    psidtsHint: "Thường bắt đầu bằng sidts-. Giá trị được ẩn khi gõ.",
+    cookies: "Dòng Cookie",
+    cookiesHint:
+      "Cả dòng dạng SID=...; HSID=...; __Secure-1PSID=...; ... Giá trị được ẩn khi gõ.",
     addSubmit: "Thêm tài khoản",
     saveCookie: "Lưu và kết nối",
     savingCookie: "Đang kết nối Gemini…",

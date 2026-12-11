@@ -1,9 +1,9 @@
 "use client"
 
 // Gemini by cookie: "Thêm tài khoản Gemini" (add mode: optional name + cookies) and "Đổi cookie" of one account
-// (update mode). Steps say how to copy the two cookie values (Firefox recommended): one secret field for
-// __Secure-1PSID, one for __Secure-1PSIDTS. A whole Cookie header pasted into the first field is split into both.
-// Risk box + the admin's password (+ TOTP).
+// (update mode). Steps say how to copy the whole Cookie line of gemini.google.com (Firefox recommended) into one
+// secret field: since about 2026-11-19 Google refuses __Secure-1PSID + __Secure-1PSIDTS alone, so the 2 fields of
+// 0.1.2 are one again. Risk box + the admin's password (+ TOTP).
 // The pasted text goes straight to the gateway through the server action. The form body mounts only while the dialog
 // is open, so every close (Huỷ, X, Esc, overlay, success) drops what was typed.
 import * as React from "react"
@@ -41,14 +41,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { aiAccounts as t } from "@/lib/i18n/vi/ai-accounts"
 import { common } from "@/lib/i18n/vi/common"
 import { reauth as tReauth } from "@/lib/i18n/vi/reauth"
-import {
-  extractGeminiCookie,
-  GEMINI_PSID,
-  GEMINI_PSIDTS,
-  geminiPsidSchema,
-  geminiPsidtsSchema,
-  LABEL_MAX,
-} from "@/lib/schemas/ai-accounts"
+import { geminiCookiesSchema, LABEL_MAX } from "@/lib/schemas/ai-accounts"
 
 import {
   formErrorOf,
@@ -59,12 +52,9 @@ import {
 import { GatewayWarning } from "./gateway-warning"
 import type { AccountView, AiAccountActions } from "./types"
 
-/** First zod message of a value, or null when it parses. */
-function issueOf(
-  schema: typeof geminiPsidSchema | typeof geminiPsidtsSchema,
-  value: string
-): string | null {
-  const r = schema.safeParse(value)
+/** First zod message of the pasted cookies, or null when they parse. */
+function cookiesIssue(value: string): string | null {
+  const r = geminiCookiesSchema.safeParse(value)
   return r.success ? null : (r.error.issues[0]?.message ?? null)
 }
 
@@ -143,8 +133,7 @@ function CookieForm({
   const idBase =
     mode.kind === "add" ? "gemini-add" : `gemini-${mode.account.id}`
   const [label, setLabel] = React.useState("")
-  const [psid, setPsid] = React.useState("")
-  const [psidts, setPsidts] = React.useState("")
+  const [cookies, setCookies] = React.useState("")
   const [risk, setRisk] = React.useState(false)
   const [reauth, setReauth] = React.useState<ReauthValues>(EMPTY_REAUTH)
   const [errors, setErrors] = React.useState<Record<string, string>>({})
@@ -156,10 +145,8 @@ function CookieForm({
     if (pending) return
     setError(null)
     const next: Record<string, string> = {}
-    const psidIssue = issueOf(geminiPsidSchema, psid)
-    if (psidIssue) next.psid = psidIssue
-    const psidtsIssue = issueOf(geminiPsidtsSchema, psidts)
-    if (psidtsIssue) next.psidts = psidtsIssue
+    const issue = cookiesIssue(cookies)
+    if (issue) next.cookies = issue
     if (label.trim().length > LABEL_MAX)
       next.label = t.validation.labelTooLong(LABEL_MAX)
     if (!risk) next.riskAccepted = t.validation.riskRequired
@@ -172,8 +159,7 @@ function CookieForm({
     onPendingChange(true)
     startPending(async () => {
       const common_ = {
-        psid,
-        psidts,
+        cookies,
         riskAccepted: risk,
         reauth: reauthPayload(reauth, actorTwoFactor),
       }
@@ -194,20 +180,6 @@ function CookieForm({
       onClose()
       router.refresh()
     })
-  }
-
-  /** A whole Cookie header pasted into the first field fills both fields. */
-  function changePsid(value: string) {
-    if (!value.includes("=")) return setPsid(value)
-    setPsid(extractGeminiCookie(value, GEMINI_PSID))
-    const ts = extractGeminiCookie(value, GEMINI_PSIDTS)
-    if (ts) setPsidts(ts)
-  }
-
-  function changePsidts(value: string) {
-    setPsidts(
-      value.includes("=") ? extractGeminiCookie(value, GEMINI_PSIDTS) : value
-    )
   }
 
   return (
@@ -273,35 +245,21 @@ function CookieForm({
             {errors.label && <FieldError>{errors.label}</FieldError>}
           </Field>
         )}
-        <Field data-invalid={!!errors.psid || undefined}>
-          <FieldLabel htmlFor={`${idBase}-psid`}>{t.gemini.psid}</FieldLabel>
-          <SecretInput
-            id={`${idBase}-psid`}
-            value={psid}
-            onChange={(e) => changePsid(e.target.value)}
-            aria-invalid={!!errors.psid || undefined}
-            aria-describedby={`${idBase}-psid-hint`}
-          />
-          <FieldDescription id={`${idBase}-psid-hint`}>
-            {t.gemini.psidHint}
-          </FieldDescription>
-          {errors.psid && <FieldError>{errors.psid}</FieldError>}
-        </Field>
-        <Field data-invalid={!!errors.psidts || undefined}>
-          <FieldLabel htmlFor={`${idBase}-psidts`}>
-            {t.gemini.psidts}
+        <Field data-invalid={!!errors.cookies || undefined}>
+          <FieldLabel htmlFor={`${idBase}-cookies`}>
+            {t.gemini.cookies}
           </FieldLabel>
           <SecretInput
-            id={`${idBase}-psidts`}
-            value={psidts}
-            onChange={(e) => changePsidts(e.target.value)}
-            aria-invalid={!!errors.psidts || undefined}
-            aria-describedby={`${idBase}-psidts-hint`}
+            id={`${idBase}-cookies`}
+            value={cookies}
+            onChange={(e) => setCookies(e.target.value)}
+            aria-invalid={!!errors.cookies || undefined}
+            aria-describedby={`${idBase}-cookies-hint`}
           />
-          <FieldDescription id={`${idBase}-psidts-hint`}>
-            {t.gemini.psidtsHint}
+          <FieldDescription id={`${idBase}-cookies-hint`}>
+            {t.gemini.cookiesHint}
           </FieldDescription>
-          {errors.psidts && <FieldError>{errors.psidts}</FieldError>}
+          {errors.cookies && <FieldError>{errors.cookies}</FieldError>}
         </Field>
         <RiskBox
           id={`${idBase}-risk`}

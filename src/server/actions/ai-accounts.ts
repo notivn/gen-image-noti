@@ -425,7 +425,7 @@ export async function addGeminiAccountAction(
     const parsed = addGeminiAccountSchema.safeParse(input)
     if (!parsed.success)
       return fail(parsed.error.issues[0]!.message, zodFieldErrors(parsed.error))
-    const { label, psid, psidts, reauth } = parsed.data
+    const { label, cookies, reauth } = parsed.data
     await requireReauth(
       s.user,
       {
@@ -438,8 +438,7 @@ export async function addGeminiAccountAction(
     )
     const account = await addGeminiAccount({
       label: label || undefined,
-      psid,
-      psidts,
+      cookies,
     })
     const list = await listGeminiAccounts().catch(() => null)
     await withTx(async (tx) => {
@@ -477,7 +476,7 @@ export async function setGeminiCookieAction(
     const parsed = geminiCookieSchema.safeParse(input)
     if (!parsed.success)
       return fail(parsed.error.issues[0]!.message, zodFieldErrors(parsed.error))
-    const { id, psid, psidts, reauth } = parsed.data
+    const { id, cookies, reauth } = parsed.data
     const acc = await accountOf(id, "gemini")
     await requireReauth(
       s.user,
@@ -489,10 +488,7 @@ export async function setGeminiCookieAction(
       await requestReauthVerifier(s.user, reauth),
       { sessionId: s.sessionId }
     )
-    const account = await setGeminiAccountCookies(acc.gatewayRef, {
-      psid,
-      psidts,
-    })
+    const account = await setGeminiAccountCookies(acc.gatewayRef, { cookies })
     await withTx(async (tx) => {
       if (account.ready) await markAccountStatus(acc.id, "active", {}, tx)
       await logRequestActivity(

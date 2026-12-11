@@ -83,57 +83,89 @@ export type FinishChatgptOAuthInput = z.input<typeof finishChatgptOAuthSchema>
 
 export const GEMINI_PSID = "__Secure-1PSID"
 export const GEMINI_PSIDTS = "__Secure-1PSIDTS"
-/** Max length of one pasted field (a whole Cookie header pasted by mistake is still read, then cut to the value). */
+/** Max length of the pasted Cookie line / cookie export. */
 export const GEMINI_COOKIES_MAX = 20_000
 /** Max length of one cookie value. */
 export const GEMINI_COOKIE_VALUE_MAX = 4096
 /** cookie values of Google: base64url-like plus dots ("g.a000...", "sidts-...") */
 const COOKIE_VALUE_RE = /^[A-Za-z0-9._-]{20,}$/
+/**
+ * Cookies a signed-in Google session always carries besides the 2 above. Since about 2026-11-19 Google refuses
+ * __Secure-1PSID + __Secure-1PSIDTS alone (HanaokaYuzu/Gemini-API#381): the gateway needs the whole Cookie line.
+ */
+const SESSION_COOKIES = ["SID", "HSID", "SAPISID", "__Secure-3PSID"]
 
 /**
- * The bare value of cookie `name` from what was pasted in its field: the value itself, `name=value;`, a quoted
- * value, or a whole Cookie header (then the value of `name` in it; "" when `name` is absent). Anything else is
- * returned trimmed, for the format check to refuse. "__Secure-1PSID=" never matches "__Secure-1PSIDTS=".
+ * name -> value of every cookie in what was pasted: a Cookie request header (with or without "Cookie:"), a JSON
+ * export (array of {name, value} as Cookie-Editor writes it, or an object name -> value). First value wins.
  */
-export function extractGeminiCookie(
-  raw: string,
-  name: typeof GEMINI_PSID | typeof GEMINI_PSIDTS
-): string {
+export function parseGeminiCookies(raw: string): Map<string, string> {
   const text = raw.trim().replace(/^cookie:\s*/i, "")
-  const m = text.match(new RegExp(`(?:^|[;\\s])${name}=([^;\\s]*)`))
-  const value = m ? m[1]! : text.includes("=") ? "" : text
-  return value.replace(/^["']+|["';,]+$/g, "").trim()
-}
-
-function geminiCookieValue(
-  name: typeof GEMINI_PSID | typeof GEMINI_PSIDTS,
-  msg: { required: string; format: string }
-) {
-  return z
-    .string()
-    .max(GEMINI_COOKIES_MAX, v.cookiesTooLong)
-    .transform((s) => extractGeminiCookie(s, name))
-    .pipe(
-      z
-        .string()
-        .min(1, msg.required)
-        .max(GEMINI_COOKIE_VALUE_MAX, v.cookiesTooLong)
-        .regex(COOKIE_VALUE_RE, msg.format)
-    )
+  const found = new Map<string, string>()
+  const put = (name: unknown, value: unknown) => {
+    if (typeof name !== "string" || typeof value !== "string") return
+    const key = name.trim()
+    if (key && !found.has(key))
+      found.set(key, value.trim().replace(/^"(.*)"$/, "$1"))
+  }
+  if (text.startsWith("[") || text.startsWith("{")) {
+    let data: unknown
+    try {
+      data = JSON.parse(text)
+    } catch {
+      return found
+    }
+    const list = Array.isArray(data)
+      ? data
+      : data && typeof data === "object" && "cookies" in data
+        ? (data as { cookies: unknown }).cookies
+        : null
+    if (Array.isArray(list)) {
+      for (const item of list)
+        if (item && typeof item === "object")
+          put(
+            (item as { name?: unknown }).name,
+            (item as { value?: unknown }).value
+          )
+    } else if (data && typeof data === "object") {
+      for (const [name, value] of Object.entries(data)) put(name, value)
+    }
+    return found
+  }
+  for (const part of text.split(/[;\r\n]+/)) {
+    const eq = part.indexOf("=")
+    if (eq > 0) put(part.slice(0, eq), part.slice(eq + 1))
+  }
+  return found
 }
 
 /**
- * The 2 cookies of one Google account, each in its own field (owner 2026-12-10: one free-form field caused errors).
- * Checked for shape only here; the gateway connects to Gemini with them before saving.
+ * The whole Cookie line of gemini.google.com (owner 2026-12-11: Google stopped accepting the 2 cookies alone, so the
+ * 2 fields of 0.1.2 became one again). Checked for shape here; the gateway signs in with it before saving.
  */
-export const geminiPsidSchema = geminiCookieValue(GEMINI_PSID, {
-  required: v.psidRequired,
-  format: v.psidFormat,
-}).refine((s) => !s.startsWith("sidts-"), v.psidIsPsidts)
-export const geminiPsidtsSchema = geminiCookieValue(GEMINI_PSIDTS, {
-  required: v.psidtsRequired,
-  format: v.psidtsFormat,
-})
+export const geminiCookiesSchema = z
+  .string()
+  .max(GEMINI_COOKIES_MAX, v.cookiesTooLong)
+  .transform((s) => s.trim().replace(/^cookie:\s*/i, ""))
+  .superRefine((text, ctx) => {
+    const issue = (message: string) => ctx.addIssue({ code: "custom", message })
+    if (!text) return issue(v.cookiesRequired)
+    const cookies = parseGeminiCookies(text)
+    const psid = cookies.get(GEMINI_PSID)
+    const psidts = cookies.get(GEMINI_PSIDTS)
+    if (cookies.size === 0) return issue(v.cookiesFormat)
+    if (!psid) return issue(v.cookiesNoPsid)
+    if (psid.length > GEMINI_COOKIE_VALUE_MAX || !COOKIE_VALUE_RE.test(psid))
+      return issue(v.psidFormat)
+    if (!psidts) return issue(v.cookiesNoPsidts)
+    if (
+      psidts.length > GEMINI_COOKIE_VALUE_MAX ||
+      !COOKIE_VALUE_RE.test(psidts)
+    )
+      return issue(v.psidtsFormat)
+    if (!SESSION_COOKIES.some((name) => cookies.get(name)))
+      return issue(v.cookiesOnlyPair)
+  })
 
 export const addGeminiAccountSchema = z.object({
   label: z
@@ -142,8 +174,7 @@ export const addGeminiAccountSchema = z.object({
     .max(LABEL_MAX, v.labelTooLong(LABEL_MAX))
     .optional()
     .default(""),
-  psid: geminiPsidSchema,
-  psidts: geminiPsidtsSchema,
+  cookies: geminiCookiesSchema,
   riskAccepted: riskAcceptedSchema,
   reauth: reauthFieldsSchema,
 })
@@ -151,8 +182,7 @@ export type AddGeminiAccountInput = z.input<typeof addGeminiAccountSchema>
 
 export const geminiCookieSchema = z.object({
   id: accountIdSchema,
-  psid: geminiPsidSchema,
-  psidts: geminiPsidtsSchema,
+  cookies: geminiCookiesSchema,
   riskAccepted: riskAcceptedSchema,
   reauth: reauthFieldsSchema,
 })
