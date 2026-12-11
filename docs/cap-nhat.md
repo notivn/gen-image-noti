@@ -75,6 +75,14 @@ echo "$GH_TOKEN" | sudo docker --config /root/.docker-gen-image login ghcr.io -u
 unset GH_TOKEN
 ```
 
+## Lên bản 0.1.4 (2026-12-11)
+
+- Bấm **Cập nhật ngay**. Không cần thêm biến `.env`, không có migration mới.
+- Google không còn nhận riêng `__Secure-1PSID` và `__Secure-1PSIDTS`. Sau khi cập nhật, vào **Tài khoản AI** bấm **Đổi cookie** trên từng tài khoản Gemini và dán **cả dòng Cookie**, xem [Tài khoản AI](tai-khoan-ai.md#thêm-tài-khoản-gemini).
+- Tùy chọn: muốn `GEMINI_WEBAPI_LOG_LEVEL` có tác dụng thì chạy `sudo gen-image reinstall` để lấy `docker-compose.yml` mới.
+- Quay về 0.1.3 an toàn nhưng tài khoản Gemini sẽ lại không kết nối được.
+- Image: app (kèm worker), `-updater`, `-gateway-chatgpt`, `-gateway-gemini`, phiên bản 0.1.4.
+
 ## Lên bản 0.1.3 (2026-12-11)
 
 - Bấm **Cập nhật ngay**. Không cần thêm biến `.env`, không có migration mới, quay về 0.1.2 an toàn.
