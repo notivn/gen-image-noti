@@ -75,6 +75,13 @@ echo "$GH_TOKEN" | sudo docker --config /root/.docker-gen-image login ghcr.io -u
 unset GH_TOKEN
 ```
 
+## Lên bản 0.1.8 (2026-12-12)
+
+- Bấm **Cập nhật ngay**. Không cần thêm biến `.env`, không có migration.
+- Sửa lỗi ảnh nhân vật / ảnh nền không được gửi cho AI ở lô ghép nhiều sản phẩm. Ảnh đã lỗi: bấm **Thử lại** sau khi cập nhật.
+- Quay về 0.1.7 an toàn.
+- Image: app (kèm worker), `-updater`, `-gateway-chatgpt`, `-gateway-gemini`, phiên bản 0.1.8.
+
 ## Lên bản 0.1.7 (2026-12-12)
 
 - Bấm **Cập nhật ngay**. Không cần thêm biến `.env`.
