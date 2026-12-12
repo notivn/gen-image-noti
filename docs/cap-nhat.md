@@ -75,6 +75,13 @@ echo "$GH_TOKEN" | sudo docker --config /root/.docker-gen-image login ghcr.io -u
 unset GH_TOKEN
 ```
 
+## Lên bản 0.1.7 (2026-12-12)
+
+- Bấm **Cập nhật ngay**. Không cần thêm biến `.env`.
+- Migration `0014` (cột tỉ lệ riêng của từng ảnh) chạy tự động; ảnh cũ giữ tỉ lệ của lô.
+- Quay về 0.1.6 an toàn, nhưng ảnh đặt tỉ lệ khác lô (Tạo tiếp / Sửa) khi chạy lại ở bản cũ sẽ dùng tỉ lệ của lô.
+- Image: app (kèm worker), `-updater`, `-gateway-chatgpt`, `-gateway-gemini`, phiên bản 0.1.7.
+
 ## Lên bản 0.1.6 (2026-12-12)
 
 - Bấm **Cập nhật ngay**. Không cần thêm biến `.env`.
