@@ -37,6 +37,7 @@ Ngoai `upstream/` (khong bao gio sua):
 | Patch | Muc dich | Ap o dau |
 |---|---|---|
 | `english-locale.patch` (2026-12-09) | Doi `OAI-Language`/`Accept-Language` zh-CN -> en-US, van tay trinh duyet `language-zh-CN` -> `en-US`, 2 cau goi y prompt anh tieng Trung -> tieng Anh. Truoc do ChatGPT dat ten cuoc chat va gui thong bao "anh da xong" bang tieng Trung. | `services/openai_backend_api.py`, `utils/pow.py`, `services/protocol/conversation.py`; Dockerfile ap TRUOC `vietnamize` |
+| `image-hide-on-failure.patch` (2026-12-12) | Khi bat `image_remove_conversation_after_result`, upstream chi an cuoc chat tao anh THANH CONG: lan bi tu choi / tra loi chu / qua gio / khong ra anh, va tai khoan bi bo lai khi doi tai khoan thu lai, van nam trong lich su ChatGPT. Patch an ca cuoc chat cua moi lan thu khong ra anh (best-effort, `PATCH is_visible=false`). | `services/protocol/conversation.py` (`_generate_single_image`, ham moi `_cleanup_image_conversation_after_failure`); tao tren nen `english-locale`, Dockerfile ap ngay sau no |
 
 Cac patch con lai van la du kien (xem `patches/README.md`). Viet hoa giao dien + chuoi loi backend lam o buoc build bang `i18n/`
 (giu nguyen tu topskill).

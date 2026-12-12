@@ -119,7 +119,14 @@ COPY upstream/scripts ./scripts
 # Applied BEFORE vietnamize (which would otherwise rewrite the hint strings the patch matches).
 # git apply fails the build if upstream drifted; never applied loosely.
 COPY patches/english-locale.patch /tmp/patches/english-locale.patch
-RUN git apply --verbose /tmp/patches/english-locale.patch && rm -rf /tmp/patches
+# --- GEN-IMAGE PATCH (2026-12-12): image-hide-on-failure.patch ---------------
+# upstream hides an image chat (image_remove_conversation_after_result) only when the attempt returned an image:
+# refused / text-reply / timed-out attempts and the accounts a cross-account retry left behind stayed in the
+# ChatGPT history. Applied after english-locale (built against it).
+COPY patches/image-hide-on-failure.patch /tmp/patches/image-hide-on-failure.patch
+RUN git apply --verbose /tmp/patches/english-locale.patch \
+    && git apply --verbose /tmp/patches/image-hide-on-failure.patch \
+    && rm -rf /tmp/patches
 
 # --- PHA 3: Viet hoa chuoi TIENG TRUNG hien thi ra san pham sang tieng Viet ---
 # Chay SAU khi copy source (can source ton tai de thay). Tu dien CHI chua chuoi
