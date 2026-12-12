@@ -1,10 +1,14 @@
-// extendBatch (DB): "Tạo thêm ảnh" appends items to a batch (idx, count, status, jobs, activity log), keeps or
-// overrides the prompt per item, picks unused variations first, and refuses other users / the total limit / a
-// missing template or scene.
+// extendBatch (DB): "Tạo tiếp" appends items to a batch (idx, count, status, jobs, activity log), keeps or
+// overrides the prompt and the ratio per item, picks unused variations first, and refuses other users / the total
+// limit / a missing template or scene. editRetryItem (DB): "Sửa và tạo lại" one failed image in place.
 import { asc, eq } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
-import { createBatchSchema, extendBatchSchema } from "@/lib/schemas/generation"
+import {
+  createBatchSchema,
+  editRetryItemSchema,
+  extendBatchSchema,
+} from "@/lib/schemas/generation"
 import { db } from "@/server/db"
 import { BATCH_TOTAL_MAX } from "@/server/db/enums"
 import {
@@ -16,7 +20,7 @@ import { isTestDbReady } from "@/server/db/test-utils"
 import { createRng } from "@/server/image/rng"
 
 import { BatchAccessError } from "./batch-control"
-import { extendBatch } from "./batch-extend"
+import { editRetryItem, extendBatch } from "./batch-extend"
 import {
   createBatch,
   GenerationInputError,
@@ -253,5 +257,196 @@ describe.skipIf(!hasDb)("extendBatch (DB)", () => {
         staff
       )
     ).rejects.toThrow(/đã đủ/)
+  })
+
+  it("another ratio: stored on the new items only; the batch's ratio stores null", async () => {
+    const { batchId, templateId } = await finishedFeedback()
+    await extendBatch(
+      extendBatchSchema.parse({
+        batchId,
+        count: 1,
+        templateId,
+        note: "nữ 25 tuổi",
+        aspect: "9:16",
+      }),
+      staff
+    )
+    await extendBatch(
+      extendBatchSchema.parse({
+        batchId,
+        count: 1,
+        templateId,
+        note: "nữ 25 tuổi",
+        aspect: "4:5",
+      }),
+      staff
+    )
+    const items = await itemsOf(batchId)
+    expect(items.map((i) => i.aspect)).toEqual([
+      null,
+      null,
+      null,
+      null,
+      "9:16",
+      null,
+    ])
+    // a ratio change alone is not a prompt change
+    expect(items[4]!.promptOverride).toBe(false)
+    expect((await batchRow(batchId)).aspect).toBe("4:5")
+  })
+})
+
+describe.skipIf(!hasDb)("editRetryItem (DB)", () => {
+  let staff: BatchActor
+  let other: BatchActor
+
+  beforeAll(async () => {
+    await fx.setup()
+    staff = await fx.user("staff")
+    other = await fx.user("staff")
+  })
+  afterAll(async () => {
+    if (hasDb) await fx.cleanup()
+  })
+
+  /** feedback batch of 3: image 2 failed with no_image, the others done */
+  async function withFailed() {
+    const tpl = await fx.template("feedback", ["v1", "v2", "v3"])
+    const src = await fx.photo(staff.id)
+    const res = await createBatch(
+      createBatchSchema.parse({
+        mode: "feedback",
+        templateId: tpl.id,
+        count: 3,
+        aspect: "3:4",
+        providerPref: "auto",
+        sourceAssetId: src.id,
+        note: "nữ 25 tuổi",
+      }),
+      staff,
+      { rng: createRng(3) }
+    )
+    const [a, b, c] = res.itemIds
+    await db
+      .update(generationItems)
+      .set({ status: "done", finishedAt: new Date() })
+      .where(eq(generationItems.batchId, res.batchId))
+    await db
+      .update(generationItems)
+      .set({
+        status: "failed",
+        attempts: 3,
+        errorCode: "no_image",
+        errorMessage: "AI không trả về ảnh.",
+        promptFinal: "old prompt",
+        finishedAt: new Date(),
+      })
+      .where(eq(generationItems.id, b!))
+    await recomputeBatch(db, res.batchId)
+    return { batchId: res.batchId, templateId: tpl.id, ids: [a!, b!, c!] }
+  }
+
+  const itemRow = async (id: string) =>
+    (
+      await db.select().from(generationItems).where(eq(generationItems.id, id))
+    )[0]!
+
+  it("re-queues THAT image in place with the edited note and ratio, job sent, batch running again", async () => {
+    const { batchId, templateId, ids } = await withFailed()
+    const before = await itemRow(ids[1]!)
+    fx.sent.length = 0
+    const res = await editRetryItem(
+      editRetryItemSchema.parse({
+        itemId: ids[1],
+        templateId,
+        note: "nữ 30 tuổi, cầm túi",
+        aspect: "1:1",
+      }),
+      staff
+    )
+    expect(res).toMatchObject({
+      batchId,
+      itemId: ids[1],
+      enqueueFailed: false,
+      promptOverride: true,
+    })
+    const after = await itemRow(ids[1]!)
+    expect(after).toMatchObject({
+      idx: before.idx,
+      status: "queued",
+      attempts: 0,
+      errorCode: null,
+      errorMessage: null,
+      promptFinal: null,
+      promptOverride: true,
+      templateId,
+      userNote: "nữ 30 tuổi, cầm túi",
+      aspect: "1:1",
+      // same template: the scene stays
+      variation: before.variation,
+    })
+    const items = await db
+      .select({ id: generationItems.id })
+      .from(generationItems)
+      .where(eq(generationItems.batchId, batchId))
+    expect(items).toHaveLength(3)
+    const [b] = await db
+      .select()
+      .from(generationBatches)
+      .where(eq(generationBatches.id, batchId))
+    expect(b).toMatchObject({ count: 3, failedCount: 0, status: "running" })
+    expect(fx.sent.map((x) => x.data.itemId)).toEqual([ids[1]])
+  })
+
+  it("the batch's own prompt and ratio clear the override; another template picks one of its scenes", async () => {
+    const { templateId, ids } = await withFailed()
+    await editRetryItem(
+      editRetryItemSchema.parse({
+        itemId: ids[1],
+        templateId,
+        note: "nữ 25 tuổi",
+        aspect: "3:4",
+      }),
+      staff
+    )
+    expect(await itemRow(ids[1]!)).toMatchObject({
+      promptOverride: false,
+      templateId: null,
+      userNote: null,
+      aspect: null,
+    })
+
+    const { ids: ids2 } = await withFailed()
+    const tpl2 = await fx.template("feedback", ["w1"])
+    await editRetryItem(
+      editRetryItemSchema.parse({
+        itemId: ids2[1],
+        templateId: tpl2.id,
+        note: "nữ 25 tuổi",
+      }),
+      staff
+    )
+    expect(await itemRow(ids2[1]!)).toMatchObject({
+      promptOverride: true,
+      templateId: tpl2.id,
+      variation: "w1",
+    })
+  })
+
+  it("only a failed image, only the owner", async () => {
+    const { templateId, ids } = await withFailed()
+    await expect(
+      editRetryItem(
+        editRetryItemSchema.parse({ itemId: ids[0], templateId, note: "x" }),
+        staff
+      )
+    ).rejects.toThrow(/không còn lỗi/)
+    await expect(
+      editRetryItem(
+        editRetryItemSchema.parse({ itemId: ids[1], templateId, note: "x" }),
+        other
+      )
+    ).rejects.toBeInstanceOf(BatchAccessError)
+    expect((await itemRow(ids[1]!)).status).toBe("failed")
   })
 })

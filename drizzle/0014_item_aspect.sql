@@ -1,0 +1,2 @@
+ALTER TABLE "generation_items" ADD COLUMN "aspect" text;--> statement-breakpoint
+ALTER TABLE "generation_items" ADD CONSTRAINT "generation_items_aspect_chk" CHECK ("generation_items"."aspect" is null or "generation_items"."aspect" in ('1:1','4:5','3:4','9:16','16:9'));

@@ -21,7 +21,6 @@ export const library = {
     retry: "Thử lại",
     retryLabel: (title: string) => `Thử lại ảnh lỗi của lô ${title}`,
     openToRetry: "Xem và thử lại",
-    editRecreate: "Sửa mô tả và tạo lại",
     folderPrefix: "Thư mục:",
     tags: "Thẻ",
     moreTags: (n: number) => `+${n}`,
@@ -235,8 +234,9 @@ export const library = {
     cancelled: "Đã huỷ",
     retry: "Thử lại",
     retryLabel: (n: number) => `Thử lại ảnh ${n}`,
-    editRecreate: "Sửa mô tả và tạo lại",
-    editRecreateShort: "Sửa và tạo lại",
+    /** failed image: edit its template / text / ratio and make it again in place */
+    edit: "Sửa",
+    editLabel: (n: number) => `Sửa và tạo lại ảnh ${n}`,
     open: (n: number) => `Phóng to ảnh ${n}`,
     select: (n: number) => `Chọn ảnh ${n}`,
     actions: (n: number) => `Thao tác với ảnh ${n}`,
@@ -257,16 +257,18 @@ export const library = {
     cancel: "Huỷ lô",
     delete: "Xoá lô",
     recreate: "Tạo lại với cài đặt này",
-    editRecreate: "Sửa mô tả và tạo lại",
     newBatch: "Tạo ảnh mới",
-    extend: "Tạo thêm ảnh",
+    extend: "Tạo tiếp",
   },
-  /** "Tạo thêm ảnh": more images in the same batch, the prompt may be edited */
+  /** "Tạo tiếp": more images in the same batch, the prompt and the ratio may be edited */
   extend: {
-    title: "Tạo thêm ảnh vào lô",
+    title: "Tạo tiếp trong lô này",
     description:
-      "Ảnh mới dùng lại ảnh đầu vào, tỉ lệ, nhà cung cấp và logo của lô này, nằm chung lô với các ảnh đã có.",
-    count: "Số ảnh tạo thêm",
+      "Ảnh mới dùng lại ảnh đầu vào, nhà cung cấp và logo của lô, nằm chung lô với các ảnh đã có. Số ảnh, tỉ lệ, mẫu và mô tả đổi được.",
+    count: "Số ảnh tạo tiếp",
+    aspect: "Tỉ lệ khung",
+    aspectBatch: "tỉ lệ của lô",
+    aspectHint: "Đổi tỉ lệ chỉ áp dụng cho ảnh mới.",
     countHint: (room: number, max: number) =>
       `Lô còn chỗ cho ${room} ảnh (tối đa ${max} ảnh mỗi lô).`,
     template: "Prompt mẫu",
@@ -277,7 +279,7 @@ export const library = {
     templateVariations: (n: number) => `${n} biến thể`,
     edited: "Ảnh mới dùng nội dung đã sửa. Ảnh đã có giữ nguyên.",
     reset: "Dùng nội dung ban đầu",
-    submit: (n: number) => `Tạo thêm ${n} ảnh`,
+    submit: (n: number) => `Tạo tiếp ${n} ảnh`,
     submitting: "Đang gửi…",
     submitted: (n: number) => `Đã thêm ${n} ảnh vào lô, đang tạo…`,
     full: (max: number) =>
@@ -285,9 +287,20 @@ export const library = {
     tooMany: (room: number, max: number) =>
       `Lô chỉ còn chỗ cho ${room} ảnh (tối đa ${max} ảnh mỗi lô).`,
     /** details card: one line per edited prompt */
-    extraTitle: "Mô tả của ảnh tạo thêm",
+    extraTitle: "Ảnh dùng mô tả khác",
     extraImages: (numbers: string) => `Ảnh ${numbers}`,
     extraNoTemplate: "Không dùng mẫu",
+  },
+  /** "Sửa và tạo lại" one failed image in place (same number in the batch) */
+  editRetry: {
+    title: (n: number) => `Sửa và tạo lại ảnh ${n}`,
+    description:
+      "Ảnh được tạo lại ngay trong lô, giữ số thứ tự. Ảnh đầu vào, nhà cung cấp và logo giữ như lô.",
+    aspectHint: "Đổi tỉ lệ chỉ áp dụng cho ảnh này.",
+    edited: "Ảnh này dùng nội dung đã sửa. Các ảnh khác giữ nguyên.",
+    submit: "Tạo lại ảnh này",
+    submitted: (n: number) => `Đang tạo lại ảnh ${n}…`,
+    notFailed: "Ảnh này không còn lỗi nữa. Tải lại trang để xem.",
   },
   viewer: {
     download: "Tải về",

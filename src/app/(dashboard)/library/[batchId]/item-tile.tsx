@@ -1,10 +1,10 @@
 "use client"
 // One image of a batch in the grid. States: queued / waiting for an AI account (neutral), generating / processing
-// (skeleton + label), done (thumbnail -> lightbox, actions menu, selectable), failed (reason + "Thử lại", or
-// "Sửa mô tả và tạo lại" when the AI refused the request: retrying the same prompt cannot help), cancelled.
+// (skeleton + label), done (thumbnail -> lightbox, actions menu, selectable), failed (reason + "Thử lại" and "Sửa":
+// both make THIS image again in place; "Sửa" first when the AI refused the request or returned no image, since the
+// same prompt often fails again), cancelled.
 // Touch: long-press a finished image to start selecting; desktop: hover checkbox.
 import * as React from "react"
-import Link from "next/link"
 import {
   Alert02Icon,
   ArrowTurnBackwardIcon,
@@ -135,11 +135,11 @@ export function ItemTile({
   canLogo,
   canShare,
   retrying,
-  editHref,
   onOpen,
   onToggle,
   onStartSelect,
   onRetry,
+  onEdit,
   onAction,
 }: {
   item: BatchItemView
@@ -151,12 +151,12 @@ export function ItemTile({
   canLogo: boolean
   canShare: boolean
   retrying: boolean
-  /** Studio pre-filled from this batch ("Sửa mô tả và tạo lại") */
-  editHref: string
   onOpen: () => void
   onToggle: () => void
   onStartSelect: () => void
   onRetry: () => void
+  /** "Sửa và tạo lại" this image in place (prompt dialog) */
+  onEdit: () => void
   onAction: (action: TileAction) => void
 }) {
   const n = item.idx + 1
@@ -219,45 +219,51 @@ export function ItemTile({
         >
           {item.errorMessage ?? t.item.failedFallback}
         </p>
-        {canManage && edit && (
-          <Button
-            size="sm"
-            variant="outline"
-            className="mt-1 bg-card pointer-coarse:h-10"
-            asChild
+        {canManage && (
+          <div
+            className={cn(
+              "mt-1 flex flex-wrap justify-center gap-1.5",
+              // refused / no image: editing is the likelier fix, so it comes first
+              edit && "flex-row-reverse"
+            )}
           >
-            <Link href={editHref} aria-label={t.item.editRecreate}>
+            <Button
+              size="sm"
+              variant="outline"
+              className="bg-card pointer-coarse:h-10"
+              onClick={onRetry}
+              disabled={retrying}
+              aria-label={t.item.retryLabel(n)}
+            >
+              {retrying ? (
+                <Spinner aria-hidden />
+              ) : (
+                <HugeiconsIcon
+                  icon={RefreshIcon}
+                  strokeWidth={2}
+                  data-icon="inline-start"
+                  aria-hidden
+                />
+              )}
+              {t.item.retry}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className="bg-card pointer-coarse:h-10"
+              onClick={onEdit}
+              disabled={retrying}
+              aria-label={t.item.editLabel(n)}
+            >
               <HugeiconsIcon
                 icon={Edit02Icon}
                 strokeWidth={2}
                 data-icon="inline-start"
                 aria-hidden
               />
-              {t.item.editRecreateShort}
-            </Link>
-          </Button>
-        )}
-        {canManage && !edit && (
-          <Button
-            size="sm"
-            variant="outline"
-            className="mt-1 bg-card pointer-coarse:h-10"
-            onClick={onRetry}
-            disabled={retrying}
-            aria-label={t.item.retryLabel(n)}
-          >
-            {retrying ? (
-              <Spinner aria-hidden />
-            ) : (
-              <HugeiconsIcon
-                icon={RefreshIcon}
-                strokeWidth={2}
-                data-icon="inline-start"
-                aria-hidden
-              />
-            )}
-            {t.item.retry}
-          </Button>
+              {t.item.edit}
+            </Button>
+          </div>
         )}
       </StateBox>
     )
@@ -399,7 +405,11 @@ export function ItemTile({
               )}
               {canManage && (
                 <DropdownMenuItem onSelect={() => onAction("shareLink")}>
-                  <HugeiconsIcon icon={Link04Icon} strokeWidth={2} aria-hidden />
+                  <HugeiconsIcon
+                    icon={Link04Icon}
+                    strokeWidth={2}
+                    aria-hidden
+                  />
                   {tShare.item.action}
                 </DropdownMenuItem>
               )}

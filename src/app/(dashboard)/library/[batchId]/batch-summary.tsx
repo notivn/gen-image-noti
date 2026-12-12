@@ -15,7 +15,11 @@ import {
   BatchFolderLabel,
   BatchTagChips,
 } from "@/components/library/batch-meta"
-import { mediaSrc, type ItemCounts } from "@/components/library/batch-poll"
+import {
+  batchAspects,
+  mediaSrc,
+  type ItemCounts,
+} from "@/components/library/batch-poll"
 import type { BatchStatusLost } from "@/components/library/use-batch-status"
 import { ZoomableImage } from "@/components/media"
 import { Button } from "@/components/ui/button"
@@ -284,7 +288,7 @@ export function BatchSummary({
             <span className="block truncate text-[13px] text-muted-foreground">
               {t.batch.detailsSummary(
                 t.modes[batch.mode],
-                batch.aspect,
+                batchAspects(batch.aspect, items),
                 t.providers[batch.providerPref]
               )}
             </span>
@@ -316,7 +320,9 @@ export function BatchSummary({
               </time>
             </Fact>
             <Fact label={t.batch.mode}>{t.modes[batch.mode]}</Fact>
-            <Fact label={t.batch.aspect}>{batch.aspect}</Fact>
+            <Fact label={t.batch.aspect}>
+              {batchAspects(batch.aspect, items)}
+            </Fact>
             <Fact label={t.batch.provider}>
               {t.providers[batch.providerPref]}
             </Fact>

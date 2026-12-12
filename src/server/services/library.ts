@@ -146,8 +146,12 @@ export interface BatchItemView {
   errorMessage: string | null
   /** worker's detail while the item waits for a free AI account (neutral state, not a failure; may be null) */
   waitingReason: string | null
+  /** own ratio ("Tạo tiếp" / "Sửa và tạo lại" with another one); null = the batch's */
+  aspect: AspectRatio | null
   /** final prompt sent to the AI (detail page only; null until the item started) */
   promptFinal?: string | null
+  /** what "Sửa và tạo lại" starts from: the item's own prompt (detail page only) */
+  prompt?: ItemPrompt
   /** current version */
   thumbAssetId: string | null
   outputAssetId: string | null
@@ -182,8 +186,16 @@ export interface BatchDetail extends BatchCard {
   items: BatchItemView[]
   /** "Tạo thêm ảnh" runs with an edited prompt, oldest first (the batch's own prompt is above) */
   extraPrompts: BatchExtraPrompt[]
-  /** what "Tạo thêm ảnh" starts from: the prompt of the newest image (an edited one, or the batch's) */
-  nextPrompt: { templateId: string | null; note: string; scene: string }
+  /** what "Tạo tiếp" starts from: the prompt and ratio of the newest image (edited ones, or the batch's) */
+  nextPrompt: ItemPrompt
+}
+
+/** Template, text and ratio an image is made with (its own when edited, else the batch's). */
+export interface ItemPrompt {
+  templateId: string | null
+  note: string
+  scene: string
+  aspect: AspectRatio
 }
 
 /** One edited prompt of "Tạo thêm ảnh" and the images (1-based numbers) made with it. */
@@ -203,6 +215,8 @@ export interface BatchStatusItem {
   errorCode: string | null
   errorMessage: string | null
   waitingReason: string | null
+  /** own ratio; null / missing = the batch's */
+  aspect?: AspectRatio | null
   thumbAssetId: string | null
   outputAssetId: string | null
   width?: number
@@ -808,6 +822,7 @@ const itemColumns = {
   provider: generationItems.provider,
   errorCode: generationItems.errorCode,
   errorMessage: generationItems.errorMessage,
+  aspect: generationItems.aspect,
   thumbAssetId: generationItems.thumbAssetId,
   outputAssetId: generationItems.outputAssetId,
 }
@@ -876,6 +891,7 @@ export async function getBatchStatus(
         status: i.status as ItemStatus,
         provider: i.provider,
         ...itemMessages(i),
+        aspect: i.aspect as AspectRatio | null,
         thumbAssetId: done ? cur.thumbAssetId : null,
         outputAssetId: done ? cur.outputAssetId : null,
         ...(done && fact?.width ? { width: fact.width } : {}),
@@ -940,7 +956,14 @@ export async function getBatchDetail(
         .limit(1)
     : []
   const items = await tx
-    .select({ ...itemColumns, promptFinal: generationItems.promptFinal })
+    .select({
+      ...itemColumns,
+      promptFinal: generationItems.promptFinal,
+      promptOverride: generationItems.promptOverride,
+      itemTemplateId: generationItems.templateId,
+      itemUserNote: generationItems.userNote,
+      itemSceneText: generationItems.sceneText,
+    })
     .from(generationItems)
     .where(eq(generationItems.batchId, batchId))
     .orderBy(asc(generationItems.idx))
@@ -965,7 +988,21 @@ export async function getBatchDetail(
       status: i.status as ItemStatus,
       provider: i.provider,
       ...itemMessages(i),
+      aspect: i.aspect as AspectRatio | null,
       promptFinal: i.promptFinal ?? null,
+      prompt: i.promptOverride
+        ? {
+            templateId: i.itemTemplateId,
+            note: i.itemUserNote ?? "",
+            scene: i.itemSceneText ?? "",
+            aspect: (i.aspect ?? row.aspect) as AspectRatio,
+          }
+        : {
+            templateId: row.templateId,
+            note: row.userNote ?? "",
+            scene: row.sceneText ?? "",
+            aspect: (i.aspect ?? row.aspect) as AspectRatio,
+          },
       thumbAssetId: done ? cur.thumbAssetId : null,
       outputAssetId: done ? cur.outputAssetId : null,
       width: fact?.width ?? null,
@@ -1022,17 +1059,20 @@ export async function getBatchDetail(
     finishedAt: row.finishedAt ? row.finishedAt.toISOString() : null,
     items: views,
     extraPrompts,
-    nextPrompt: newest?.promptOverride
-      ? {
-          templateId: newest.templateId,
-          note: newest.userNote ?? "",
-          scene: newest.sceneText ?? "",
-        }
-      : {
-          templateId: row.templateId,
-          note: row.userNote ?? "",
-          scene: row.sceneText ?? "",
-        },
+    nextPrompt: {
+      ...(newest?.promptOverride
+        ? {
+            templateId: newest.templateId,
+            note: newest.userNote ?? "",
+            scene: newest.sceneText ?? "",
+          }
+        : {
+            templateId: row.templateId,
+            note: row.userNote ?? "",
+            scene: row.sceneText ?? "",
+          }),
+      aspect: (newest?.aspect ?? row.aspect) as AspectRatio,
+    },
   }
 }
 
@@ -1046,6 +1086,7 @@ async function batchPrompts(batchId: string, tx: DbOrTx) {
       templateName: promptTemplates.name,
       userNote: generationItems.userNote,
       sceneText: generationItems.sceneText,
+      aspect: generationItems.aspect,
     })
     .from(generationItems)
     .leftJoin(

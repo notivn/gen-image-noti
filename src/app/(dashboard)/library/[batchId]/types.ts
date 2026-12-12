@@ -11,6 +11,7 @@ export type {
 export type {
   BatchExtraPrompt,
   ExtendTemplateOption,
+  ItemPrompt,
 } from "@/server/services/library"
 export type { LogoPresetOption } from "@/server/services/output-versions"
 
@@ -39,8 +40,10 @@ export interface BatchActions {
   createFolder: (
     input: unknown
   ) => Promise<ActionResult<{ id: string; name: string }>>
-  /** "Tạo thêm ảnh" */
+  /** "Tạo tiếp" */
   extend: (input: unknown) => Promise<ActionResult<{ added: number }>>
+  /** "Sửa và tạo lại" one failed image in place */
+  editRetryItem: (input: unknown) => Promise<ActionResult<{ itemId: string }>>
 }
 
 /**

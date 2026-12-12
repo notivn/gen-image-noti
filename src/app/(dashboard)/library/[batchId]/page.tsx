@@ -34,7 +34,10 @@ import {
   listFolders,
   listTagSuggestions,
 } from "@/server/services/batch-organize"
-import { extendBatchAction } from "@/server/actions/generation"
+import {
+  editRetryItemAction,
+  extendBatchAction,
+} from "@/server/actions/generation"
 import { getBatchDetail, listExtendTemplates } from "@/server/services/library"
 import { listLogoPresetOptions } from "@/server/services/output-versions"
 
@@ -97,6 +100,7 @@ export default async function BatchPage({
           updateInfo: updateBatchInfoAction,
           createFolder: createFolderAction,
           extend: extendBatchAction,
+          editRetryItem: editRetryItemAction,
         }}
         shareActions={{
           create: createShareLinkAction,

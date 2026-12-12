@@ -1,14 +1,22 @@
 "use client"
-// "Tạo thêm ảnh" (owner or admin): N more images in THIS batch. Same inputs as the batch (photos, character,
-// background, ratio, provider, logo); the template and the text (Ghi chú thêm / Mô tả ảnh tạo ra, by mode) start from
-// the newest image's prompt and may be edited - edited ones apply to the new images only. The new images join the
-// grid and the page polls again. Dialog on desktop, bottom sheet on phones (ui/dialog).
+// Batch page prompt dialog (owner or admin), two uses:
+// - "Tạo tiếp": N more images in THIS batch. Same inputs as the batch (photos, character, background, provider,
+//   logo); the template, the text (Ghi chú thêm / Mô tả ảnh tạo ra, by mode) and the ratio start from the newest
+//   image and may be edited - edited ones apply to the new images only.
+// - "Sửa và tạo lại" one failed image: the same fields (no count) starting from that image's own prompt; the image is
+//   made again in place (same number).
+// The images join the grid and the page polls again. Dialog on desktop, bottom sheet on phones (ui/dialog).
 import * as React from "react"
 import { useRouter } from "next/navigation"
-import { Alert02Icon, AiMagicIcon } from "@hugeicons/core-free-icons"
+import {
+  Alert02Icon,
+  AiMagicIcon,
+  RefreshIcon,
+} from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
+import { SegmentedControl } from "@/components/app"
 import { CountPicker } from "@/components/studio/count-picker"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -41,41 +49,57 @@ import { common } from "@/lib/i18n/vi/common"
 import { library as t } from "@/lib/i18n/vi/library"
 import { studio } from "@/lib/i18n/vi/studio"
 import {
+  ASPECT_RATIOS,
   BATCH_COUNT_MAX,
   BATCH_TOTAL_MAX,
   GENERATION_TEXT_MAX,
 } from "@/lib/schemas/generation"
+import type { AspectRatio } from "@/server/db/enums"
 
-import type { BatchActions, BatchDetail, ExtendTemplateOption } from "./types"
+import type {
+  BatchActions,
+  BatchDetail,
+  ExtendTemplateOption,
+  ItemPrompt,
+} from "./types"
 
 const NO_TEMPLATE = "__none__"
+
+/** What the dialog does: more images, or one failed image made again in place. */
+export type PromptDialogTarget =
+  | { kind: "extend" }
+  | { kind: "item"; itemId: string; n: number; prompt: ItemPrompt }
 
 export function ExtendDialog({
   batch,
   total,
   templates,
+  target,
   open,
   onOpenChange,
-  action,
+  actions,
 }: {
   batch: BatchDetail
   /** images in the batch now (live) */
   total: number
   templates: ExtendTemplateOption[]
+  target: PromptDialogTarget
   open: boolean
   onOpenChange: (open: boolean) => void
-  action: BatchActions["extend"]
+  actions: Pick<BatchActions, "extend" | "editRetryItem">
 }) {
   const [pending, setPending] = React.useState(false)
   return (
     <Dialog open={open} onOpenChange={(o) => !pending && onOpenChange(o)}>
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
-        {/* the form mounts on each open, so it always starts from the newest prompt */}
-        <ExtendForm
+        {/* the form mounts on each open, so it always starts from the newest prompt / the image's own */}
+        <PromptForm
+          key={target.kind === "item" ? target.itemId : "extend"}
           batch={batch}
           total={total}
           templates={templates}
-          action={action}
+          target={target}
+          actions={actions}
           onClose={() => onOpenChange(false)}
           onPendingChange={setPending}
         />
@@ -84,26 +108,30 @@ export function ExtendDialog({
   )
 }
 
-function ExtendForm({
+function PromptForm({
   batch,
   total,
   templates,
-  action,
+  target,
+  actions,
   onClose,
   onPendingChange,
 }: {
   batch: BatchDetail
   total: number
   templates: ExtendTemplateOption[]
-  action: BatchActions["extend"]
+  target: PromptDialogTarget
+  actions: Pick<BatchActions, "extend" | "editRetryItem">
   onClose: () => void
   onPendingChange: (pending: boolean) => void
 }) {
   const router = useRouter()
   const compose = batch.mode === "compose"
-  const start = batch.nextPrompt
+  const single = target.kind === "item"
+  const start = single ? target.prompt : batch.nextPrompt
   const room = Math.max(0, BATCH_TOTAL_MAX - total)
   const max = Math.min(BATCH_COUNT_MAX, room)
+  const blocked = !single && room === 0
   const [count, setCount] = React.useState(() => Math.min(4, Math.max(1, max)))
   const [templateId, setTemplateId] = React.useState<string>(
     start.templateId && templates.some((x) => x.id === start.templateId)
@@ -113,6 +141,7 @@ function ExtendForm({
         : (templates[0]?.id ?? NO_TEMPLATE)
   )
   const [text, setText] = React.useState(compose ? start.scene : start.note)
+  const [aspect, setAspect] = React.useState<AspectRatio>(start.aspect)
   const [errors, setErrors] = React.useState<Record<string, string>>({})
   const [error, setError] = React.useState<string | null>(null)
   const [pending, startPending] = React.useTransition()
@@ -121,13 +150,15 @@ function ExtendForm({
   const chosenTemplate = templateId === NO_TEMPLATE ? null : templateId
   const batchText = (compose ? batch.sceneText : batch.userNote) ?? ""
   const edited =
-    chosenTemplate !== batch.templateId || text.trim() !== batchText.trim()
+    chosenTemplate !== batch.templateId ||
+    text.trim() !== batchText.trim() ||
+    aspect !== batch.aspect
   const field = compose ? studio.sections.scene : studio.sections.note
   const chips = compose ? studio.sceneChips : studio.noteChips
 
   function submit(e: React.FormEvent) {
     e.preventDefault()
-    if (pending || room === 0) return
+    if (pending || blocked) return
     const next: Record<string, string> = {}
     if (!compose && !chosenTemplate)
       next.templateId = studio.validation.templateRequired
@@ -136,16 +167,18 @@ function ExtendForm({
     setErrors({})
     setError(null)
     onPendingChange(true)
+    const fields = {
+      templateId: chosenTemplate,
+      note: compose ? "" : text,
+      scene: compose ? text : "",
+      aspect,
+    }
     startPending(async () => {
-      let res: ActionResult<{ added: number }>
+      let res: ActionResult<{ added: number } | { itemId: string }>
       try {
-        res = await action({
-          batchId: batch.id,
-          count,
-          templateId: chosenTemplate,
-          note: compose ? "" : text,
-          scene: compose ? text : "",
-        })
+        res = single
+          ? await actions.editRetryItem({ itemId: target.itemId, ...fields })
+          : await actions.extend({ batchId: batch.id, count, ...fields })
       } catch {
         res = { ok: false, error: common.networkError }
       }
@@ -155,7 +188,10 @@ function ExtendForm({
         setErrors(res.fieldErrors ?? {})
         return
       }
-      toast.success(res.message ?? t.extend.submitted(res.data.added))
+      toast.success(
+        res.message ??
+          (single ? t.editRetry.submitted(target.n) : t.extend.submitted(count))
+      )
       onClose()
       router.refresh()
     })
@@ -165,27 +201,54 @@ function ExtendForm({
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-6">
       <DialogHeader>
-        <DialogTitle>{t.extend.title}</DialogTitle>
-        <DialogDescription>{t.extend.description}</DialogDescription>
+        <DialogTitle>
+          {single ? t.editRetry.title(target.n) : t.extend.title}
+        </DialogTitle>
+        <DialogDescription>
+          {single ? t.editRetry.description : t.extend.description}
+        </DialogDescription>
       </DialogHeader>
       <FieldGroup className="gap-5">
-        <Field data-invalid={!!errors.count || undefined}>
-          <FieldLabel htmlFor={`${idp}-count`}>{t.extend.count}</FieldLabel>
-          {room > 0 ? (
-            <CountPicker
-              id={`${idp}-count`}
-              value={count}
-              onChange={setCount}
-              max={max}
-              layout="inline"
-            />
-          ) : null}
+        {!single && (
+          <Field data-invalid={!!errors.count || undefined}>
+            <FieldLabel htmlFor={`${idp}-count`}>{t.extend.count}</FieldLabel>
+            {room > 0 ? (
+              <CountPicker
+                id={`${idp}-count`}
+                value={count}
+                onChange={setCount}
+                max={max}
+                layout="inline"
+              />
+            ) : null}
+            <FieldDescription>
+              {room > 0
+                ? t.extend.countHint(room, BATCH_TOTAL_MAX)
+                : t.extend.full(BATCH_TOTAL_MAX)}
+            </FieldDescription>
+            {errors.count && <FieldError>{errors.count}</FieldError>}
+          </Field>
+        )}
+        <Field data-invalid={!!errors.aspect || undefined}>
+          <FieldLabel id={`${idp}-aspect`}>{t.extend.aspect}</FieldLabel>
+          <SegmentedControl<AspectRatio>
+            ariaLabel={t.extend.aspect}
+            value={aspect}
+            onValueChange={setAspect}
+            fill="always"
+            options={ASPECT_RATIOS.map((a) => ({
+              value: a,
+              label: a,
+              ariaLabel:
+                a === batch.aspect
+                  ? `${studio.aspects[a]} (${t.extend.aspectBatch})`
+                  : studio.aspects[a],
+            }))}
+          />
           <FieldDescription>
-            {room > 0
-              ? t.extend.countHint(room, BATCH_TOTAL_MAX)
-              : t.extend.full(BATCH_TOTAL_MAX)}
+            {single ? t.editRetry.aspectHint : t.extend.aspectHint}
           </FieldDescription>
-          {errors.count && <FieldError>{errors.count}</FieldError>}
+          {errors.aspect && <FieldError>{errors.aspect}</FieldError>}
         </Field>
         <Field data-invalid={!!errors.templateId || undefined}>
           <FieldLabel htmlFor={`${idp}-template`}>
@@ -270,7 +333,7 @@ function ExtendForm({
         </Field>
         {edited && (
           <div className="flex flex-col gap-2 rounded-xl bg-info/10 p-3 text-[13px] leading-5 text-info-strong sm:flex-row sm:items-center sm:justify-between">
-            <p>{t.extend.edited}</p>
+            <p>{single ? t.editRetry.edited : t.extend.edited}</p>
             <Button
               type="button"
               variant="outline"
@@ -284,6 +347,7 @@ function ExtendForm({
                     : NO_TEMPLATE
                 )
                 setText(batchText)
+                setAspect(batch.aspect)
                 setErrors({})
               }}
             >
@@ -307,18 +371,22 @@ function ExtendForm({
         >
           {common.cancel}
         </Button>
-        <Button type="submit" disabled={pending || room === 0}>
+        <Button type="submit" disabled={pending || blocked}>
           {pending ? (
             <Spinner aria-hidden />
           ) : (
             <HugeiconsIcon
-              icon={AiMagicIcon}
+              icon={single ? RefreshIcon : AiMagicIcon}
               strokeWidth={2}
               data-icon="inline-start"
               aria-hidden
             />
           )}
-          {pending ? t.extend.submitting : t.extend.submit(count)}
+          {pending
+            ? t.extend.submitting
+            : single
+              ? t.editRetry.submit
+              : t.extend.submit(count)}
         </Button>
       </DialogFooter>
     </form>

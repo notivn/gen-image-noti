@@ -4,10 +4,12 @@
 // (zip / share / logo / delete), logo + version dialogs, "Tạo link chia sẻ" (share-link dialog, components/share-links), "Sửa thông tin lô" (name / folder / tags) and the confirmations. Server actions come in as props
 // (types.ts); after each mutation the page data is refreshed.
 // The one brand button follows the batch state: running -> "Tạo ảnh mới" (the batch keeps running in the
-// background), failures that a retry can fix -> "Thử lại N ảnh lỗi", refused content -> "Sửa mô tả và tạo lại",
-// otherwise "Tạo thêm ảnh" (more images in this batch, extend-dialog.tsx; "Tạo lại với cài đặt này" for viewers who
-// cannot manage the batch). "Tạo thêm ảnh" is also in the header menu in the other states. Layout of Tạo ảnh: the images in a panel on the left, a sticky inspector on the
-// right (progress + details) whose footer bar holds that brand button (a glass bar stuck to the bottom on phones).
+// background), failed images -> "Thử lại N ảnh lỗi" (in place, same numbers) with an outline "Tạo tiếp" beside it,
+// otherwise "Tạo tiếp" (more images in this batch with another count / ratio / template / text, extend-dialog.tsx;
+// "Tạo lại với cài đặt này" for viewers who cannot manage the batch). Each failed image also has "Thử lại" and
+// "Sửa" (the same dialog for that one image, made again in place). Layout of Tạo ảnh: the images in a panel on the
+// left, a sticky inspector on the right (progress + details) whose footer bar holds that brand button (a glass bar
+// stuck to the bottom on phones).
 import * as React from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -17,7 +19,6 @@ import {
   CheckListIcon,
   Delete02Icon,
   Download04Icon,
-  Edit02Icon,
   Link04Icon,
   PencilEdit02Icon,
   RefreshIcon,
@@ -38,8 +39,8 @@ import {
 } from "@/components/app"
 import { InspectorBar, Panel } from "@/components/app/panel"
 import {
+  batchAspects,
   countItems,
-  isEditToRetryItem,
   isTerminalBatch,
   mediaDownloadUrl,
   mediaSrc,
@@ -75,7 +76,7 @@ import { shareLinks as tShare } from "@/lib/i18n/vi/share-links"
 
 import { BatchInfoDialog } from "./batch-info-dialog"
 import { BatchSummary } from "./batch-summary"
-import { ExtendDialog } from "./extend-dialog"
+import { ExtendDialog, type PromptDialogTarget } from "./extend-dialog"
 import { ItemTile, type TileAction } from "./item-tile"
 import { LogoDialog } from "./logo-dialog"
 import {
@@ -197,19 +198,11 @@ export function BatchView({
   const counts = countItems(items)
   const running = !isTerminalBatch(data.status)
   const doneItems = items.filter((i) => i.status === "done" && i.outputAssetId)
-  const failedRetryable = items.filter(
-    (i) => i.status === "failed" && !isEditToRetryItem(i)
-  )
-  const failedEdit = items.filter(isEditToRetryItem)
+  const failedItems = items.filter((i) => i.status === "failed")
   const canShare = useCanShareFiles()
   const canManage = batch.canManage
-  const aspect = batch.aspect.replace(":", " / ")
   const title = batchTitle(batch)
   const recreateHref = studioPrefillHref({ id: batch.id, count: batch.count })
-  const editHref = studioPrefillHref({
-    id: batch.id,
-    count: Math.max(1, failedEdit.length),
-  })
 
   // lightbox over every finished image (current version, full resolution). The viewed ITEM is the state: while
   // the batch runs, images finishing before it shift the indexes.
@@ -260,6 +253,26 @@ export function BatchView({
   const [versionsOpen, setVersionsOpen] = React.useState(false)
   const [infoOpen, setInfoOpen] = React.useState(false)
   const [extendOpen, setExtendOpen] = React.useState(false)
+  // "Tạo tiếp" or "Sửa và tạo lại" one image (the target stays while the dialog animates out)
+  const [promptTarget, setPromptTarget] = React.useState<PromptDialogTarget>({
+    kind: "extend",
+  })
+  const openExtend = () => {
+    setPromptTarget({ kind: "extend" })
+    setExtendOpen(true)
+  }
+  const openEditItem = (item: BatchItemView) => {
+    setPromptTarget({
+      kind: "item",
+      itemId: item.id,
+      n: item.idx + 1,
+      prompt: item.prompt ?? {
+        ...batch.nextPrompt,
+        aspect: item.aspect ?? batch.aspect,
+      },
+    })
+    setExtendOpen(true)
+  }
   // share dialog: the target stays while the dialog animates out
   const [shareFor, setShareFor] = React.useState<ShareTarget | null>(null)
   const [shareOpen, setShareOpen] = React.useState(false)
@@ -307,15 +320,11 @@ export function BatchView({
     })
   }
 
-  /** "Thử lại N ảnh lỗi": only the failures a retry can fix (refused ones need an edit). */
+  /** "Thử lại N ảnh lỗi": every failed image back to the queue, in place (same numbers). */
   const retryFailed = async () => {
-    if (retryingAll || failedRetryable.length === 0) return
+    if (retryingAll || failedItems.length === 0) return
     setRetryingAll(true)
-    await run(
-      failedEdit.length === 0
-        ? actions.retryFailed({ batchId: batch.id })
-        : actions.retryItems({ itemIds: failedRetryable.map((i) => i.id) })
-    )
+    await run(actions.retryFailed({ batchId: batch.id }))
     setRetryingAll(false)
   }
 
@@ -426,7 +435,7 @@ export function BatchView({
   const extendItem: PageHeaderAction = {
     label: t.actions.extend,
     icon: AiMagicIcon,
-    onSelect: () => setExtendOpen(true),
+    onSelect: openExtend,
   }
   if (running) {
     primaryAction = <BrandLink href="/studio" label={t.actions.newBatch} />
@@ -442,54 +451,44 @@ export function BatchView({
       icon: AiMagicIcon,
       href: recreateHref,
     })
-  } else if (canManage && failedRetryable.length > 0) {
+  } else if (canManage && failedItems.length > 0) {
     primaryAction = (
-      <Button
-        variant="brand"
-        className={BRAND_CLASS}
-        onClick={() => void retryFailed()}
-        disabled={retryingAll}
-      >
-        {retryingAll ? (
-          <Spinner aria-hidden />
-        ) : (
+      <>
+        {/* "Tạo tiếp" stays one tap away next to the retry (phones: icon only, the bar is narrow) */}
+        <Button
+          variant="outline"
+          className="h-11 shrink-0 bg-card max-sm:w-11 max-sm:px-0 sm:px-4 lg:flex-1"
+          onClick={openExtend}
+          aria-label={t.actions.extend}
+        >
           <HugeiconsIcon
-            icon={RefreshIcon}
+            icon={AiMagicIcon}
             strokeWidth={2}
             data-icon="inline-start"
             aria-hidden
           />
-        )}
-        {t.actions.retryFailed(failedRetryable.length)}
-      </Button>
+          <span className="max-sm:sr-only">{t.actions.extend}</span>
+        </Button>
+        <Button
+          variant="brand"
+          className={BRAND_CLASS}
+          onClick={() => void retryFailed()}
+          disabled={retryingAll}
+        >
+          {retryingAll ? (
+            <Spinner aria-hidden />
+          ) : (
+            <HugeiconsIcon
+              icon={RefreshIcon}
+              strokeWidth={2}
+              data-icon="inline-start"
+              aria-hidden
+            />
+          )}
+          {t.actions.retryFailed(failedItems.length)}
+        </Button>
+      </>
     )
-    secondary.push(extendItem)
-    if (failedEdit.length > 0)
-      secondary.push({
-        label: t.actions.editRecreate,
-        icon: Edit02Icon,
-        href: editHref,
-      })
-    secondary.push({
-      label: t.actions.recreate,
-      icon: AiMagicIcon,
-      href: recreateHref,
-    })
-  } else if (canManage && failedEdit.length > 0) {
-    primaryAction = (
-      <Button variant="brand" className={BRAND_CLASS} asChild>
-        <Link href={editHref}>
-          <HugeiconsIcon
-            icon={Edit02Icon}
-            strokeWidth={2}
-            data-icon="inline-start"
-            aria-hidden
-          />
-          {t.actions.editRecreate}
-        </Link>
-      </Button>
-    )
-    secondary.push(extendItem)
     secondary.push({
       label: t.actions.recreate,
       icon: AiMagicIcon,
@@ -497,11 +496,7 @@ export function BatchView({
     })
   } else if (canManage) {
     primaryAction = (
-      <Button
-        variant="brand"
-        className={BRAND_CLASS}
-        onClick={() => setExtendOpen(true)}
-      >
+      <Button variant="brand" className={BRAND_CLASS} onClick={openExtend}>
         <HugeiconsIcon
           icon={AiMagicIcon}
           strokeWidth={2}
@@ -631,7 +626,7 @@ export function BatchView({
               <p className="truncate text-sm font-semibold tabular-nums">
                 {t.batch.barSummary(
                   batch.count,
-                  batch.aspect,
+                  batchAspects(batch.aspect, items),
                   t.providers[batch.providerPref]
                 )}
               </p>
@@ -702,18 +697,18 @@ export function BatchView({
                 <ItemTile
                   key={item.id}
                   item={item}
-                  aspect={aspect}
+                  aspect={(item.aspect ?? batch.aspect).replace(":", " / ")}
                   selecting={selecting}
                   selected={selected.has(item.id)}
                   canManage={canManage}
                   canLogo={canManage}
                   canShare={canShare}
                   retrying={retrying.has(item.id)}
-                  editHref={editHref}
                   onOpen={() => setViewerId(item.id)}
                   onToggle={() => toggle(item.id)}
                   onStartSelect={() => startSelect(item.id)}
                   onRetry={() => void retryOne(item.id)}
+                  onEdit={() => openEditItem(item)}
                   onAction={(a) => onTileAction(item, a)}
                 />
               ))}
@@ -859,9 +854,10 @@ export function BatchView({
           batch={batch}
           total={items.length}
           templates={templates}
+          target={promptTarget}
           open={extendOpen}
           onOpenChange={setExtendOpen}
-          action={actions.extend}
+          actions={actions}
         />
       )}
 

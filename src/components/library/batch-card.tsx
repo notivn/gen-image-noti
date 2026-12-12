@@ -1,16 +1,12 @@
 // One batch in the Thư viện list / Tổng quan "Lô gần đây": up to 4 thumbnails (or the input photo while there is no
 // result yet), the input photo as a small inset, title (custom name or template, 2 lines), mode, progress, status,
 // the note / scene text, folder + tags, the creation date-time (absolute + relative), and for failures the first
-// reason + the next step ("Thử lại", or "Sửa mô tả và tạo lại" when the AI refused it).
+// reason + the next step ("Thử lại": the failed images again in place; editing one is on the batch page).
 // Server-safe (no client hooks; the retry button is a client island). The whole card opens the batch (stretched
 // link); the failure action sits above it. Thumbnails come from GET /api/media/[assetId] (access checked there).
 import Image from "next/image"
 import Link from "next/link"
-import {
-  Alert02Icon,
-  Edit02Icon,
-  Image02Icon,
-} from "@hugeicons/core-free-icons"
+import { Alert02Icon, Image02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { cn } from "cn"
 
@@ -23,7 +19,7 @@ import type { BatchCard as BatchCardData } from "@/server/services/library"
 
 import { BatchCardRetry, type RetryFailedAction } from "./batch-card-retry"
 import { BatchCreatedAt, BatchFolderLabel, BatchTagChips } from "./batch-meta"
-import { isTerminalBatch, studioPrefillHref } from "./batch-poll"
+import { isTerminalBatch } from "./batch-poll"
 
 export function mediaUrl(assetId: string) {
   return `/api/media/${assetId}`
@@ -193,29 +189,7 @@ export function BatchCard({
               {failure.message}
             </p>
             {batch.canManage &&
-              (failure.editToRetry ? (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="relative z-10 ml-auto shrink-0 bg-card pointer-coarse:h-10"
-                  asChild
-                >
-                  <Link
-                    href={studioPrefillHref({
-                      id: batch.id,
-                      count: batch.failedCount,
-                    })}
-                  >
-                    <HugeiconsIcon
-                      icon={Edit02Icon}
-                      strokeWidth={2}
-                      data-icon="inline-start"
-                      aria-hidden
-                    />
-                    {t.card.editRecreate}
-                  </Link>
-                </Button>
-              ) : retryFailed ? (
+              (retryFailed ? (
                 <BatchCardRetry
                   batchId={batch.id}
                   title={title}

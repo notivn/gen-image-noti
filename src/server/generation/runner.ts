@@ -253,7 +253,8 @@ async function loadItem(itemId: string): Promise<ItemContext | null> {
       itemTemplateId: generationItems.templateId,
       itemUserNote: generationItems.userNote,
       itemSceneText: generationItems.sceneText,
-      aspect: generationBatches.aspect,
+      // "Tạo tiếp" / "Sửa và tạo lại" with another ratio: the item's own, else the batch's
+      aspect: sql<string>`coalesce(${generationItems.aspect}, ${generationBatches.aspect})`,
       providerPref: generationBatches.providerPref,
       logoPresetId: generationBatches.logoPresetId,
       sourceAssetId: generationBatches.sourceAssetId,

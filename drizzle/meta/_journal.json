@@ -99,6 +99,13 @@
       "when": 1797025228379,
       "tag": "0013_batch_products",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797032433055,
+      "tag": "0014_item_aspect",
+      "breakpoints": true
     }
   ]
 }

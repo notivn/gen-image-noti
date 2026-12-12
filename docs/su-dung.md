@@ -73,15 +73,18 @@ Ghép ảnh đồ vật với ảnh nhân vật thành ảnh người đang dùn
 ## Ảnh lỗi
 
 - Ô lỗi ghi **Không tạo được ảnh** kèm lý do (ví dụ AI từ chối nội dung, hết thời gian).
-- Bấm **Thử lại** trên ô đó, hoặc **Thử lại N ảnh lỗi** để tạo lại mọi ảnh lỗi của lô.
-- AI từ chối nhiều lần: đổi ghi chú / mô tả (bỏ từ nhạy cảm, tên thương hiệu khác), hoặc đổi nhà cung cấp trong **Tùy chọn nâng cao**.
+- Ảnh lỗi được tạo lại **ngay trong lô**, giữ nguyên số thứ tự, không phải chạy lại cả lô:
+  - **Thử lại** trên ô đó: gửi lại đúng nội dung cũ.
+  - **Sửa** trên ô đó: đổi **Tỉ lệ khung**, **Prompt mẫu**, **Ghi chú thêm** / **Mô tả ảnh tạo ra** rồi bấm **Tạo lại ảnh này**. Nội dung sửa chỉ áp cho ảnh đó.
+  - **Thử lại N ảnh lỗi** (nút đỏ): tạo lại mọi ảnh lỗi của lô một lần.
+- AI từ chối hoặc không trả về ảnh nhiều lần: bấm **Sửa** để đổi ghi chú / mô tả (bỏ từ nhạy cảm, tên thương hiệu khác), hoặc đổi nhà cung cấp trong **Tùy chọn nâng cao** khi tạo lô mới.
 
 ## Thư viện
 
 - **Thư viện** liệt kê các lô: 4 ảnh đầu, chế độ, prompt mẫu, số ảnh xong, người tạo.
 - Lọc theo chế độ, trạng thái, **Của tôi** / **Cả đội** (nếu công ty cho xem ảnh cả đội), tìm theo prompt mẫu hoặc ghi chú.
 - Mở một lô: bấm **Chi tiết lô** để xem ảnh gốc, ảnh đồ vật, nhân vật, ghi chú đã dùng.
-- **Tạo thêm ảnh** (nút đỏ khi lô đã xong, hoặc menu **Thêm**): tạo thêm ảnh **ngay trong lô này**, dùng lại ảnh gốc / ảnh đồ vật, nhân vật, ảnh nền, tỉ lệ, nhà cung cấp và logo của lô. Chọn số ảnh, có thể đổi **Prompt mẫu** và sửa **Ghi chú thêm** (Feedback) hoặc **Mô tả ảnh tạo ra** (Ghép UGC). Nội dung đã sửa chỉ áp cho ảnh mới; **Chi tiết lô** ghi rõ ảnh số mấy dùng mô tả nào. Mỗi lô chứa tối đa 100 ảnh.
+- **Tạo tiếp** (nút đỏ khi lô đã xong; khi lô có ảnh lỗi thì là nút viền cạnh **Thử lại N ảnh lỗi**, trên điện thoại chỉ hiện biểu tượng ngôi sao): tạo thêm ảnh **ngay trong lô này**, dùng lại ảnh gốc / ảnh đồ vật, nhân vật, ảnh nền, nhà cung cấp và logo của lô. Chọn số ảnh, **Tỉ lệ khung**, **Prompt mẫu** và sửa **Ghi chú thêm** (Feedback) hoặc **Mô tả ảnh tạo ra** (Ghép UGC). Hộp thoại bắt đầu từ nội dung và tỉ lệ của ảnh mới nhất. Nội dung và tỉ lệ đã đổi chỉ áp cho ảnh mới; **Chi tiết lô** ghi rõ ảnh số mấy dùng mô tả nào và mọi tỉ lệ đã dùng. Mỗi lô chứa tối đa 100 ảnh.
 - **Tạo lại với cài đặt này** (menu **Thêm**): mở trang Tạo ảnh với thiết lập của lô để tạo một **lô mới**.
 
 ## Xem ảnh phóng to

@@ -54,6 +54,7 @@ export function statusFromDetail(d: BatchDetail): BatchStatusPayload {
       errorCode: i.errorCode,
       errorMessage: i.errorMessage,
       waitingReason: i.waitingReason,
+      aspect: i.aspect,
       thumbAssetId: i.thumbAssetId,
       outputAssetId: i.outputAssetId,
       ...(i.width ? { width: i.width } : {}),
@@ -65,6 +66,7 @@ export function statusFromDetail(d: BatchDetail): BatchStatusPayload {
 function emptyView(s: BatchStatusItem): BatchItemView {
   return {
     ...s,
+    aspect: s.aspect ?? null,
     width: s.width ?? null,
     height: s.height ?? null,
     downloadName: null,
@@ -96,6 +98,8 @@ export function mergeItems(
         errorCode: s.errorCode ?? null,
         errorMessage: s.errorMessage,
         waitingReason: s.waitingReason,
+        // "Sửa và tạo lại" may change the ratio of an image in place
+        aspect: s.aspect !== undefined ? s.aspect : base.aspect,
         thumbAssetId: s.thumbAssetId,
         outputAssetId: s.outputAssetId,
         width: s.width ?? base.width,
@@ -231,4 +235,14 @@ export function studioPrefillHref(b: { id: string; count?: number }): string {
   p.set("from", b.id)
   if (b.count && b.count > 0) p.set("count", String(Math.round(b.count)))
   return `/studio?${p.toString()}`
+}
+
+/** Ratios of a batch's images, the batch's first ("3:4" or "3:4, 1:1" after "Tạo tiếp" with another ratio). */
+export function batchAspects(
+  batchAspect: string,
+  items: readonly { aspect?: string | null }[]
+): string {
+  const seen = new Set([batchAspect])
+  for (const i of items) if (i.aspect) seen.add(i.aspect)
+  return [...seen].join(", ")
 }

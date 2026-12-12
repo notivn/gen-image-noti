@@ -186,6 +186,7 @@ describe.skipIf(!hasDb)("library detail (DB)", () => {
     })
     expect(Object.keys(d0!).sort()).toEqual(
       [
+        "aspect",
         "errorCode",
         "errorMessage",
         "height",

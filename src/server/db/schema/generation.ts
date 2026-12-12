@@ -229,6 +229,11 @@ export const generationItems = pgTable(
     }),
     userNote: text("user_note"),
     sceneText: text("scene_text"),
+    /**
+     * Aspect ratio of this image when it differs from the batch's ("Tạo tiếp" / "Sửa và tạo lại" with another
+     * ratio); null = the batch's aspect
+     */
+    aspect: text("aspect"),
     /** final prompt sent to the gateway (no image data) */
     promptFinal: text("prompt_final"),
     provider: text("provider"),
@@ -273,6 +278,7 @@ export const generationItems = pgTable(
       "generation_items_provider_chk",
       nullOrInList(t.provider, AI_PROVIDERS)
     ),
+    check("generation_items_aspect_chk", nullOrInList(t.aspect, ASPECT_RATIOS)),
     check("generation_items_idx_chk", sql`${t.idx} >= 0`),
     check("generation_items_attempts_chk", sql`${t.attempts} >= 0`),
     uniqueIndex("generation_items_batch_idx_uq").on(t.batchId, t.idx),

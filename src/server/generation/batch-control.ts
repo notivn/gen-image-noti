@@ -34,6 +34,21 @@ function canAccessOwned(actor: BatchActor, ownerId: string): boolean {
   return actor.role === "admin" || actor.id === ownerId
 }
 
+/** Columns a user retry resets: the item goes back to the queue as a fresh run (also "Sửa và tạo lại" in place). */
+export function retryResetFields() {
+  return {
+    status: "queued",
+    // MAX_ATTEMPTS counts the tries of ONE run; a user retry must not fail at once with too_many_attempts
+    attempts: 0,
+    errorCode: null,
+    errorMessage: null,
+    startedAt: null,
+    finishedAt: null,
+    // DB clock, like cancel_requested_at: a retry after a cancel must compare as "after"
+    queuedAt: sql`now()`,
+  } as const
+}
+
 export interface RetryResult {
   /** items put back in the queue */
   retried: string[]
@@ -79,17 +94,7 @@ export async function retryItems(
     if (allowed.length === 0) return new Map<string, string[]>()
     await tx
       .update(generationItems)
-      .set({
-        status: "queued",
-        // MAX_ATTEMPTS counts the tries of ONE run; a user retry must not fail at once with too_many_attempts
-        attempts: 0,
-        errorCode: null,
-        errorMessage: null,
-        startedAt: null,
-        finishedAt: null,
-        // DB clock, like cancel_requested_at: a retry after a cancel must compare as "after"
-        queuedAt: sql`now()`,
-      })
+      .set(retryResetFields())
       .where(
         and(
           inArray(

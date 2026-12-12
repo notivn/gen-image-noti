@@ -7,6 +7,7 @@ import type {
 } from "@/server/services/library"
 
 import {
+  batchAspects,
   countItems,
   isEditToRetryItem,
   isTerminalBatch,
@@ -34,6 +35,7 @@ function view(
     errorCode: null,
     errorMessage: null,
     waitingReason: null,
+    aspect: null,
     thumbAssetId: null,
     outputAssetId: null,
     width: null,
@@ -242,5 +244,20 @@ describe("links", () => {
     )
     expect(studioPrefillHref({ id: "b1" })).toBe("/studio?from=b1")
     expect(studioPrefillHref({ id: "b1", count: 0 })).toBe("/studio?from=b1")
+  })
+})
+
+describe("batchAspects", () => {
+  it("the batch's ratio first, then other ratios of its images once each", () => {
+    expect(batchAspects("3:4", [{ aspect: null }, {}])).toBe("3:4")
+    expect(
+      batchAspects("3:4", [
+        { aspect: "1:1" },
+        { aspect: null },
+        { aspect: "1:1" },
+        { aspect: "3:4" },
+        { aspect: "9:16" },
+      ])
+    ).toBe("3:4, 1:1, 9:16")
   })
 })

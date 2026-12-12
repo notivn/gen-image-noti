@@ -136,10 +136,21 @@ export function composeProductsOf(
     : []
 }
 
+/** Template, text and ratio of a "Tạo tiếp" run or of one "Sửa và tạo lại" image (the batch page dialogs). */
+const promptEditFields = {
+  templateId: optionalId,
+  /** "Ghi chú thêm" (feedback) */
+  note: text,
+  /** "Mô tả ảnh tạo ra" (compose) */
+  scene: text,
+  /** null = the batch's ratio */
+  aspect: z.enum(ASPECT_RATIOS).nullable().default(null),
+}
+
 /**
- * "Tạo thêm ảnh" on a batch page: N more images in the SAME batch (same photos, character, background, ratio, logo),
- * with the template and the text of the batch or edited ones. Which of template / note / scene is required depends
- * on the batch mode (feedback: template; compose: scene), checked by the service (and the dialog).
+ * "Tạo tiếp" on a batch page: N more images in the SAME batch (same photos, character, background, provider, logo),
+ * with the template, the text and the ratio of the batch or edited ones. Which of template / note / scene is
+ * required depends on the batch mode (feedback: template; compose: scene), checked by the service (and the dialog).
  */
 export const extendBatchSchema = z.object({
   batchId: id,
@@ -148,15 +159,20 @@ export const extendBatchSchema = z.object({
     .int({ error: t.validation.count })
     .min(BATCH_COUNT_MIN, { error: t.validation.count })
     .max(BATCH_COUNT_MAX, { error: t.validation.count }),
-  templateId: optionalId,
-  /** "Ghi chú thêm" (feedback) */
-  note: text,
-  /** "Mô tả ảnh tạo ra" (compose) */
-  scene: text,
+  ...promptEditFields,
 })
 
 export type ExtendBatchInput = z.input<typeof extendBatchSchema>
 export type ExtendBatchValues = z.output<typeof extendBatchSchema>
+
+/** "Sửa và tạo lại" one failed image IN its batch: same inputs, maybe another template / text / ratio. */
+export const editRetryItemSchema = z.object({
+  itemId: id,
+  ...promptEditFields,
+})
+
+export type EditRetryItemInput = z.input<typeof editRetryItemSchema>
+export type EditRetryItemValues = z.output<typeof editRetryItemSchema>
 export type CreateBatchValues = z.output<typeof createBatchSchema>
 
 /**
