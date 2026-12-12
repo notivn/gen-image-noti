@@ -1,5 +1,5 @@
 // Gemini image generation through the patched Gemini gateway (gateway/gemini, GEN-IMAGE PATCH 1): POST
-// /v1/images/edits (multipart image[] 1..3, real file extensions) or /v1/images/generations (JSON) without references.
+// /v1/images/edits (multipart image[] 1..GATEWAY_MAX_IMAGES, real file extensions) or /v1/images/generations (JSON) without references.
 // n=1, b64_json, `size` WxH (the gateway turns it into an aspect-ratio sentence), Bearer GEMINI_GATEWAY_API_KEY.
 // One gateway holds every Google account: `account.gatewayRef` is the gateway's account id ("gacc_...") and is sent as
 // header X-Gemini-Account so that account generates the image (the worker picks / fails over between accounts).
@@ -14,6 +14,7 @@ import {
   decodeImagesResponse,
   gatewayFetch,
   readJson,
+  referenceImages,
   throwHttpError,
 } from "./http"
 import type { GenerateImageInput, GenerateImageResult } from "./types"
@@ -54,7 +55,7 @@ export async function generateGeminiImage(
     Authorization: `Bearer ${key}`,
     "X-Gemini-Account": accountId,
   }
-  const images = input.images.slice(0, 3)
+  const images = referenceImages("gemini", input.images)
   const opts = {
     provider: "gemini" as const,
     timeoutMs: GENERATE_TIMEOUT_MS.gemini,

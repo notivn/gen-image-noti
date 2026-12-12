@@ -4,6 +4,7 @@
 // architecture.md §5, gateway-chatgpt.md (no `size`, English aspect sentence), gateway-gemini.md (`size` WxH).
 // Never put account names, customer data or internal paths into a prompt.
 import type { AiProvider, AspectRatio, GenerationMode } from "@/server/db/enums"
+import { GATEWAY_MAX_IMAGES } from "@/server/gateways/types"
 
 /** compose with 2+ products: one reference per product, `product_item_1`... (compose-refs.ts `focus`) */
 export type ProductItemRole = `product_item_${number}`
@@ -24,10 +25,10 @@ export type ImageRole =
   | "background"
 
 /**
- * Reference images per request: COMPOSE_PRODUCTS_MAX products + person + background. The Gemini gateway accepts up to
- * this many (gateway/gemini/app/config.py `edit_max_images`), the ChatGPT gateway 16.
+ * Reference images per request: COMPOSE_PRODUCTS_MAX products + person + background. The gateway clients send every
+ * one of them (GATEWAY_MAX_IMAGES, the same number): never more, or the request fails.
  */
-export const MAX_REFERENCE_IMAGES = 8
+export const MAX_REFERENCE_IMAGES = GATEWAY_MAX_IMAGES
 
 export function productItemRole(position: number): ProductItemRole {
   return `product_item_${position + 1}`
@@ -211,8 +212,8 @@ export interface BuiltPrompt {
 }
 
 /**
- * Image roles in gateway order (at most MAX_REFERENCE_IMAGES, ugc-compose.md "Gửi cho AI thế nào"). When a background
- * would make it 4 (compose + mask + person + background), the product close-up crop is the one left out.
+ * Image roles in gateway order (at most MAX_REFERENCE_IMAGES, ugc-compose.md "Gửi cho AI thế nào"). Over the limit,
+ * the product close-up crop is the one left out.
  */
 export function imageRolesFor(
   mode: GenerationMode,

@@ -411,6 +411,8 @@ export const studio = {
     transient: "AI đang bận hoặc phản hồi quá lâu. Đã thử lại nhưng chưa được.",
     tooManyAttempts: "Đã thử nhiều lần mà chưa tạo được ảnh. Bấm Thử lại sau.",
     sourceMissing: "Ảnh gốc của lô không còn. Hãy tạo lô mới.",
+    characterMissing:
+      "Không đọc được ảnh nhân vật của lô. Kiểm tra nhân vật trong Kho rồi tạo lô mới.",
     processingFailed: "Không xử lý được ảnh AI trả về. Bấm Thử lại.",
     internal: "Có lỗi khi tạo ảnh. Bấm Thử lại.",
   },

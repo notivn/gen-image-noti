@@ -2,6 +2,13 @@
 // Contract: team brief [A] (generateImage + GatewayError), architecture.md §5.
 import type { AiProvider } from "@/server/db/enums"
 
+/**
+ * Reference images per request (= prompt-builder MAX_REFERENCE_IMAGES: up to 6 products + person + background). The
+ * Gemini gateway accepts up to this many (gateway/gemini/app/config.py `edit_max_images`), the ChatGPT gateway 16.
+ * Never cut silently: the prompt numbers every image ("Image 4 shows the person"), so a dropped one breaks it.
+ */
+export const GATEWAY_MAX_IMAGES = 8
+
 /** One image sent to / received from a gateway. */
 export interface GatewayImage {
   buffer: Buffer

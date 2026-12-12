@@ -10,6 +10,7 @@ import {
   decodeImagesResponse,
   gatewayFetch,
   readJson,
+  referenceImages,
   throwHttpError,
 } from "./http"
 import type { GenerateImageInput, GenerateImageResult } from "./types"
@@ -32,7 +33,7 @@ export async function generateChatgptImage(
     CHATGPT_DEFAULT_MODEL
   const started = Date.now()
   const headers = { Authorization: `Bearer ${authKey}` }
-  const images = input.images.slice(0, 3)
+  const images = referenceImages("chatgpt", input.images)
 
   const res =
     images.length > 0

@@ -6,7 +6,11 @@ import { generateChatgptImage } from "./chatgpt"
 import { GatewayError } from "./errors"
 import { generateGeminiImage } from "./gemini"
 import { buildEditsForm } from "./http"
-import type { GatewayAccountRef, GatewayImage } from "./types"
+import {
+  GATEWAY_MAX_IMAGES,
+  type GatewayAccountRef,
+  type GatewayImage,
+} from "./types"
 
 // fake keys for tests only
 const CHATGPT_KEY = "test-chatgpt-key-0123456789abcdef0123456789"
@@ -115,10 +119,23 @@ describe("generateChatgptImage", () => {
     expect(init.redirect).toBe("error")
     expect(init.signal).toBeInstanceOf(AbortSignal)
     const form = init.body as FormData
-    expect(form.getAll("image[]")).toHaveLength(3) // max 3 references
+    // every reference goes out (products + person + background), none silently dropped
+    expect(form.getAll("image[]")).toHaveLength(4)
     expect(form.get("mask")).toBeInstanceOf(File)
     expect(form.get("size")).toBeNull()
     expect(form.get("n")).toBe("1")
+  })
+
+  it("more than GATEWAY_MAX_IMAGES references -> bad_request, nothing sent", async () => {
+    fetchMock.mockResolvedValue(okBody())
+    await expect(
+      generateChatgptImage({
+        account: chatgpt,
+        prompt: "x",
+        images: Array.from({ length: GATEWAY_MAX_IMAGES + 1 }, () => png()),
+      })
+    ).rejects.toMatchObject({ code: "bad_request" })
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it("no reference -> JSON /v1/images/generations with the account model", async () => {

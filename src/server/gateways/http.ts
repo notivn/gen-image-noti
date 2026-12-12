@@ -8,7 +8,7 @@ import {
   gatewayErrorFromHttp,
   gatewayErrorFromNetwork,
 } from "./errors"
-import type { GatewayImage } from "./types"
+import { GATEWAY_MAX_IMAGES, type GatewayImage } from "./types"
 
 export interface GatewayFetchOptions {
   provider: AiProvider
@@ -126,8 +126,27 @@ export interface EditsForm {
 }
 
 /**
+ * The reference images of one request, all of them in prompt order. More than GATEWAY_MAX_IMAGES is a bug of the
+ * caller: fail (bad_request) instead of dropping the last ones (the person / background would vanish while the
+ * prompt still describes them).
+ */
+export function referenceImages(
+  provider: AiProvider,
+  images: readonly GatewayImage[]
+): GatewayImage[] {
+  if (images.length > GATEWAY_MAX_IMAGES)
+    throw new GatewayError({
+      code: "bad_request",
+      provider,
+      detail: `${images.length} reference images (max ${GATEWAY_MAX_IMAGES})`,
+    })
+  return [...images]
+}
+
+/**
  * multipart/form-data of POST /v1/images/edits (same shape for both gateways): prompt, model, n=1,
- * response_format=b64_json, image[] (1..3), mask (ChatGPT only), size (Gemini only - pass it only for Gemini).
+ * response_format=b64_json, image[] (1..GATEWAY_MAX_IMAGES), mask (ChatGPT only), size (Gemini only - pass it only
+ * for Gemini).
  */
 export function buildEditsForm(f: EditsForm): FormData {
   const form = new FormData()

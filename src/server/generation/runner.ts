@@ -529,7 +529,7 @@ async function loadReferenceImages(item: ItemContext): Promise<
       /** compose with 2+ products (else undefined) */
       products?: ComposeProductRef[]
     }
-  | { ok: false }
+  | { ok: false; code: "source_missing" | "character_missing" }
 > {
   const images: Partial<Record<ImageRole, GatewayImage>> = {}
   const compose = item.mode === "compose"
@@ -537,15 +537,15 @@ async function loadReferenceImages(item: ItemContext): Promise<
   let productRefs: ComposeProductRef[] | undefined
   if (products.length >= 2) {
     const refs = await loadProductItems(products, images)
-    if (!refs) return { ok: false }
+    if (!refs) return { ok: false, code: "source_missing" }
     productRefs = refs
   }
   const first = products[0]
   const baseId = compose ? first?.assetId : item.sourceAssetId
-  if (!baseId) return { ok: false }
+  if (!baseId) return { ok: false, code: "source_missing" }
   const baseAsset = await getAsset(baseId)
   const base = baseAsset ? await readAssetBuffer(baseAsset) : null
-  if (!baseAsset || !base) return { ok: false }
+  if (!baseAsset || !base) return { ok: false, code: "source_missing" }
   const baseMime = baseAsset.mime
   const baseRole: ImageRole = compose ? "product" : "source"
   images[baseRole] = {
@@ -588,11 +588,13 @@ async function loadReferenceImages(item: ItemContext): Promise<
           item.characterId
         ) ?? [])
       : []
-    const photoId =
-      pickCharacterImage(photos, item.batchId, item.idx)?.assetId ?? ch?.assetId
-    const chAsset = photoId ? await getAsset(photoId) : null
-    const buf = chAsset ? await readAssetBuffer(chAsset) : null
-    if (chAsset && buf) {
+    const picked = pickCharacterImage(photos, item.batchId, item.idx)?.assetId
+    // the picked pose, else the cover (its file may be gone while the row is still listed)
+    for (const photoId of new Set([picked, ch?.assetId])) {
+      if (!photoId) continue
+      const chAsset = await getAsset(photoId)
+      const buf = chAsset ? await readAssetBuffer(chAsset) : null
+      if (!chAsset || !buf) continue
       const mime = chAsset.mime
       images.character = {
         buffer: buf,
@@ -600,7 +602,10 @@ async function loadReferenceImages(item: ItemContext): Promise<
         fileName: `character.${extOf(mime)}`,
       }
       hasCharacter = true
+      break
     }
+    // never generate a compose image without the batch's person: the AI would invent someone else
+    if (!hasCharacter) return { ok: false, code: "character_missing" }
   }
   let hasBackground = false
   if (item.backgroundId) {
@@ -756,7 +761,12 @@ async function runClaimedItem(
     provider = slot.account.provider
 
     const refs = await loadReferenceImages(item)
-    if (!refs.ok) return failItem(item, "source_missing", t.sourceMissing)
+    if (!refs.ok)
+      return failItem(
+        item,
+        refs.code,
+        refs.code === "character_missing" ? t.characterMissing : t.sourceMissing
+      )
     let templateBody: string | null = null
     if (item.templateId) {
       const [tpl] = await db
