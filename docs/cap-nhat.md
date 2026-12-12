@@ -75,6 +75,13 @@ echo "$GH_TOKEN" | sudo docker --config /root/.docker-gen-image login ghcr.io -u
 unset GH_TOKEN
 ```
 
+## Lên bản 0.1.9 (2026-12-12)
+
+- Bấm **Cập nhật ngay**. Không cần thêm biến `.env`, không có migration.
+- Gateway ChatGPT ẩn cả cuộc chat của lần tạo ảnh lỗi (khi bật "Ảnh không lưu lịch sử ChatGPT", mặc định bật). Cuộc chat lỗi đã có từ trước: xoá tay trên ChatGPT.
+- Quay về 0.1.8 an toàn.
+- Image: app (kèm worker), `-updater`, `-gateway-chatgpt`, `-gateway-gemini`, phiên bản 0.1.9.
+
 ## Lên bản 0.1.8 (2026-12-12)
 
 - Bấm **Cập nhật ngay**. Không cần thêm biến `.env`, không có migration.
