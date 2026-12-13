@@ -31,6 +31,7 @@ Ngoai `upstream/` (khong bao gio sua):
 | `.dockerignore` (moi) | Bo `.git`, `node_modules`, `dist`, `.venv`, `__pycache__`, `patches/README.md` khoi build context |
 | `NOTICE` (moi) | Nguon goc + giay phep |
 | `patches/README.md` (moi) | Mo ta cac patch DU KIEN (chua ap dung) |
+| `deps/` (moi, 2026-12-13) | Lockfile da va loi bao mat (`uv.lock`, `web-vue/`, `image_upscale/`). Dockerfile cai goi tu day thay cho lockfile trong `upstream/`. Xem `deps/README.md` |
 
 ### Patch dang ap dung
 
@@ -58,6 +59,8 @@ commit moi cho ra diff sach, khong lan lon voi sua doi cua ta.
 4. (Pha 2) Ap lai cac patch trong `patches/` - neu upstream doi cho code lien
    quan, chinh lai patch cho khop roi ap lai.
 5. (Pha 3) Mo rong tu dien i18n cho cac chuoi giao dien moi upstream them vao.
+5b. Tao lai lockfile trong `deps/` tu manifest moi cua upstream (xem `deps/README.md`), vi Dockerfile
+   cai goi tu `deps/` chu khong tu lockfile cua `upstream/`.
 6. Build lai image:
    `docker compose -f docker-compose.gateways.yml --profile chatgpt-gateway build chatgpt-gateway`.
 7. Smoke: console `GET /` 200, `GET /v1/models` 401 khi sai key, 200 khi dung key.

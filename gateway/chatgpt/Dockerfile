@@ -46,7 +46,9 @@ FROM --platform=$BUILDPLATFORM node:22.23.4-alpine AS web-build
 
 WORKDIR /app/web-vue
 
-COPY upstream/web-vue/package.json upstream/web-vue/package-lock.json ./
+# GEN-IMAGE PATCH (2026-12-13): cai goi tu deps/web-vue (lock da va loi bao mat, xem
+# deps/README.md) thay cho lock cua upstream/web-vue. upstream/ van pristine.
+COPY deps/web-vue/package.json deps/web-vue/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 
 COPY upstream/VERSION /app/VERSION
@@ -55,6 +57,9 @@ COPY upstream/web-vue ./
 # src da dich o stage web-i18n ghi de len ban goc (vietnamize chi sua noi dung, khong
 # them/bot file) -> `npm run build` ra ban dist da dich, y nhu cach cu.
 COPY --from=web-i18n /app/web-vue/src ./src
+# GEN-IMAGE PATCH (2026-12-13): `COPY upstream/web-vue` vua ghi de manifest bang ban
+# upstream; dat lai ban deps/ cho khop voi node_modules da cai.
+COPY deps/web-vue/package.json deps/web-vue/package-lock.json ./
 RUN npm run build
 
 
@@ -62,7 +67,9 @@ FROM node:22.23.4-bookworm-slim AS image-upscale-build
 
 WORKDIR /app/scripts/image_upscale
 
-COPY upstream/scripts/image_upscale/package.json upstream/scripts/image_upscale/package-lock.json ./
+# GEN-IMAGE PATCH (2026-12-13): sharp 0.35.6 tu deps/image_upscale (upstream ghim ^0.34.4,
+# dinh 3 lo hong high cua libvips/sharp). Cung ban sharp voi app Next.js.
+COPY deps/image_upscale/package.json deps/image_upscale/package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
 
 
@@ -93,10 +100,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # GEN-IMAGE PATCH (2026-12-09): ghim uv chinh xac (quy tac pin cua gen-image-noti;
-# 0.13.13 phat hanh 2026-12-04, >= 3 ngay). uv.lock cua upstream van la nguon goi Python.
+# 0.13.13 phat hanh 2026-12-04, >= 3 ngay). Tu 2026-12-13 nguon goi Python la deps/uv.lock.
 RUN pip install --no-cache-dir uv==0.13.13
 
-COPY upstream/pyproject.toml upstream/uv.lock ./
+# GEN-IMAGE PATCH (2026-12-13): uv.lock lay tu deps/ (cung pyproject.toml upstream, chi
+# nang cac goi co lo hong: pillow, starlette/fastapi, python-multipart, urllib3, anyio,
+# certifi, idna). Xem deps/README.md.
+COPY upstream/pyproject.toml deps/uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 
 # --- PHASE 2/3 ANCHOR (python app) ------------------------------------------
@@ -112,6 +122,8 @@ COPY upstream/contracts ./contracts
 COPY upstream/services ./services
 COPY upstream/utils ./utils
 COPY upstream/scripts ./scripts
+# GEN-IMAGE PATCH (2026-12-13): manifest image_upscale khop voi node_modules cai tu deps/.
+COPY deps/image_upscale/package.json deps/image_upscale/package-lock.json ./scripts/image_upscale/
 
 # --- GEN-IMAGE PATCH (2026-12-09): english-locale.patch ---------------------
 # upstream sends OAI-Language/Accept-Language zh-CN, a zh-CN browser fingerprint and Chinese
