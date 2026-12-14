@@ -75,6 +75,22 @@ echo "$GH_TOKEN" | sudo docker --config /root/.docker-gen-image login ghcr.io -u
 unset GH_TOKEN
 ```
 
+Repo `notivn/gen-image-noti` và image của nó đã công khai từ 2026-12-14: không cần token nữa. Máy cài trước đó có thể bỏ
+token: xoá dòng `UPDATE_GITHUB_TOKEN` bằng `sudo gen-image config`, đăng xuất registry bằng
+`sudo docker --config /root/.docker-gen-image logout ghcr.io`, rồi **mới** thu hồi token trên GitHub (Settings → Developer
+settings → Personal access tokens). Thu hồi trước khi gỡ khỏi máy thì máy chủ gửi token hỏng, GitHub từ chối và trang Cập nhật báo lỗi. Token classic quyền `repo` đọc được **mọi** repo riêng tư của tài khoản tạo ra
+nó, nên đừng để nó nằm trên máy chủ khi không cần.
+
+## Lên bản 0.1.10 (2026-12-14)
+
+- Bấm **Cập nhật ngay**. Không cần thêm biến `.env`, không có migration.
+- Mã nguồn mở theo AGPL-3.0 (kèm điều khoản giữ logo noti.vn, xem `NOTICE`).
+- Email quản trị mặc định của gateway Gemini đổi thành `admin@example.com` (ứng dụng tự dùng email mới). Muốn giữ email khác: đặt `GEMINI_GATEWAY_ADMIN_EMAIL` trong `.env`.
+- Gateway ChatGPT nâng các thư viện có lỗ hổng bảo mật (Pillow 13, Starlette, python-multipart, urllib3, sharp 0.35...).
+- Có thể bỏ token GitHub (xem mục trên).
+- Quay về 0.1.9 an toàn.
+- Image: app (kèm worker), `-updater`, `-gateway-chatgpt`, `-gateway-gemini`, phiên bản 0.1.10.
+
 ## Lên bản 0.1.9 (2026-12-12)
 
 - Bấm **Cập nhật ngay**. Không cần thêm biến `.env`, không có migration.

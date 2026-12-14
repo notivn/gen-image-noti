@@ -1,0 +1,57 @@
+name: Báo lỗi / Bug report
+description: Ứng dụng chạy sai, lỗi giao diện, lỗi cài đặt hoặc cập nhật.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Đừng dán token, cookie, mật khẩu hay ảnh của khách hàng vào issue. Lỗi bảo mật: xem SECURITY.md.
+  - type: input
+    id: version
+    attributes:
+      label: Phiên bản
+      description: Xem ở Quản trị -> Cập nhật, ví dụ 0.1.10.
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: Chuyện gì xảy ra?
+      description: Bạn làm gì, mong đợi gì, và thực tế ra sao.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Các bước tái hiện
+      placeholder: |
+        1. Vào Tạo ảnh
+        2. Chọn ...
+        3. Bấm ...
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Thiết bị
+      multiple: true
+      options:
+        - Điện thoại
+        - Máy tính bảng
+        - Máy tính
+  - type: dropdown
+    id: gateway
+    attributes:
+      label: Liên quan tới
+      multiple: true
+      options:
+        - Gateway ChatGPT
+        - Gateway Gemini
+        - Cài đặt / cập nhật
+        - Không rõ
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log hoặc ảnh chụp màn hình
+      description: Đã che token, cookie, email, tên miền nội bộ.
+      render: text

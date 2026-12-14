@@ -1,0 +1,24 @@
+name: Đề xuất tính năng / Feature request
+description: Ý tưởng tính năng mới hoặc cải thiện.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Vấn đề bạn gặp
+      description: Bạn đang muốn làm gì mà ứng dụng chưa hỗ trợ tốt?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Đề xuất
+      description: Bạn hình dung nó hoạt động thế nào (trên điện thoại trước).
+    validations:
+      required: true
+  - type: checkboxes
+    id: pr
+    attributes:
+      label: Đóng góp
+      options:
+        - label: Tôi có thể tự làm pull request cho tính năng này

@@ -7,6 +7,10 @@ Web tự host tạo **ảnh feedback / ảnh UGC** cho sản phẩm bằng tài 
 - Thư viện, link chia sẻ có mật khẩu, kho nhân vật / ảnh nền / logo / prompt mẫu, xác thực 2 bước.
 - Cập nhật một chạm trên giao diện (Quản trị -> Cập nhật), có sao lưu và tự quay về bản cũ khi lỗi.
 
+> **English:** self-hosted web app (Next.js + Postgres, Docker) that turns product photos into feedback / UGC-style
+> images using your own ChatGPT and Gemini web accounts. Mobile-first UI in Vietnamese, one-command VPS install,
+> one-click updates. Licensed AGPL-3.0 with a logo attribution term, see [License](#giấy-phép).
+
 ## Cài đặt trên VPS
 
 Trỏ tên miền (bản ghi A) về VPS Ubuntu / Debian, rồi chạy:
@@ -46,6 +50,19 @@ pnpm lint && pnpm typecheck && pnpm test
 3. Tag kích hoạt [Docker images](.github/workflows/docker.yml): build image amd64 + arm64 lên
    `ghcr.io/notivn/gen-image-noti`, ký cosign, tạo GitHub Release. Các máy chủ đã cài thấy bản mới ở
    Quản trị -> Cập nhật.
+
+## Lưu ý sử dụng
+
+- Ứng dụng tạo ảnh qua **tài khoản web** ChatGPT và Gemini của chính bạn (gateway mã nguồn mở), **không phải API
+  chính thức**. Cách dùng này có thể trái điều khoản dịch vụ của OpenAI / Google; tài khoản có thể bị giới hạn hoặc
+  khóa. Chỉ dùng với tài khoản bạn sở hữu và tự chịu rủi ro.
+- Ảnh do AI tạo. Bạn tự chịu trách nhiệm dùng ảnh đúng pháp luật nơi bạn kinh doanh: không dùng làm đánh giá,
+  phản hồi khách hàng giả mạo hay quảng cáo gây hiểu lầm, tôn trọng quyền hình ảnh của người thật.
+- Phần mềm cung cấp "nguyên trạng", không bảo hành (xem [LICENSE](LICENSE)).
+
+## Đóng góp
+
+Xem [CONTRIBUTING.md](CONTRIBUTING.md). Lỗi bảo mật báo riêng theo [SECURITY.md](SECURITY.md).
 
 ## Giấy phép
 
