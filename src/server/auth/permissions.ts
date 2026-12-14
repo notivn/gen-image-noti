@@ -1,5 +1,4 @@
 // Role-based access control statements for Better Auth's admin plugin (roles admin / staff, product.md §2).
-// Ported from Ads-Agent-Simple src/server/auth/permissions.ts (v0.19.0) with this app's resources.
 import { createAccessControl } from "better-auth/plugins/access"
 import { adminAc, defaultStatements } from "better-auth/plugins/admin/access"
 

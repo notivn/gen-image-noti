@@ -20,7 +20,7 @@ export function RelativeTime({
   refreshMs = 60_000,
   className,
 }: RelativeTimeProps) {
-  // ADS-AGENT: one shared timer per interval for every RelativeTime / approval card (src/hooks/use-now.ts)
+  // One shared timer per interval for every RelativeTime (src/hooks/use-now.ts)
   const subscribe = subscribeClock(refreshMs)
   // Snapshot = current minute bucket so the text refreshes without setState-in-effect.
   const tick = React.useSyncExternalStore(

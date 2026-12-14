@@ -1,6 +1,6 @@
 "use client"
 
-// Compact form layout (Ads Agent, owner request 2026-11-10 "tối ưu không gian hiển thị"): short fields share a row on
+// Compact form layout (owner request "tối ưu không gian hiển thị"): short fields share a row on
 // wide screens instead of one field per full-width row, switches are compact tiles (2 per row on wide cards), help text
 // is one size smaller. Every pattern collapses to a single column on phones. Container queries (not viewport): the
 // same card is narrow next to the guide panel and wide without it.

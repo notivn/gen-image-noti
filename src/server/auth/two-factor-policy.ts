@@ -1,5 +1,5 @@
 // 2FA enforcement policy from app_settings (framework-free: used by pages, actions, Better Auth hooks, CLI).
-// Ported from Ads-Agent-Simple (v0.19.0). 2FA is OPTIONAL by default - recommended for admins (they manage the AI
+// 2FA is OPTIONAL by default - recommended for admins (they manage the AI
 // accounts), never forced unless a stored setting turns it on:
 //   require_2fa_admin - admins must enroll 2FA (default OFF; a stored value is honoured, including an older `false`)
 //   require_2fa_all   - every user must enroll 2FA (default OFF; implies admins)

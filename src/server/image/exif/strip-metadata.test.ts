@@ -1,5 +1,4 @@
-// Ported from giapducthang/topskill test/library/image-tool.test.ts@b958cc7
-// (sections 1-1c: real tests of the metadata stripper on hand-built JPEG/PNG).
+// Real tests of the metadata stripper on hand-built JPEG/PNG.
 
 import { describe, it, expect } from "vitest"
 import { detectImageFormat, stripImageMetadata } from "./strip-metadata"

@@ -1,7 +1,7 @@
 // Value sets of the text + CHECK columns (one source for the schema, zod schemas and services). Client-safe: no
 // imports. Adding a value = add it here + generate a migration (the CHECK constraint changes).
 
-/** pg_advisory_lock id of scripts/migrate.ts (Ads Agent uses 7272801 - never the same lock) */
+/** pg_advisory_lock id of scripts/migrate.ts */
 export const MIGRATION_LOCK_ID = 7373801
 
 export const AI_PROVIDERS = ["chatgpt", "gemini"] as const

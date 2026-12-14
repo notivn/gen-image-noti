@@ -1,5 +1,4 @@
 // Single pg Pool + Drizzle instance (cached on globalThis for Next dev HMR), shared by web, worker and scripts.
-// Ported from Ads-Agent-Simple src/server/db/index.ts (v0.19.0, 9b85898) without the advisory-lock pool.
 // No `next/*`, no `server-only`: the worker bundle imports this module.
 import { sql } from "drizzle-orm"
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres"

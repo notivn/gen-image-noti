@@ -1,5 +1,4 @@
-// Ported from giapducthang/topskill src/lib/tools/camera-profiles.ts@b958cc7 (pure: no DOM,
-// no Node API). Project changes are marked "GEN-IMAGE:".
+// Pure module (no DOM, no Node API). Project changes are marked "GEN-IMAGE:".
 
 /**
  * BỘ HỒ SƠ MÁY ẢNH / ĐIỆN THOẠI cho tính năng "thay metadata giả" (09/2026).
@@ -1185,7 +1184,7 @@ export type TakenAtOptions = {
   now?: Date | number
   /**
    * Độ lệch múi giờ (phút) mà khung giờ 7h-21h áp vào. Mặc định: múi giờ của
-   * tiến trình tại thời điểm `now` (hành vi topskill).
+   * tiến trình tại thời điểm `now`.
    */
   utcOffsetMinutes?: number
 }
@@ -1204,7 +1203,7 @@ const FUTURE_GUARD_MS = 10 * 60 * 1000
  *  - Tính bằng giờ UTC + offset nên không phụ thuộc TZ của tiến trình (worker
  *    chạy UTC, ảnh phải mang giờ VN).
  *  - Mốc gốc rơi vào tương lai (hôm nay, giờ chưa tới) thì lùi 1 ngày: ảnh
- *    "chụp" sau thời điểm tạo là điểm lệch dễ thấy. Topskill để lọt ca này.
+ *    "chụp" sau thời điểm tạo là điểm lệch dễ thấy.
  *  - Cùng một seed => cùng mốc gốc và cùng bước nhảy `g` (3-22 giây), nên ảnh
  *    thứ `sequence` = gốc + sequence * g: cả lô dùng chung seed thì KHÔNG BAO
  *    GIỜ trùng giây và tăng dần theo thứ tự.

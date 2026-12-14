@@ -14,7 +14,7 @@ gemini-webapi==2.1.1
 curl-cffi==0.16.2
 #
 # GEN-IMAGE PATCH (2026-12-09): ghim CHINH XAC moi goi (quy tac pin cua
-# gen-image-noti) - topskill de `>=` cho cac goi duoi. Ban chon = ban moi nhat
+# gen-image-noti) - ma goc de `>=` cho cac goi duoi. Ban chon = ban moi nhat
 # da phat hanh >= 3 ngay (uv --exclude-newer). Cay phu thuoc day du + hash nam
 # trong requirements.lock (Dockerfile cai tu lock bang --require-hashes); file
 # nay la DAU VAO de sinh lai lock, xem UPSTREAM.md muc "Nang phien ban goi".

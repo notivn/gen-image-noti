@@ -1,6 +1,6 @@
 "use client"
 
-// ADS-AGENT (not vendored): entity names for the top-bar breadcrumb of detail pages. The AppShell lives in the
+// Not vendored: entity names for the top-bar breadcrumb of detail pages. The AppShell lives in the
 // dashboard layout and only knows the pathname, so `/team/agents/<uuid>` would read "Chi tiết". A page renders
 // <BreadcrumbLabel label={agent.name} /> (a Server Component may render it: the label is a plain prop) and the
 // AutoBreadcrumb shows that name for the current path instead. The label is registered in a layout effect, so client

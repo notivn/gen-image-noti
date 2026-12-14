@@ -1,5 +1,4 @@
 // DEV/TEST ONLY - the end-to-end environment of Playwright (tests/e2e). Never deployed.
-// Adapted from Ads-Agent-Simple scripts/e2e-env.mjs (v0.19.0) without the ad-platform / LLM / Telegram / Zalo mocks.
 //
 //   node scripts/e2e-env.mjs          # started by playwright.config.ts as its webServer; also runnable by hand
 //

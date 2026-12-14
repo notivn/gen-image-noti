@@ -144,7 +144,7 @@ export interface DataTableProps<TData extends RowData> {
   /** client mode: rows per page (omit = no pagination) */
   pageSize?: number
   /**
-   * ADS-AGENT: client mode - go back to page 1 whenever `data` changes (default true). Pass false for lists whose
+   * Client mode - go back to page 1 whenever `data` changes (default true). Pass false for lists whose
    * rows are toggled in place and refetched (e.g. "Cho phép dùng" switches): the current page is kept, clamped to the
    * last page if the list shrank.
    */
@@ -179,7 +179,7 @@ export interface DataTableProps<TData extends RowData> {
   ariaLabel?: string
   /** below ~768px of TABLE width (container query, so a collapsed/open sidebar counts): render rows as cards instead of the scrolling table */
   renderMobileCard?: (row: TData) => React.ReactNode
-  /** ADS-AGENT: accessible name of a row's selection checkbox (table + card), e.g. "Chọn đội A"; default "Chọn dòng" */
+  /** Accessible name of a row's selection checkbox (table + card), e.g. "Chọn đội A"; default "Chọn dòng" */
   selectRowLabel?: (row: TData) => string
   /** sticky header inside the scroll container */
   stickyHeader?: boolean

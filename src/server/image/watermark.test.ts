@@ -1,6 +1,5 @@
 // Real tests for the Gemini visible-watermark layer: product code path
 // (removeGeminiWatermarks -> sharp -> worker thread -> vendor library), no mocks.
-// Ported from giapducthang/topskill test/lib/watermark-remover.test.ts@b958cc7.
 //
 // The GROUND-TRUTH test stamps the watermark ourselves with the vendor's own
 // embedded alpha map (watermarked = a*255 + (1-a)*original) at the position
@@ -113,7 +112,7 @@ describe("removeGeminiWatermarks", () => {
     expect(outcome?.tier).toBeTruthy()
 
     const diff = regionDiff(await toRaw(outcome!.buffer), base)
-    // topskill measured max 3, mean 0.53 (rounding + clamping).
+    // Measured: max 3, mean 0.53 (rounding + clamping).
     expect(diff.max).toBeLessThanOrEqual(8)
     expect(diff.mean).toBeLessThan(2)
   }, 60_000)

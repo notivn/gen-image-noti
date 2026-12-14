@@ -1,4 +1,4 @@
-// Adapted from Ads-Agent-Simple drizzle.config.ts. pg-boss lives in schema "pgboss" (kept out of drizzle-kit).
+// pg-boss lives in schema "pgboss" (kept out of drizzle-kit).
 import { defineConfig } from "drizzle-kit"
 
 export default defineConfig({

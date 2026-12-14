@@ -2,7 +2,7 @@
 // Not a security boundary - pages/actions/routes re-check with requireUser()/requireUserForAction().
 // The matcher excludes every /api route (each one answers 401/403 itself instead of a redirect), the public auth
 // pages, the public share-link pages /s/<token> (+ their image route: they decide access themselves on every request,
-// .agents/references/share-links.md), Next internals and static files. Adapted from Ads-Agent-Simple src/proxy.ts (v0.19.0, 9b85898).
+// .agents/references/share-links.md), Next internals and static files.
 import { getSessionCookie } from "better-auth/cookies"
 import { NextResponse, type NextRequest } from "next/server"
 

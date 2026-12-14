@@ -1,9 +1,9 @@
-# Vendored UI from Ads-Agent-Simple
+# Vendored UI (noti.vn design system)
 
-Source: `notivn/Ads-Agent-Simple` · **v0.19.0** · commit **`9b85898`** · copied 2026-12-09 (Giai đoạn 0, foundation).
+Source: the noti.vn design system shared by the author's other noti.vn apps · copied 2026-12-09 (Giai đoạn 0, foundation).
 Rule: the vendored code is the source of truth for the noti.vn look (`.agents/references/noti-design-system.md`).
 Do not redraw; prefer changing the call site. A forced change to a vendored file is marked `// GEN-IMAGE: reason`
-in the code and listed below. Files not listed here are byte-identical to the source at `9b85898`.
+in the code and listed below. Files not listed here are byte-identical to the source.
 
 ## Design system, layout, theme (verbatim)
 
@@ -13,7 +13,7 @@ in the code and listed below. Files not listed here are byte-identical to the so
 | `src/app/layout.tsx` | GEN-IMAGE: renders `AppToaster` (`src/components/app/app-toaster.tsx`) instead of `<Toaster position="bottom-center" />`. |
 | `src/app/error.tsx`, `src/app/global-error.tsx`, `src/app/not-found.tsx` | verbatim; text comes from `src/lib/i18n/vi/common.ts` (product name "Gen Image by noti.vn") |
 | `src/components/theme-provider.tsx` | verbatim |
-| `src/components/ui/*.tsx` (43 files) | verbatim (Ads Agent density changes of `card`, `field`, `select` included) |
+| `src/components/ui/*.tsx` (43 files) | verbatim (compact density of `card`, `field`, `select` included) |
 | `src/hooks/use-mobile.ts` | verbatim |
 | `public/brand/*.png` | verbatim (noti.vn logo, favicon) |
 | `components.json`, `.prettierrc`, `.gitattributes`, `postcss.config.mjs` | verbatim |
@@ -39,18 +39,18 @@ Removed on purpose: `src/components/ui/chart.tsx` (needs `recharts`, no chart in
 | `breadcrumb-label.tsx` | GEN-IMAGE: `BreadcrumbReplace` + `replacedTrailKey` to replace the whole trail. |
 | `app-toaster.tsx` | GEN-IMAGE (new file): toasts at the top on phones (< 768px) so they never cover the bottom nav or sticky save bars; bottom-center on larger screens. |
 | `panel.tsx` | GEN-IMAGE (new file): `Panel` / `PanelHeader` / `PanelRow` / `Inspector` - the Tạo ảnh card language (header strip, slot rows, sticky inspector with the action bar) shared by every dashboard page. |
-| `brand-logo.tsx`, `page-header.tsx`, `select-all-row.tsx`, `tone-badge.tsx` | comments only (no em dash, no Ads Agent wording). |
+| `brand-logo.tsx`, `page-header.tsx`, `select-all-row.tsx`, `tone-badge.tsx` | comments only (no em dash, no wording of the source app). |
 
-Not vendored (Ads Agent features absent here): `legal-links`, `kpi-card`, `feedback-button`, `page-guide`,
+Not vendored (features of the source app absent here): `legal-links`, `kpi-card`, `feedback-button`, `page-guide`,
 `guide-state`, `filter-bar`, `notices`, `stop-all`, live approvals, chat / agent widgets.
 
-## Other files ported from the same commit
+## Other files ported from the same source
 
 | Our path | Change |
 |---|---|
 | `src/hooks/use-now.ts` | comments only |
-| `src/app/(auth)/**` | Telegram login, onboarding redirect and Ads wording removed; `backup-codes.tsx` GEN-IMAGE: download name `gen-image-ma-du-phong.txt` |
+| `src/app/(auth)/**` | Telegram login, onboarding redirect and wording of the source app removed; `backup-codes.tsx` GEN-IMAGE: download name `gen-image-ma-du-phong.txt` |
 | `src/app/(dashboard)/account/*` | Zalo links and notification preferences cards removed; activity labels from `account.activity.actions` |
 | `src/app/(dashboard)/settings/users/*` | moved from `/users`; no Telegram / Zalo / approvals / sessions sheet / delete |
 | `src/lib/format-ip.ts` (+ test), `src/lib/update-types.ts`, `src/lib/version.ts` | verbatim / comments; `APP_VERSION` from `package.json` |
-| `eslint.config.mjs`, `next.config.ts`, `vitest.config.ts`, `playwright.config.ts`, `scripts/e2e-env.mjs`, `docker-compose.dev.yml`, `drizzle.config.ts` | adapted (import boundaries of AGENTS.md rule 7, DB names `gen_image_test` / `gen_image_e2e`, port 3100 / e2e 3290, no Ads mocks) |
+| `eslint.config.mjs`, `next.config.ts`, `vitest.config.ts`, `playwright.config.ts`, `scripts/e2e-env.mjs`, `docker-compose.dev.yml`, `drizzle.config.ts` | adapted (import boundaries of AGENTS.md rule 7, DB names `gen_image_test` / `gen_image_e2e`, port 3100 / e2e 3290, no mocks of the source app's integrations) |

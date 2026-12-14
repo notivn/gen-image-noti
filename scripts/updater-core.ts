@@ -1,7 +1,6 @@
 // Updater (pure logic): semver, .env editing, redaction, log buffer, compose-ps parsing, health decision, drain state,
 // image names, signature identity, backup pruning. No DB, no docker, no process.env: testable without I/O.
-// Ported from Ads-Agent-Simple scripts/updater-core.ts (v0.19.0, 9b85898), trimmed for Gen Image: release mode only
-// (no source build), the two AI gateways (chatgpt-gateway / gemini-gateway compose profiles) instead of ai-*,
+// Release mode only (no source build); the two AI gateways are the chatgpt-gateway / gemini-gateway compose profiles;
 // drain = "no new image generation" + wait for running items. Design: .agents/references/update-system.md.
 // Self-contained on purpose (no `@/` imports): the updater bundle must keep working whatever the app looks like.
 import {

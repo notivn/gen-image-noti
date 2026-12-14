@@ -1,7 +1,7 @@
 """GEN-IMAGE PATCH (2026-12-09): doc + kiem anh tham chieu cho POST /v1/images/edits.
 
-File MOI cua gen-image-noti (khong co trong topskill). Tach khoi main.py de patch
-vao ma topskill giu nho, sync lai tu topskill de hon.
+File MOI cua gen-image-noti (khong co trong ma goc). Tach khoi main.py de patch
+vao ma goc giu nho.
 
 Quy tac:
 - Nhan field `image` va `image[]` (1..3 file), moi file <= 10 MB.

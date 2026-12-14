@@ -4,7 +4,7 @@
 // brand button ("Cập nhật lên vX" when a newer release is known, otherwise "Kiểm tra ngay").
 // Tạo ảnh layout: progress across the top while an update runs; Phiên bản + ghi chú | Lịch sử (xl) in the middle;
 // a sticky "Bộ cập nhật" inspector on the right (lg+). Phones: one column in that order.
-// Adapted from Ads-Agent-Simple src/components/settings/updates-view.tsx (v0.19.0); server actions arrive as props.
+// Server actions arrive as props.
 import * as React from "react"
 import { RefreshIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"

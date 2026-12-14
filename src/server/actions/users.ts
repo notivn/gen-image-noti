@@ -1,6 +1,5 @@
 "use server"
 // Admin-only user management actions. Thin: requireUserForAction({role:"admin"}) -> zod -> service.
-// Ported from Ads-Agent-Simple src/server/actions/users.ts (v0.19.0) without Telegram/Zalo/governance/delete.
 import { revalidatePath } from "next/cache"
 
 import { fail, ok, type ActionResult } from "@/lib/action-result"

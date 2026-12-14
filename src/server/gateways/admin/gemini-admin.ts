@@ -1,9 +1,9 @@
-// Admin client of the Gemini gateway (gateway/gemini, from giapducthang/topskill b958cc7 gateway/ + GEN-IMAGE patches):
+// Admin client of the Gemini gateway (gateway/gemini, with GEN-IMAGE patches):
 // one gateway holds MANY Google accounts, each added by pasting its cookies (POST /admin/api/gemini-accounts, see
 // .agents/references/gateway-gemini.md). The app keeps only the account id ("gacc_" + 24 hex) as ai_accounts.gateway_ref.
-// Ported from topskill src/server/gemini-gateway-admin.ts: silent admin login with GEMINI_GATEWAY_ADMIN_EMAIL/PASSWORD
+// Silent admin login with GEMINI_GATEWAY_ADMIN_EMAIL/PASSWORD
 // (POST /admin/api/login -> {token}, header x-admin-token) and ALWAYS logout in `finally` (sessions live in gateway RAM).
-// Every value the gateway returns is coerced to a primitive before leaving this module (topskill: `last_sync` being an
+// Every value the gateway returns is coerced to a primitive before leaving this module (a `last_sync` being an
 // object once broke the admin page). Pasted cookies are sent once and never returned, logged or stored.
 // Framework-free.
 import { aiAccounts as t } from "@/lib/i18n/vi/ai-accounts"

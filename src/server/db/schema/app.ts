@@ -1,5 +1,4 @@
 // App-wide settings, the human activity log and system update requests (architecture.md §4, update-system.md §3).
-// app_settings / system_update_requests: shape of Ads-Agent-Simple src/server/db/schema/app.ts (v0.19.0).
 import { sql } from "drizzle-orm"
 import {
   check,

@@ -2,8 +2,7 @@
 
 // Users list (admin): desktop table + phone cards inside a Panel, a summary panel (counts, roles) on the right from
 // xl, row menu, and the per-row dialogs.
-// Ported from Ads-Agent-Simple src/app/(dashboard)/users/users-table.tsx (v0.19.0), trimmed to this app's scope:
-// change role, reset password, reset 2FA, ban / unban (no Telegram, Zalo, approvals, sessions sheet, delete).
+// Scope: change role, reset password, reset 2FA, ban / unban (no Telegram, Zalo, approvals, sessions sheet, delete).
 import * as React from "react"
 import {
   Key01Icon,

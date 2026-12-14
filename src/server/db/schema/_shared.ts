@@ -1,4 +1,4 @@
-// Column helpers shared by the schema files (copied from Ads-Agent-Simple src/server/db/schema/_shared.ts, v0.19.0).
+// Column helpers shared by the schema files.
 import { type SQL, sql } from "drizzle-orm"
 import { type AnyPgColumn, timestamp, uuid } from "drizzle-orm/pg-core"
 

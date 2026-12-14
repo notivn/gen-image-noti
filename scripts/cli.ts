@@ -4,7 +4,6 @@
 //   reset-password <email>   new temporary password, sign out everywhere, force a change at the next sign-in
 //   update-status            last update requests + updater heartbeat (what /settings/updates shows)
 //   version                  print the version of this build
-// reset-password adapted from Ads-Agent-Simple scripts/cli.ts (v0.19.0) without Telegram/Zalo.
 import { hashPassword } from "better-auth/crypto"
 import { and, desc, eq, like, sql } from "drizzle-orm"
 

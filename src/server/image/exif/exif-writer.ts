@@ -1,5 +1,4 @@
-// Ported from giapducthang/topskill src/lib/tools/exif-writer.ts@b958cc7 (pure: no DOM,
-// no Node API). Project changes are marked "GEN-IMAGE:".
+// Pure module (no DOM, no Node API). Project changes are marked "GEN-IMAGE:".
 
 /**
  * GHI KHỐI EXIF VÀO ẢNH - chiều ngược lại của `strip-metadata.ts` (09/2026).
@@ -15,7 +14,7 @@
  *
  * THỨ TỰ TRONG DÂY CHUYỀN LÀ BẤT BIẾN: hàm ở đây phải chạy SAU bước encode JPEG
  * (GEN-IMAGE: sharp `.jpeg()` trong `src/server/image/pipeline.ts`, thay cho
- * `canvas.toBlob` của topskill). Encode mã hóa lại pixel nên xóa sạch mọi metadata - ghi EXIF trước khi nén
+ * `canvas.toBlob` trên trình duyệt). Encode mã hóa lại pixel nên xóa sạch mọi metadata - ghi EXIF trước khi nén
  * là ghi xong rồi mất, mà ảnh vẫn ra bình thường nên không có gì báo lỗi. Cùng
  * họ với bất biến "gỡ watermark phải trước khi nén", có test so vị trí trong mã
  * nguồn khóa lại.
@@ -60,7 +59,7 @@ export type ExifValues = {
    * GEN-IMAGE: độ lệch múi giờ (phút, VN = 420). Có thì ngày giờ ghi theo giờ
    * địa phương của múi đó (không phụ thuộc TZ của tiến trình) và ghi thêm
    * OffsetTime / OffsetTimeOriginal / OffsetTimeDigitized như điện thoại thật.
-   * Bỏ trống: giữ hành vi topskill (giờ địa phương của tiến trình, không ghi offset).
+   * Bỏ trống: dùng giờ địa phương của tiến trình, không ghi offset.
    */
   utcOffsetMinutes?: number
   /** Tốc độ màn trập, ví dụ 1/250 giây là [1, 250]. */
@@ -278,7 +277,7 @@ function writeIfd(
 
 /**
  * "YYYY:MM:DD HH:MM:SS" - đúng khuôn EXIF. Không có offset thì dùng GIỜ ĐỊA
- * PHƯƠNG của tiến trình (topskill); có offset thì dùng giờ của múi đó
+ * PHƯƠNG của tiến trình; có offset thì dùng giờ của múi đó
  * (GEN-IMAGE).
  */
 export function exifDateString(d: Date, utcOffsetMinutes?: number): string {

@@ -1,4 +1,3 @@
-// Ported from Ads MCP Simple v1.1.11 src/lib/text-safety.ts (v0.3.0 direct platform connections).
 // Text-safety helpers shared by input schemas (reject) and outputs (strip). Control characters and bidi overrides /
 // isolates can spoof how a name reads in the UI, in logs and in AI clients (e.g. "abc" + U+202E + "gpj.exe"). Pure: usable
 // from client components, schemas, services and the MCP layer.

@@ -2,8 +2,7 @@
 // Framework-free (no `next/*`, no `server-only`): runs in the worker (update-check job) - the web never talks to
 // GitHub and never holds UPDATE_GITHUB_TOKEN. Also the internal keys the updater writes (updater_heartbeat,
 // update_drain, worker_drained) are read here.
-// Ported from Ads-Agent-Simple src/server/updates/check.ts (v0.19.0, 9b85898): release mode only, results stored in
-// the single typed `update_state` setting of this project.
+// Release mode only; results are stored in the single typed `update_state` setting.
 import { eq, inArray } from "drizzle-orm"
 import { z } from "zod"
 

@@ -1,5 +1,5 @@
 // Navigation config + pure helpers (no React, no icon imports - icons live in components/app/nav-icons.ts so tests
-// stay light). Adapted from Ads-Agent-Simple src/lib/nav.ts (v0.19.0, 9b85898) for this app's menu (product.md §3):
+// stay light). This app's menu (product.md §3):
 // Tổng quan, Tạo ảnh, Thư viện, Link chia sẻ, Kho, Hướng dẫn + "Quản trị" (admins only): Tài khoản AI, Prompt mẫu, Xử lý ảnh,
 // Người dùng, Cập nhật.
 

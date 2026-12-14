@@ -16,7 +16,7 @@
 # Release repo notivn/gen-image-noti -> APP_IMAGE=ghcr.io/notivn/gen-image-noti (both written to .env by install.sh;
 # no default here so a fork / own registry never pulls the wrong images by accident).
 # Optional profile variables use `${VAR:-}`, never `${VAR:?}` (compose interpolates the whole file before filtering
-# profiles). Adapted from Ads-Agent-Simple docker-compose.yml (v0.19.0) + docker-compose.gateways.yml of this repo.
+# profiles). Gateway services follow docker-compose.gateways.yml of this repo.
 name: gen-image
 
 x-env-runtime:
@@ -31,7 +31,7 @@ x-env-runtime:
   CHATGPT_GATEWAY_AUTH_KEY: "${CHATGPT_GATEWAY_AUTH_KEY:-}"
   GEMINI_GATEWAYS: "${GEMINI_GATEWAYS:-gemini-1=http://gemini-gateway:22222}"
   GEMINI_GATEWAY_API_KEY: "${GEMINI_GATEWAY_API_KEY:-}"
-  GEMINI_GATEWAY_ADMIN_EMAIL: "${GEMINI_GATEWAY_ADMIN_EMAIL:-admin@noti.vn}"
+  GEMINI_GATEWAY_ADMIN_EMAIL: "${GEMINI_GATEWAY_ADMIN_EMAIL:-admin@example.com}"
   GEMINI_GATEWAY_ADMIN_PASSWORD: "${GEMINI_GATEWAY_ADMIN_PASSWORD:-}"
   GEMINI_GATEWAY_PUBLIC_URL: "${GEMINI_GATEWAY_PUBLIC_URL:-https://${APP_DOMAIN:-localhost}}"
   RAIW_GATEWAY_URL: "${RAIW_GATEWAY_URL:-http://raiw-gateway:8000}"
@@ -209,7 +209,7 @@ services:
     image: "${APP_IMAGE:-}-gateway-gemini:${APP_VERSION:-}"
     environment:
       TZ: "${APP_TIMEZONE:-Asia/Ho_Chi_Minh}"
-      ADMIN_EMAIL: "${GEMINI_GATEWAY_ADMIN_EMAIL:-admin@noti.vn}"
+      ADMIN_EMAIL: "${GEMINI_GATEWAY_ADMIN_EMAIL:-admin@example.com}"
       ADMIN_PASSWORD: "${GEMINI_GATEWAY_ADMIN_PASSWORD:-}"
       API_KEYS: "${GEMINI_GATEWAY_API_KEY:-}"
       DEFAULT_MODEL: "${GEMINI_GATEWAY_DEFAULT_MODEL:-gemini-flash}"
@@ -336,7 +336,7 @@ services:
   # Needs CADDY_SITE_SCHEME=http://, CADDY_CLIENT_IP=tunnel and 80/443 bound to 127.0.0.1 (Caddyfile header).
   # TUNNEL_TOKEN = the right to run the tunnel: only passed here, never logged; leaked -> Rotate it in Cloudflare.
   # Never --loglevel debug (logs request headers). The updater does not touch this service.
-  # Image pin from Ads-Agent-Simple docker-compose.yml (cloudflared 2026.10.3).
+  # Image pinned by digest (cloudflared 2026.10.3).
   cloudflared:
     image: cloudflare/cloudflared:2026.10.3@sha256:faa8e0a1475f137c910be6025f43c8e4092fdd35461b31e19fd1390657a1ff39
     profiles: ["tunnel"]

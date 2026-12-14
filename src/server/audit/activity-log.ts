@@ -1,7 +1,6 @@
 // Web helper for activity_log: fills the client IP + user agent of the current request (Next `headers()`) and
 // writes through `logActivity` (./activity.ts). Write it INSIDE the same transaction as the business change.
 // Server-only (imports next/headers) - worker / CLI code uses ./activity.ts directly.
-// Ported from Ads-Agent-Simple src/server/audit/activity-log.ts (v0.19.0, 9b85898).
 import "server-only"
 import { headers } from "next/headers"
 

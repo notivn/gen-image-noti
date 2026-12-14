@@ -2,7 +2,6 @@
 // First-run /setup: create the first admin (SETUP_TOKEN + empty DB), sign in, then the client navigates to `data.next`:
 // the overview page "/". 2FA is optional (recommended on /account); only when the policy already requires 2FA for
 // admins (or a settings read failing closed) does the admin enroll first (/security/enable-2fa).
-// Ported from Ads-Agent-Simple src/server/actions/setup.ts (v0.19.0).
 // L6: attempts that reach the SETUP_TOKEN check are throttled per client IP (10 / 15 min, stored in DB).
 import { headers } from "next/headers"
 

@@ -1,7 +1,6 @@
 // Version badge for the sidebar / user menus / update banner: running version for everyone; for admins the latest
 // release known from the update-check job, the first lines of its notes and whether the banner was dismissed
 // ("Để sau" cookie, per version). Reads the cached `update_state` setting only: never calls GitHub.
-// Shape and rules ported from Ads-Agent-Simple src/server/updates/service.ts getVersionBadge (v0.19.0).
 import "server-only"
 
 import { cookies } from "next/headers"

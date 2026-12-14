@@ -1,5 +1,5 @@
 // Contract for background jobs run by scripts/worker.ts (pg-boss). Framework-agnostic: job modules must not import
-// "next/*" or "server-only" (they are bundled into dist/worker.mjs). Ported from Ads-Agent-Simple (v0.19.0).
+// "next/*" or "server-only" (they are bundled into dist/worker.mjs).
 import type { JobName } from "./names"
 
 export interface JobContext {

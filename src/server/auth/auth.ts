@@ -1,5 +1,5 @@
-// Better Auth core configuration. Ported from Ads-Agent-Simple src/server/auth/auth.ts (v0.19.0, 9b85898) without the
-// Telegram login plugin and the telegram/zalo user fields. Schema-affecting options live here (they must match
+// Better Auth core configuration (no Telegram login plugin, no telegram/zalo user fields).
+// Schema-affecting options live here (they must match
 // src/server/db/schema/auth.ts); hooks, activity logging and lockout are wired through ./hooks.ts.
 import { betterAuth } from "better-auth"
 import { drizzleAdapter } from "@better-auth/drizzle-adapter"

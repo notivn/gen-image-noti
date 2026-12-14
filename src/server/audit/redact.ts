@@ -1,5 +1,5 @@
 // Remove secrets before anything is logged (DB logs, stdout, error messages).
-// Ported from Ads-Agent-Simple src/server/audit/redact.ts (v0.19.0, 9b85898), trimmed to the secrets this app can
+// Covers the secrets this app can
 // meet: gateway keys, ChatGPT access tokens (JWT) and session cookie, Gemini web cookies (__Secure-1PSID...),
 // GitHub tokens (UPDATE_GITHUB_TOKEN), passwords, URL userinfo. No `next/*`: the worker bundle imports this module.
 

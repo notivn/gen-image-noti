@@ -1,22 +1,16 @@
-# Gemini gateway - nguồn vendor và patch
+# Gemini gateway - nguồn gốc và patch
 
 ## Nguồn
 
 | | |
 |---|---|
-| Repo gốc | `giapducthang/gemini-api` (private) |
-| Repo vendor trực tiếp | `giapducthang/topskill` (private), thư mục `gateway/` |
-| Commit topskill | `b958cc7` (2026-12-09) |
-| Ngày vendor vào gen-image-noti | 2026-12-09 |
+| Mã gốc | Gateway FastAPI do tác giả gen-image-noti viết trước đó, đưa vào repo này ngày 2026-12-09 và từ đó duy trì trực tiếp tại đây |
 | Thư viện lõi | `gemini-webapi==2.1.1` (HanaokaYuzu, AGPL-3.0) |
-| Giấy phép | AGPL-3.0 (`LICENSE`, chép từ `yukkcat/chatgpt2api` vì topskill `gateway/` không kèm) |
-
-Đã chép: `app/`, `Dockerfile`, `requirements.txt`, `.env.example`, `.dockerignore`.
-Không chép: `test_client.py`, `DEPLOY.md`, `README.md` (phần Caddy riêng), `.env.production.example`.
+| Giấy phép | AGPL-3.0 (`LICENSE`) |
 
 ## Danh sách GEN-IMAGE PATCH
 
-Mỗi chỗ sửa mã topskill có comment `# GEN-IMAGE PATCH (YYYY-MM-DD): lý do`.
+Mỗi chỗ sửa so với mã gốc có comment `# GEN-IMAGE PATCH (YYYY-MM-DD): lý do`.
 Tìm nhanh: `grep -rn "GEN-IMAGE PATCH" app Dockerfile requirements.txt .env.example .dockerignore`.
 
 | # | File | Tóm tắt |
@@ -46,7 +40,7 @@ Tìm nhanh: `grep -rn "GEN-IMAGE PATCH" app Dockerfile requirements.txt .env.exa
 | 23 | `app/accounts.py`, `app/providers/gemini.py` | Giữ CẢ BỘ cookie google.com đã dán (Google không còn nhận riêng 1PSID + 1PSIDTS từ ~2026-11-19), lưu theo tài khoản, đưa vào client thành jar đúng tên miền (`OSID`, `__Secure-OSID` ở `gemini.google.com`) (2026-12-11) |
 | 24 | `app/config.py` | `edit_max_images` 3 -> 8 (Ghép UGC nhiều sản phẩm: tối đa 6 sản phẩm + nhân vật + ảnh nền), đổi bằng `GEMINI_EDIT_MAX_IMAGES` (1-10) (2026-12-12) |
 
-File mới của gen-image-noti (không có ở topskill): `app/edits.py`, `app/accounts.py`, `app/log_redact.py`,
+File mới của gen-image-noti (không có trong mã gốc): `app/edits.py`, `app/accounts.py`, `app/log_redact.py`,
 `app/webapi_patches.py`, `tests/`,
 `requirements.lock`, `requirements-dev.txt`, `requirements-dev.lock`, `README.md`, `LICENSE`, `NOTICE`,
 `UPSTREAM.md`.
@@ -101,16 +95,6 @@ Kết quả `200`: `{"created": <unix>, "data": [{"b64_json": "<base64 thuần>"
 
 `detail` của lỗi là câu tiếng Việt.
 
-## Sync bản mới từ topskill
-
-1. Clone topskill vào scratchpad (không clone vào repo này), ghi commit mới.
-2. Thay **cả** `app/` bằng `gateway/app/` mới (giữ lại `app/edits.py`, `app/accounts.py` của ta).
-3. Áp lại từng patch trong bảng trên (tìm comment `GEN-IMAGE PATCH` trong bản cũ bằng git diff).
-4. So `gateway/requirements.txt`, `Dockerfile`, `.env.example` của topskill với bản này, mang thay
-   đổi của họ sang (giữ pin chính xác + lock).
-5. Cập nhật bảng "Nguồn" (commit, ngày) và danh sách patch ở đây.
-6. `docker build --target test .` phải xanh.
-
 ## Nâng phiên bản gói
 
 Sửa pin trong `requirements.txt` / `requirements-dev.txt` (bản đã phát hành >= 3 ngày), rồi sinh lại lock
@@ -129,9 +113,9 @@ MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W 2>/dev/null || pwd):/w" -w /w py
 docker build --target test .
 ```
 
-## Giữ nguyên từ topskill (không đổi)
+## Giữ nguyên từ mã gốc (không đổi)
 
-Python `3.12.15-slim` (tổ hợp đã chạy ở topskill với gemini-webapi 2.1.1), tiền tố
+Python `3.12.15-slim` (tổ hợp đã chạy ổn định với gemini-webapi 2.1.1), tiền tố
 `Generate an image. `, chỉ lấy `generated_images`, `image.save()` không đuôi + `full_size` mặc định,
 `_size_hint`, `GEMINI_WATCHDOG_TIMEOUT=120`, `REQUEST_TIMEOUT=300`, ánh xạ lỗi `to_http_error`
 (trừ patch 5), WebUI `/admin`, API extension, đồng bộ cookie PostgreSQL (tắt ở dự án này).

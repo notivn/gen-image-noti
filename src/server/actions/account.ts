@@ -1,6 +1,5 @@
 "use server"
 // Self-service account actions (/account, forced /security/* steps).
-// Ported from Ads-Agent-Simple src/server/actions/account.ts (v0.19.0) without the Telegram security alert.
 // Better Auth endpoints are called server-side with the request headers; activity_log for 2FA enable / backup codes
 // and password events are written by the Better Auth hooks (src/server/auth/hooks.ts). Turning 2FA OFF is done by the
 // app itself in one transaction with its log (disableTwoFactorAction -> users.disableOwnTwoFactorInTx).

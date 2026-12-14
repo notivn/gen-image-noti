@@ -1,5 +1,4 @@
-# Gemini web gateway (FastAPI + gemini-webapi, AGPL-3.0) - vendor tu
-# giapducthang/topskill gateway/ @b958cc7, xem UPSTREAM.md.
+# Gemini web gateway (FastAPI + gemini-webapi, AGPL-3.0), xem UPSTREAM.md.
 #
 # GEN-IMAGE PATCH (2026-12-09): Dockerfile multi-stage:
 #   app     - image chay that (cai goi tu requirements.lock co hash, user khong root)

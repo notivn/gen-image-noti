@@ -1,5 +1,5 @@
 // Framework-free activity_log writer for Better Auth hooks (also loaded by the Better Auth CLI via auth-cli.ts) and
-// scripts/cli.ts. Thin wrapper over @/server/audit/activity. Ported from Ads-Agent-Simple (v0.19.0).
+// scripts/cli.ts. Thin wrapper over @/server/audit/activity.
 import {
   CLI_ACTOR,
   logActivity,

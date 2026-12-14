@@ -8,7 +8,7 @@ export const inter = Inter({
   display: "swap",
 })
 
-// ADS-AGENT (v0.8.2, owner: code shown in a real code font everywhere): when Geist Mono cannot be loaded the default
+// Code is shown in a real code font everywhere: when Geist Mono cannot be loaded the default
 // generated fallback is a size-adjusted ARIAL (proportional) - code then looked like body text. Fall back to system
 // monospace fonts instead.
 export const fontMono = Geist_Mono({

@@ -1,0 +1,43 @@
+Gen Image by noti.vn
+Copyright (C) 2026 noti.vn
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU Affero General Public License version 3 as published by
+the Free Software Foundation (see LICENSE), with the additional terms below.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU Affero General Public License for more details.
+
+Scope
+-----
+
+These terms cover every file in this repository except third-party code that
+carries its own license:
+
+- gateway/chatgpt/upstream/          chatgpt2api, AGPL-3.0-only (see its LICENSE and NOTICE)
+- gateway/ (rest of it)              AGPL-3.0, see gateway/*/LICENSE and gateway/*/NOTICE
+- vendor/gemini-watermark-remover/   MIT (see its LICENSE)
+- packages installed by pnpm, pip/uv or npm keep their own licenses
+
+See THIRD_PARTY_NOTICES.md for details.
+
+Additional terms under section 7 of the GNU AGPL v3
+---------------------------------------------------
+
+1. Attribution (section 7(b)). If you convey this program or a modified
+   version of it, or run it so that users can interact with it over a network,
+   you must preserve the original product logo (the noti.vn logo in
+   public/brand/, rendered by src/components/app/brand-logo.tsx) and the
+   attribution "Gen Image by noti.vn" in the user interface, in the places
+   where this program displays them (application sidebar / header and the
+   sign-in and setup screens), reasonably visible and not altered. You may add
+   your own name and logo next to them.
+
+2. Trademarks (section 7(e)). Apart from the attribution required in term 1,
+   this license grants no right to use the name or logo of noti.vn as a
+   trademark, for example to suggest that noti.vn made, endorses or supports a
+   modified version.
+
+These additional terms apply to this program as a whole. Each source file of
+the program is covered by them through this NOTICE file.

@@ -1,4 +1,4 @@
-// Adapted from Ads-Agent-Simple vitest.config.ts. Unit + integration tests (Vitest 5).
+// Unit + integration tests (Vitest 5).
 // DB tests: globalSetup prepares the `gen_image_test` database once and points DATABASE_URL at it; it is skipped
 // silently when the dev Postgres is not running (DB tests then skip themselves via isTestDbReady()).
 import { existsSync, readFileSync } from "node:fs"

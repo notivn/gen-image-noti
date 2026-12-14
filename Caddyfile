@@ -4,7 +4,7 @@
 #   everything else   -> web:3000
 # Logs drop credentials (Authorization, Cookie, Set-Cookie) and the Referer, and mask share-link tokens in the URI
 # (/s/<token>, also percent-encoded; .agents/references/share-links.md). X-Forwarded-For is OVERWRITTEN with the
-# connecting address (the app trusts only the first hop). Adapted from Ads-Agent-Simple Caddyfile (v0.19.0).
+# connecting address (the app trusts only the first hop).
 # Access mode (install.sh writes both to .env):
 #   direct (default)  CADDY_SITE_SCHEME empty -> automatic HTTPS for APP_DOMAIN on the published 80/443
 #   tunnel            CADDY_SITE_SCHEME=http:// + CADDY_CLIENT_IP=tunnel: Cloudflare Tunnel (service cloudflared, profile

@@ -1,7 +1,6 @@
 // Translate chatgpt2api / Gemini gateway messages (Chinese, English, or the gateway's build-time Vietnamese from
 // gateway/chatgpt/i18n/backend-zh-vi.json) into Vietnamese before they reach the UI, and strip anything that looks like a
-// secret. Ported from giapducthang/topskill b958cc7 `src/lib/gateway-zh.ts` (translateGatewayError) and the admin rules of
-// `src/server/chatgpt-gateway-admin.ts` (gatewayMessageVi), extended with the image-path messages of chatgpt2api 3.2.2
+// secret. Covers the general gateway errors, the admin messages and the image-path messages of chatgpt2api 3.2.2
 // (`services/image_failure.py`, `api/image_inputs.py`) and the Gemini gateway (`app/providers/gemini.py`, `app/edits.py`).
 // Rule: unknown text containing Han characters never reaches the UI (generic Vietnamese sentence instead).
 // Framework-free (worker-safe).
@@ -168,7 +167,7 @@ export function translateGatewayMessage(raw: unknown): TranslatedMessage {
   return { text: redactSecrets(msg), matched: false }
 }
 
-/** topskill-compatible helper: Vietnamese sentence (or the redacted original when unknown and not Chinese). */
+/** Shorthand: Vietnamese sentence (or the redacted original when unknown and not Chinese). */
 export function translateGatewayError(raw: string): string {
   return translateGatewayMessage(raw).text
 }

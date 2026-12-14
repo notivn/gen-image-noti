@@ -1,6 +1,5 @@
 // Dashboard frame (vendored noti AppShell). Layouts are not a security boundary: every page / action re-checks.
-// Adapted from Ads-Agent-Simple src/app/(dashboard)/layout.tsx (v0.19.0): version badge only (no notices,
-// emergency stop, approvals or Telegram notice).
+// Version badge only (no notices, emergency stop, approvals or Telegram notice).
 import { cookies } from "next/headers"
 
 import { AppShell, AppVersionProvider } from "@/components/app"

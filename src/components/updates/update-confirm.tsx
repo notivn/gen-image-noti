@@ -1,7 +1,7 @@
 "use client"
 
 // "Cập nhật ngay" -> re-authentication (password + TOTP when 2FA is on) -> the server queues the request for the
-// updater. Adapted from Ads-Agent-Simple src/components/settings/update-confirm.tsx (v0.19.0).
+// updater.
 import { toast } from "sonner"
 
 import { ReauthDialog } from "@/components/app"

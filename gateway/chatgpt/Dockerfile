@@ -1,10 +1,10 @@
-# GEN-IMAGE (2026-12-09): vendor nguyen tu giapducthang/topskill chatgpt-gateway/
-# @b958cc7 vao gen-image-noti gateway/chatgpt/. Thay doi so voi topskill danh dau
-# "GEN-IMAGE PATCH". Build context = ./gateway/chatgpt. Xem UPSTREAM.md.
+# GEN-IMAGE (2026-12-09): Dockerfile cua gen-image-noti cho chatgpt2api vendor trong
+# upstream/. Thay doi danh dau "GEN-IMAGE PATCH". Build context = ./gateway/chatgpt.
+# Xem UPSTREAM.md.
 # =============================================================================
-# ChatGPT Gateway - Dockerfile CUA FORK TopSkill (Pha 1)
+# ChatGPT Gateway - Dockerfile cua fork (Pha 1)
 # -----------------------------------------------------------------------------
-# Build context = ./chatgpt-gateway (KHONG phai ./chatgpt-gateway/upstream).
+# Build context = ./gateway/chatgpt (KHONG phai ./gateway/chatgpt/upstream).
 # Moi duong COPY tro vao upstream/ - thu muc chua ban SAO PRISTINE cua
 # chatgpt2api (KHONG BAO GIO sua tay). Dockerfile nay dung ra CUNG KET QUA voi
 # upstream/Dockerfile, giu nguyen cau truc multi-stage (web-vue qua node,

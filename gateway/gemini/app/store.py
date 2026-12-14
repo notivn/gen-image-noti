@@ -404,7 +404,7 @@ store = ConfigStore()
 metrics = Metrics()
 
 # Token phien dang nhap admin (chi ton tai trong bo nho, mat khi restart).
-# token -> mốc HẾT HẠN (epoch giây). Có TTL + trần số phiên: client tự động (TopSkill)
+# token -> mốc HẾT HẠN (epoch giây). Có TTL + trần số phiên: client tự động
 # login mỗi lời gọi, không giới hạn là token hợp lệ tích lũy vô hạn tới khi restart.
 admin_sessions: dict[str, float] = {}
 ADMIN_SESSION_TTL_S = 12 * 60 * 60

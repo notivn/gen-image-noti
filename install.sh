@@ -19,8 +19,7 @@
 # (ghcr.io/<repo>[-updater|-gateway-*]); this script only pulls them, the VPS never builds anything. Updates later
 # come from the "Cập nhật ngay" button on /settings/updates (worker checks the repo's releases / tags, the updater
 # container pulls the new tag, backs up, migrates and rolls back on failure).
-# Layout follows Ads-Agent-Simple scripts/deploy-vps.sh (checks table, /dev/tty questions, swap, firewall, DNS check),
-# without its on-VPS image build and branch updates.
+# Layout: checks table, /dev/tty questions, swap, firewall, DNS check (no on-VPS image build, no branch updates).
 #
 # Steps: checks (root, OS, CPU, RAM, disk, network, ports 80/443) -> questions -> Docker if missing -> swap on small
 # VPS -> firewall -> DNS check -> repo access (token only while the repo is private) -> release version -> files of

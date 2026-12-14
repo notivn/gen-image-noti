@@ -9,7 +9,7 @@
 # The updater verifies these signatures with the identity
 #   https://github.com/<owner>/<repo>/.github/workflows/docker.yml@refs/tags/vX.Y.Z
 # so this file must keep its name. Image names follow the repository (open question #2: names not decided yet).
-# Adapted from Ads-Agent-Simple .github/workflows/docker.yml (v0.19.0), same action pins.
+# Action versions pinned by commit SHA.
 name: Docker images
 
 on:

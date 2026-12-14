@@ -15,7 +15,7 @@ thật sự dùng (đường dẫn `src/sdk/image-data.js` và toàn bộ module
 
 ### Lịch sử (gen-image-noti)
 
-- Port lần đầu từ `giapducthang/topskill` @ `b958cc7`, khi đó vendor upstream `bef0303a` (1.0.41, 50 file).
+- Lần vendor đầu: upstream `bef0303a` (1.0.41, 50 file).
 - 2026-12-09: sync lên `c596ae7` (1.0.47) theo đúng quy trình bên dưới. Tập reachable từ
   `src/sdk/image-data.js` thành **55 file** (~1.04 MB, 0 bare import): thêm 5 module
   `planeAlphaEvidence.js`, `rowAlphaEvidence.js`, `templateAlignment.js`, `v2LocalGeometry.js`,
@@ -75,7 +75,7 @@ Cách tính lại tập file khi sync: viết script Node resolve import tĩnh (
 3. XÓA `src/` trong thư mục này rồi COPY THẲNG tập file mới. KHÔNG merge tay.
 4. Copy lại `LICENSE`; cập nhật mục "Thông tin bản vendor" ở trên (commit + version + ngày).
 5. Chạy `pnpm vitest run src/server/image/watermark.test.ts src/server/image/fake-render.test.ts`
-   (gen-image-noti; topskill dùng `test/lib/watermark-remover.test.ts`) - test ground-truth ở đó
+   - test ground-truth ở đó
    tự dán watermark lên ảnh nền theo đúng công thức của thư viện rồi đòi khôi phục lại
    được, nên nó là lưới an toàn thật khi upstream đổi thuật toán/alpha map.
 

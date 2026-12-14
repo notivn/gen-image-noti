@@ -1,5 +1,4 @@
 // Chuỗi giao diện tiếng Việt - nhóm "users" (trang Người dùng, chỉ quản trị viên).
-// Bố cục theo Ads-Agent-Simple (v0.19.0), bỏ Telegram / Zalo / duyệt việc / xoá người dùng.
 export const users = {
   metaTitle: "Người dùng",
   title: "Người dùng",

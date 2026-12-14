@@ -1,7 +1,6 @@
 // User management + account self-service. Callers (server actions/pages) authenticate first;
 // every mutation here re-checks authorization and writes activity_log.
-// Ported from Ads-Agent-Simple src/server/services/users.ts (v0.19.0, 9b85898) without Telegram/Zalo links,
-// approval governance and user deletion (an admin disables a user instead - product.md §2).
+// No user deletion: an admin disables a user instead (product.md §2).
 // Better Auth admin APIs are ALWAYS called with `headers: await headers()` (permission check) - the only
 // exception is createFirstAdmin() (guarded by SETUP_TOKEN + empty-DB check under an advisory lock, and
 // explicitly marked trusted through runWithUserCreateContext - hooks.ts rejects any other headerless call).
@@ -67,7 +66,7 @@ import {
   verification,
 } from "@/server/db/schema"
 
-/** pg_advisory_xact_lock keys (arbitrary constants, distinct from scripts/migrate.ts and Ads Agent). */
+/** pg_advisory_xact_lock keys (arbitrary constants, distinct from scripts/migrate.ts). */
 const SETUP_LOCK = 7373711
 const ADMIN_GUARD_LOCK = 7373712
 

@@ -1,8 +1,7 @@
-# Dev PostgreSQL for Gen Image (own project, container, port and volume - never shared with Ads Agent).
+# Dev PostgreSQL for Gen Image (own project, container, port and volume).
 #   pnpm db:up   ->  docker compose --env-file .env -f docker-compose.dev.yml up -d db
 # DATABASE_URL=postgres://genimage:genimage_dev@127.0.0.1:5434/genimage
 # Tests use the databases "gen_image_test" (vitest) and "gen_image_e2e" (Playwright) on this same server.
-# Adapted from Ads-Agent-Simple docker-compose.dev.yml (v0.19.0).
 name: gen-image-dev
 services:
   db:

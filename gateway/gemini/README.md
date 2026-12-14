@@ -1,7 +1,7 @@
 # Gemini gateway
 
 Gateway FastAPI nói chuẩn OpenAI, bọc thư viện `gemini-webapi` 2.1.1 để tạo ảnh bằng tài khoản web
-gemini.google.com (cookie). Vendor từ `giapducthang/topskill` `gateway/` @`b958cc7`, thêm route
+gemini.google.com (cookie), có thêm route
 `POST /v1/images/edits` (tạo ảnh có ảnh tham chiếu). Giấy phép **AGPL-3.0** (`LICENSE`, `NOTICE`).
 Nguồn và danh sách patch: `UPSTREAM.md`.
 
@@ -32,7 +32,7 @@ Lỗi trả `{"detail": "<câu tiếng Việt>"}`: 400 dữ liệu sai, 401 sai 
 | Biến | Mặc định | Ghi chú |
 |---|---|---|
 | `API_KEYS` | (trống) | **Bắt buộc** ở dự án này. Key trong env luôn hợp lệ |
-| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | `admin@noti.vn`, (trống) | Mật khẩu trống = khóa đăng nhập admin. Env ghi đè `config.json` mỗi lần khởi động (đổi mật khẩu trên WebUI sẽ bị env ghi đè khi restart) |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | `admin@example.com`, (trống) | Mật khẩu trống = khóa đăng nhập admin. Env ghi đè `config.json` mỗi lần khởi động (đổi mật khẩu trên WebUI sẽ bị env ghi đè khi restart) |
 | `GEMINI_IMAGE_TEMPORARY` | `true` | Tạo ảnh trong chat tạm thời |
 | `GEMINI_IMAGE_DELETE_CHAT` | `true` | Khi không tạm thời: xóa hội thoại sau mỗi ảnh (best-effort) |
 | `GEMINI_IMAGE_CONCURRENCY` | `2` (compose đặt `1`) | Số lượt song song khi `n > 1`; với header `X-Gemini-Account` còn là trần số ảnh chạy cùng lúc **của mỗi tài khoản** |

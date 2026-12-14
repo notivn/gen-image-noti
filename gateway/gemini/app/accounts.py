@@ -1,6 +1,6 @@
 """GEN-IMAGE (2026-12-10): nhieu tai khoan Gemini trong MOT gateway.
 
-File moi cua gen-image-noti (khong co o topskill). Truoc day 1 container = 1 tai
+File moi cua gen-image-noti (khong co trong ma goc). Truoc day 1 container = 1 tai
 khoan Google (cookie trong providers.gemini). Module nay giu mot danh sach tai khoan,
 moi tai khoan mot GeminiProvider rieng (tai dung nguyen code tao anh cua provider),
 admin them / sua / xoa qua /admin/api/gemini-accounts, app chon tai khoan cho tung

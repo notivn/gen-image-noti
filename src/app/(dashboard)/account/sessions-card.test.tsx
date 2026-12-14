@@ -1,5 +1,4 @@
 // Tài khoản -> Phiên đăng nhập: the current device is labelled, IPs are shown shortened, unknown IPs say so.
-// Adapted from Ads-Agent-Simple sessions-card.test.tsx (v0.19.0; the Telegram label case does not apply here).
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 

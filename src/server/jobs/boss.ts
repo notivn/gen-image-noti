@@ -1,7 +1,7 @@
 // pg-boss producer used OUTSIDE the worker: the web app only ever SENDS jobs. It lazily starts a send-only PgBoss
 // (no supervision / scheduling / migration - the worker owns those). Inside the worker, scripts/worker.ts installs its
 // own started instance with setJobSender() so jobs can enqueue jobs.
-// No `next/*`, no `server-only`: shared by web, worker and CLI. Ported from Ads-Agent-Simple (v0.19.0, 9b85898).
+// No `next/*`, no `server-only`: shared by web, worker and CLI.
 import type { PgBoss, SendOptions } from "pg-boss"
 
 import { safeErrorForLog } from "@/server/audit/safe-error"

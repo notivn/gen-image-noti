@@ -1,4 +1,4 @@
-// Playwright E2E (adapted from Ads-Agent-Simple playwright.config.ts, v0.19.0).
+// Playwright E2E.
 //
 // The webServer is scripts/e2e-env.mjs: it re-creates + migrates the DEDICATED database gen_image_e2e (never the dev
 // database), starts the pg-boss worker with GATEWAY_FAKE=1 and `next start` of the EXISTING production build (.next,

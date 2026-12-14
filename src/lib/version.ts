@@ -1,5 +1,5 @@
-// App version + strict semver helpers (.agents/references/update-system.md). Ported from Ads-Agent-Simple
-// src/lib/version.ts (v0.19.0). Framework-free: used by the web app, the worker (update-check job) and client
+// App version + strict semver helpers (.agents/references/update-system.md).
+// Framework-free: used by the web app, the worker (update-check job) and client
 // components - no `next/*`, no `server-only`. Only `version` is read from package.json (named import).
 import { version as PACKAGE_VERSION } from "../../package.json"
 

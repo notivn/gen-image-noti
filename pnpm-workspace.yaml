@@ -1,6 +1,6 @@
 packages: []
 
-# Chuỗi cung ứng: chỉ nhận bản phát hành đã có ít nhất 3 ngày (theo Ads Agent).
+# Chuỗi cung ứng: chỉ nhận bản phát hành đã có ít nhất 3 ngày.
 minimumReleaseAge: 4320
 
 allowBuilds:
@@ -9,7 +9,7 @@ allowBuilds:
   esbuild: true
   msw: false
 
-# Ghim bản đã vá cho gói gián tiếp (theo Ads Agent 0.19.0, audit 2026-11).
+# Ghim bản đã vá cho gói gián tiếp (audit 2026-11).
 overrides:
   fast-uri: ^3.1.9
   vite: ^8.3.3

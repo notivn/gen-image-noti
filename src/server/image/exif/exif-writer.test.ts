@@ -1,4 +1,3 @@
-// Ported from giapducthang/topskill test/library/exif-writer.test.ts@b958cc7.
 // GEN-IMAGE additions at the end (time zone offset, writable tag list).
 
 import { describe, it, expect } from "vitest"
@@ -634,7 +633,7 @@ describe("GEN-IMAGE: giờ địa phương theo offset, không phụ thuộc TZ 
     expect([...order]).toEqual([...order].sort((a, b) => a - b))
   })
 
-  it("không có offset thì không ghi OffsetTime* (hành vi topskill)", () => {
+  it("không có offset thì không ghi OffsetTime*", () => {
     const t = readTiff(buildExifBlock(BASE))
     expect(t.exif?.tags.has(0x9011)).toBe(false)
   })

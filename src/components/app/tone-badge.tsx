@@ -7,7 +7,7 @@ import { STATUS_TONE_CLASSES } from "./status-badge"
 import type { StatusTone } from "./status"
 
 /**
- * Ads Agent only (not vendored): a status pill coloured by a tone instead of a status kind - the same look as
+ * Not vendored: a status pill coloured by a tone instead of a status kind - the same look as
  * StatusBadge (tone tokens + leading dot), for the statuses that have no `StatusKind` (Hermes, events, monitor, learned
  * outcomes). Never colour alone: the text says it.
  */

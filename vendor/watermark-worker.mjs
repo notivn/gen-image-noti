@@ -1,5 +1,4 @@
-// Ported from giapducthang/topskill vendor/watermark-worker.mjs@b958cc7 (project glue,
-// not upstream code). Loaded by src/server/image/watermark.ts via a filesystem path.
+// Project glue (not upstream code). Loaded by src/server/image/watermark.ts via a filesystem path.
 
 /**
  * Worker xóa watermark Gemini (GLUE CỦA DỰ ÁN, không phải mã upstream).

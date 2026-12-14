@@ -30,7 +30,7 @@ class Settings:
     database_account: str = os.getenv("DATABASE_ACCOUNT", "default").strip() or "default"
     extension_token: str = os.getenv("EXTENSION_TOKEN", "").strip()
 
-    admin_email: str = os.getenv("ADMIN_EMAIL", "admin@noti.vn").strip()
+    admin_email: str = os.getenv("ADMIN_EMAIL", "admin@example.com").strip()
     admin_password: str = os.getenv("ADMIN_PASSWORD", "123456").strip()
 
     files_dir: Path = BASE_DIR / "data" / "images"

@@ -1,6 +1,5 @@
 // Updater (I/O): run an external program with spawn(args[]) - never a shell, never a string built from DB data.
 // Timeout: SIGTERM first (docker CLI stops the one-off container on SIGTERM), SIGKILL after KILL_GRACE_MS.
-// Copied from Ads-Agent-Simple scripts/updater-exec.ts (v0.19.0, 9b85898).
 import { spawn, type ChildProcess, type StdioOptions } from "node:child_process"
 import { closeSync, openSync } from "node:fs"
 

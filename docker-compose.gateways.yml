@@ -14,7 +14,7 @@
 #     require GEMINI_GATEWAY_API_KEY when the Gemini gateway is enabled.
 #
 # Host ports bind to 127.0.0.1 only (debug / SSH tunnel). 22242 and 33343 avoid the
-# ports topskill uses (22222, 33333) on a shared VPS.
+# ports other apps commonly use (22222, 33333) on a shared VPS.
 
 x-gateway-logging: &gateway-logging
   driver: json-file
@@ -35,7 +35,7 @@ services:
       TZ: ${TZ:-Asia/Ho_Chi_Minh}
       # Admin API (/admin/api/*) login used by the app; must equal the app's
       # GEMINI_GATEWAY_ADMIN_EMAIL / GEMINI_GATEWAY_ADMIN_PASSWORD (same .env vars).
-      ADMIN_EMAIL: ${GEMINI_GATEWAY_ADMIN_EMAIL:-admin@noti.vn}
+      ADMIN_EMAIL: ${GEMINI_GATEWAY_ADMIN_EMAIL:-admin@example.com}
       ADMIN_PASSWORD: ${GEMINI_GATEWAY_ADMIN_PASSWORD:-}
       # Bearer key for /v1/* (required in this project; >= 32 random chars).
       API_KEYS: ${GEMINI_GATEWAY_API_KEY:-}

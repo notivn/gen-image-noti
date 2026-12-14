@@ -1,5 +1,5 @@
 // One-line, secret-free description of an unexpected error for stdout / server logs.
-// Framework-free (used by Better Auth hooks, worker and scripts). Ported from Ads-Agent-Simple (v0.19.0).
+// Framework-free (used by Better Auth hooks, worker and scripts).
 //
 // Drizzle wraps driver errors as `Failed query: <sql>\nparams: <values>` - the params can hold
 // emails, prompts... so the `params:` section is ALWAYS stripped, and the Postgres

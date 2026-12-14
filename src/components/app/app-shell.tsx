@@ -75,7 +75,7 @@ export interface AppShellProps extends SignOutProps {
 }
 
 /**
- * GEN-IMAGE: trimmed from Ads-Agent-Simple v0.19.0 - no system notices, legal links, feedback button, page guide,
+ * GEN-IMAGE: trimmed - no system notices, legal links, feedback button, page guide,
  * stop-all / approvals badge (features this app does not have); nav = Tổng quan, Tạo ảnh, Thư viện, Kho + Quản trị.
  *
  * Dashboard frame: floating glass sidebar (collapsible to icons, Sheet on mobile) +

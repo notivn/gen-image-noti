@@ -5,7 +5,6 @@
 // Two views:
 //   env()    - variables of BOTH web and worker.
 //   webEnv() - env() + the web-only auth variables: BETTER_AUTH_SECRET, SETUP_TOKEN...
-// Adapted from Ads-Agent-Simple src/server/env.ts (v0.19.0): Ads-only variables removed, gateway variables added.
 import path from "node:path"
 
 import { z } from "zod"

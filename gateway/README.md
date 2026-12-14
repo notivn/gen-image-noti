@@ -6,8 +6,8 @@ Hai gateway Python chạy thành container riêng, nói API chuẩn OpenAI. App 
 
 | Thư mục | Là gì | Nguồn |
 |---|---|---|
-| `gemini/` | FastAPI bọc `gemini-webapi` 2.1.1, tạo ảnh bằng cookie tài khoản gemini.google.com. 1 container = 1 tài khoản Google. Có thêm `POST /v1/images/edits` (ảnh tham chiếu) | `giapducthang/topskill` `gateway/` @`b958cc7` |
-| `chatgpt/` | chatgpt2api 3.2.2: pool tài khoản ChatGPT (OAuth, tự gia hạn), console quản trị, `/v1/images/generations` + `/v1/images/edits`. `upstream/` pristine, Việt hóa lúc build qua `i18n/`, patch riêng ở `patches/` (chưa có) | `yukkcat/chatgpt2api` @`9d3e6fc4` qua topskill `chatgpt-gateway/` @`b958cc7` |
+| `gemini/` | FastAPI bọc `gemini-webapi` 2.1.1, tạo ảnh bằng cookie tài khoản gemini.google.com. 1 container = 1 tài khoản Google. Có thêm `POST /v1/images/edits` (ảnh tham chiếu) | Mã gốc của tác giả, duy trì tại đây |
+| `chatgpt/` | chatgpt2api 3.2.2: pool tài khoản ChatGPT (OAuth, tự gia hạn), console quản trị, `/v1/images/generations` + `/v1/images/edits`. `upstream/` pristine, Việt hóa lúc build qua `i18n/`, patch riêng ở `patches/` (chưa có) | `yukkcat/chatgpt2api` @`9d3e6fc4` |
 
 Chi tiết: `gemini/README.md`, `gemini/UPSTREAM.md`, `chatgpt/UPSTREAM.md`, `chatgpt/patches/README.md`,
 và tài liệu dự án `.agents/references/gateway-{gemini,chatgpt}.md`.

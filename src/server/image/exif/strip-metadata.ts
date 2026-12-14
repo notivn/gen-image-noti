@@ -1,5 +1,4 @@
-// Ported from giapducthang/topskill src/lib/tools/strip-metadata.ts@b958cc7 (pure: no DOM,
-// no Node API). Project changes are marked "GEN-IMAGE:".
+// Pure module (no DOM, no Node API). Project changes are marked "GEN-IMAGE:".
 
 /**
  * CẮT METADATA KHỎI ẢNH MÀ KHÔNG GIẢI MÃ LẠI PIXEL (09/2026).

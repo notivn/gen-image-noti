@@ -9,7 +9,6 @@
 // Framework-free (no `next/*`, no `server-only`): used by services, Better Auth hooks, the CLI and the worker.
 // Web code that wants the client IP / user agent of the current request uses `logRequestActivity`
 // (./activity-log.ts), which reads `headers()` and calls this function.
-// Ported from Ads-Agent-Simple src/server/audit/activity.ts (v0.19.0, 9b85898).
 import type { DbOrTx } from "@/server/db"
 import type { ActivityAction } from "@/server/db/enums"
 import { activityLog } from "@/server/db/schema"

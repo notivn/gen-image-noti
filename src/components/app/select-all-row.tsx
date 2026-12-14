@@ -1,7 +1,7 @@
 "use client"
 
 // "Chọn tất cả n …" row above a list whose own header checkbox is hidden (DataTable cards on phones, the workflow card
-// grid) - Ads Agent only, not vendored. The visible text is the checkbox's only label (no duplicate aria-label); the
+// grid) - not vendored. The visible text is the checkbox's only label (no duplicate aria-label); the
 // optional hint is linked with aria-describedby.
 import * as React from "react"
 import { cn } from "cn"

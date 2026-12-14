@@ -290,8 +290,8 @@ async def images_generations(body: ImageGenerationRequest, request: Request):
     # Kep 1..4: moi anh la MOT luot goi Gemini web that, khong phai tham so n cua API.
     count = max(1, min(int(body.n or 1), 4))
 
-    # Model dang "base@ten-session" van nhan duoc (o chon model cua TopSkill dung
-    # chung voi chat) - tao anh khong dung session nen phan sau @ bi bo qua.
+    # Model dang "base@ten-session" van nhan duoc (client dung chung o chon model
+    # voi chat) - tao anh khong dung session nen phan sau @ bi bo qua.
     base_model, _ = _split_session(body.model, None)
     model_label = body.model or store.default_model or "gemini-default"
 
@@ -407,7 +407,7 @@ async def _stream(
     yield frame({"role": "assistant", "content": ""})
     started = time.perf_counter()
     # Bom ": keepalive" (SSE comment - client chuan tu bo qua) moi khi provider im
-    # lang qua _KEEPALIVE_SECONDS: byte chay deu nen proxy + watchdog phia TopSkill
+    # lang qua _KEEPALIVE_SECONDS: byte chay deu nen proxy + watchdog phia client
     # phan biet duoc "model dang nghi" voi "duong da chet". Loi that 31/08: session
     # treo lam gateway cam lang ~300s, admin chi thay spinner roi timeout tieng Anh.
     agen = provider.stream(req)

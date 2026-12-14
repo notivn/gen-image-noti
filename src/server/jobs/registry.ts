@@ -1,6 +1,5 @@
 // Registers every job of ./handlers.ts on a started PgBoss (scripts/worker.ts). Creates every queue BEFORE any
 // schedule (pg-boss 12), schedules crons in APP_TIMEZONE and starts one worker per queue.
-// Ported from Ads-Agent-Simple src/server/jobs/registry.ts (v0.19.0, 9b85898).
 import type { PgBoss } from "pg-boss"
 
 import { JOBS } from "./handlers"

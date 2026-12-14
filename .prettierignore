@@ -9,7 +9,7 @@ pnpm-lock.yaml
 drizzle/
 next-env.d.ts
 src/server/db/schema/auth.ts
-# vendored from Ads MCP Simple @3f8f864 - keep MCP formatting byte-for-byte for /ui-sync (VENDORED.md)
+# vendored UI - keep the source formatting byte-for-byte (see src/components/app/VENDORED.md)
 src/components/ui/
 src/components/app/
 gateway/

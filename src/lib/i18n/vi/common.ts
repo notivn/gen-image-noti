@@ -1,4 +1,4 @@
-// Chuỗi giao diện tiếng Việt - nhóm "common" (dùng chung). Bố cục theo Ads-Agent-Simple (v0.19.0).
+// Chuỗi giao diện tiếng Việt - nhóm "common" (dùng chung).
 export const common = {
   appName: "Gen Image",
   /** GATEWAY_FAKE=1 banner on Tạo ảnh and the batch page */

@@ -1,7 +1,7 @@
 // Update service of the web app (update-system.md): status snapshot for /settings/updates + GET /api/updates/status,
 // "Kiểm tra ngay" (enqueues the worker's update-check job and waits for its answer) and "Cập nhật ngay" (re-auth, then
 // ONE pending system_update_requests row the updater sidecar picks up). The web never calls GitHub or docker.
-// Ported from Ads-Agent-Simple src/server/updates/service.ts (v0.19.0, 9b85898): release mode only.
+// Release mode only.
 import "server-only"
 
 import { and, desc, eq, inArray, lt } from "drizzle-orm"

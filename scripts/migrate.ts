@@ -1,8 +1,7 @@
 // Run DB migrations at container start (bundled to dist/migrate.mjs) or in dev (`pnpm db:migrate`).
 // pg_advisory_lock(MIGRATION_LOCK_ID) prevents concurrent runs; the journal must be strictly increasing BEFORE
 // migrating and every local migration applied AFTER (./migrate-check.ts); the pg-boss schema is installed / upgraded
-// HERE so a failure surfaces before the swap, not in the new worker. Ported from Ads-Agent-Simple scripts/migrate.ts
-// (v0.19.0, 9b85898) without log partitions and seeds.
+// HERE so a failure surfaces before the swap, not in the new worker. No log partitions, no seeds.
 import { drizzle } from "drizzle-orm/node-postgres"
 import { migrate } from "drizzle-orm/node-postgres/migrator"
 import { Pool } from "pg"

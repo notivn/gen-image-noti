@@ -1,5 +1,4 @@
 // spawnExec against real child processes (node itself - works on Windows and Linux).
-// Copied from Ads-Agent-Simple scripts/updater-exec.test.ts (v0.19.0, 9b85898).
 import {
   mkdtempSync,
   readFileSync,

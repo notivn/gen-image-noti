@@ -3,7 +3,6 @@
 // Polls GET /api/updates/status: every 2.5 s while a request is open, every 30 s when idle (only in a visible tab).
 // Survives the web container restarting mid-update: a failed fetch / 502 / 503 is "reconnecting", never an error.
 // When the reported version differs from the one this page was loaded with, the new build is up.
-// Adapted from Ads-Agent-Simple src/components/settings/use-update-status.ts (v0.19.0).
 import * as React from "react"
 
 import type { UpdateStatus } from "@/lib/update-types"

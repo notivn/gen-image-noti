@@ -2,8 +2,7 @@
 //   system_update_requests (one open row at a time), app_settings 'updater_heartbeat' / 'update_drain' /
 //   'worker_drained', activity_log (system.update_succeeded|failed|rolled_back), generation_items (drain count).
 // Takes a minimal pg-like handle so tests can pass a real pg.Pool (throw-away DB) or a fake.
-// Ported from Ads-Agent-Simple scripts/updater-store.ts (v0.19.0, 9b85898): table activity_log (no monthly
-// partitions), no worker heartbeat, drain also counts running generation items.
+// Table activity_log (no monthly partitions), no worker heartbeat, drain also counts running generation items.
 import {
   ACTION_BY_STATUS,
   STALE_PENDING_MINUTES,

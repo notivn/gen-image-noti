@@ -1,6 +1,6 @@
-// Session freshness markers + the shared re-auth failure budget ("Xác minh lại"). Ported from Ads-Agent-Simple
-// src/server/auth/fresh.ts (v0.19.0, 9b85898) without the Telegram-login session rule. Framework-free: used by the
-// Better Auth hooks (hooks.ts, also loaded by the Better Auth CLI) as well as reauth.ts / session.ts.
+// Session freshness markers + the shared re-auth failure budget ("Xác minh lại").
+// Framework-free: used by the Better Auth hooks (hooks.ts, also loaded by the Better Auth CLI) as well as
+// reauth.ts / session.ts.
 //
 // Two markers in Better Auth's `verification` table, keyed by sha256(session id) (never the raw id):
 //  - `reauth-fresh:<h>`  the session re-authenticated (password + TOTP when 2FA is on) ≤ REAUTH_FRESH_MINUTES ago.

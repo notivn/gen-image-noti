@@ -1,3 +1,3 @@
 // Client-safe shared types of the vendored app components.
-// GEN-IMAGE: Ads platform/connection-guide types removed (no ad platforms in this app).
+// GEN-IMAGE: platform/connection-guide types of the source app removed (not used here).
 export type { AppRole } from "@/lib/nav"

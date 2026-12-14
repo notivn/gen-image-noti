@@ -91,7 +91,7 @@ export function PageHeader({
               variant="ghost"
               size="icon-sm"
               asChild
-              // ADS-AGENT: ≥ 40px touch target on touch screens (11 §1.5 / rules/ui.md a11y)
+              // ≥ 40px touch target on touch screens
               className="mt-0.5 -ml-1 shrink-0 pointer-coarse:size-10"
             >
               <Link href={backHref} aria-label={backLabel}>
@@ -120,7 +120,7 @@ export function PageHeader({
         {hasActions && (
           // phones: the action row spans the width and the brand CTA takes a full row in the thumb zone
           // (matched by data-variant so it also works when the button comes from a dialog trigger)
-          // ADS-AGENT: touch screens get ≥ 40px tall buttons here (brand, "Thêm" - a menu trigger, so not data-slot=button)
+          // Touch screens get ≥ 40px tall buttons here (brand, "Thêm" - a menu trigger, so not data-slot=button)
           <div className="flex shrink-0 flex-wrap items-center gap-2 max-sm:w-full max-sm:[&_[data-variant=brand]]:w-full sm:justify-end pointer-coarse:[&_a[href]]:min-h-10 pointer-coarse:[&_button]:min-h-10">
             {actionsExtra}
             {secondaryActions && secondaryActions.length > 0 && (

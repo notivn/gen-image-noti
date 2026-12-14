@@ -6,8 +6,7 @@
 // command is spawn(args[]) with values validated here, nothing from the DB is concatenated into a shell string; the log
 // tail is redacted before it is stored. Images of the release repo must carry the cosign signature of the release
 // workflow for the exact tag before they are used. Drain never fails an update.
-// Ported from Ads-Agent-Simple scripts/updater-run.ts (v0.19.0, 9b85898): release mode only (no source build), the
-// optional ai-* services replaced by the chatgpt-gateway / gemini-gateway profiles, no legacy gateway retirement.
+// Release mode only (no source build); the optional AI services are the chatgpt-gateway / gemini-gateway profiles.
 import { posix as path } from "node:path"
 
 import {

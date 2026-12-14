@@ -1,5 +1,5 @@
 // Chuỗi giao diện tiếng Việt - phiên bản, thẻ "Có bản cập nhật" và trang "Cập nhật" (/settings/updates).
-// Theo .agents/references/update-system.md (mẫu Ads-Agent-Simple v0.19.0).
+// Theo .agents/references/update-system.md.
 export const updates = {
   metaTitle: "Cập nhật",
   title: "Cập nhật hệ thống",

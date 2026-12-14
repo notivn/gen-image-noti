@@ -1,4 +1,4 @@
-// AGENTS.md rule 3: no em dash (U+2014) in src/ or docs/ - use " - ". Adapted from Ads-Agent-Simple (v0.19.0): the
+// AGENTS.md rule 3: no em dash (U+2014) in src/ or docs/ - use " - ". The
 // literal scan stays (clear line numbers for UI strings), plus a whole-file scan of src/ and docs/ (comments included).
 // Display-time net for text the app does not write itself: noEmDash (src/lib/text-safety.ts).
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"

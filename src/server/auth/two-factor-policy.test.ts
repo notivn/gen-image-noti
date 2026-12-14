@@ -1,4 +1,4 @@
-// 2FA policy: optional by default, forced only by stored settings. Ported from Ads-Agent-Simple (v0.19.0).
+// 2FA policy: optional by default, forced only by stored settings.
 import { describe, expect, it } from "vitest"
 
 import {

@@ -1,4 +1,4 @@
-// Redact then cap JSON for jsonb log columns. Ported from Ads-Agent-Simple src/server/audit/cap-json.ts (v0.19.0).
+// Redact then cap JSON for jsonb log columns.
 import { redact } from "./redact"
 
 export interface CappedJson {

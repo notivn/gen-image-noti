@@ -1,5 +1,4 @@
-// Better Auth hooks for the auth feature. Ported from Ads-Agent-Simple src/server/auth/hooks.ts (v0.19.0, 9b85898)
-// without the Telegram quick-login flow (a 2FA challenge can only come from a password sign-in here).
+// Better Auth hooks for the auth feature (a 2FA challenge can only come from a password sign-in here).
 // No `next/*` / "server-only" imports: this module is also loaded by the Better Auth CLI (auth-cli.ts).
 //
 // - `authHooks.before` (options.hooks): HTTP allowlist (only what the browser needs; everything else 404);

@@ -1,5 +1,5 @@
 // Status -> tone + Vietnamese label. Pure (no React) so it can be unit-tested and reused.
-// GEN-IMAGE: status kinds replaced with this app's (batch, item, AI account) - the Ads kinds do not exist here.
+// GEN-IMAGE: status kinds replaced with this app's (batch, item, AI account).
 import { common } from "@/lib/i18n/vi/common"
 import type {
   AiAccountStatus,

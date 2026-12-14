@@ -1,4 +1,3 @@
-// Ported from giapducthang/topskill test/library/camera-profiles.test.ts@b958cc7.
 // GEN-IMAGE additions at the end (VN time zone, future guard, device filter).
 
 import { describe, it, expect } from "vitest"

@@ -2,7 +2,6 @@
 // MUST NOT import "next/*" or "server-only" (directly or transitively) - jobs live in src/server/jobs.
 // Jobs are registered from src/server/jobs/registry.ts (list in src/server/jobs/handlers.ts); crons use pg-boss
 // schedules with tz = APP_TIMEZONE. SIGTERM/SIGINT: stop taking jobs, let running ones finish (30 s), close the pool.
-// Ported from Ads-Agent-Simple scripts/worker.ts (v0.19.0, 9b85898), without the Ads agent/Telegram/Zalo wiring.
 import { PgBoss } from "pg-boss"
 
 import { redactString } from "@/server/audit/redact"

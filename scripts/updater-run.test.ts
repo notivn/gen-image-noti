@@ -1,5 +1,4 @@
-// Updater state machine tests with a fake docker / filesystem / store (no I/O). Harness adapted from
-// Ads-Agent-Simple scripts/updater-run.test.ts (v0.19.0).
+// Updater state machine tests with a fake docker / filesystem / store (no I/O).
 import { describe, expect, it } from "vitest"
 
 import { readEnvVar, type DrainSnapshot } from "./updater-core"

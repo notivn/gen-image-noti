@@ -1,6 +1,6 @@
 // Integration-test helpers (Vitest). Database "gen_image_test" on the dev server (same credentials as DATABASE_URL),
 // created + migrated on first use and rebuilt automatically when the local migrations diverge from the ones it was
-// built with. Ported from Ads-Agent-Simple src/server/db/test-utils.ts (v0.19.0, 9b85898), without log partitions.
+// built with.
 //
 //   import { getTestDb, truncateAll, isTestDbReady } from "@/server/db/test-utils"
 //   describe.skipIf(!isTestDbReady())("...", () => { ... })

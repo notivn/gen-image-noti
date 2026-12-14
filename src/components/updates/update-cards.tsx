@@ -2,8 +2,7 @@
 
 // Cards of /settings/updates: version, release notes, progress (+ technical log tail), history, updater. Each one is a
 // Panel (Tạo ảnh card language: header strip with title + one-line hint, padded body).
-// Adapted from Ads-Agent-Simple src/components/settings/update-cards.tsx (v0.19.0): release mode only, ToneBadge
-// instead of the Ads status kinds, log tail toggle, manual commands with a copy button.
+// Release mode only, ToneBadge instead of status kinds, log tail toggle, manual commands with a copy button.
 import * as React from "react"
 import {
   Alert02Icon,

@@ -3,7 +3,7 @@
 // executes ONE request at a time with `docker compose` against the host Docker daemon (docker.sock). The web container
 // never gets docker.sock: this process is the only docker-capable component.
 // Self-contained (no `@/` app imports, no `next/*`, no `server-only`): only ./updater-* and `pg`.
-// Ported from Ads-Agent-Simple scripts/updater.ts (v0.19.0, 9b85898): release mode only, Gen Image names.
+// Release mode only.
 import {
   existsSync,
   mkdirSync,

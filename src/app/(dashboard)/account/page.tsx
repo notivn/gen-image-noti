@@ -1,5 +1,4 @@
 // /account - every signed-in user: profile, password, 2FA, sessions, own activity.
-// Ported from Ads-Agent-Simple src/app/(dashboard)/account/page.tsx (v0.19.0) without Zalo / notifications.
 import type { Metadata } from "next"
 
 import { PageHeader } from "@/components/app"

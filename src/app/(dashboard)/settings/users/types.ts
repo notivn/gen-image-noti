@@ -1,5 +1,4 @@
 // Client-side shapes for /settings/users (mirror src/server/services/users.ts read models; no secrets).
-// Ported from Ads-Agent-Simple src/app/(dashboard)/users/types.ts (v0.19.0) without Telegram/Zalo/approvals.
 import type { ActionResult } from "@/lib/action-result"
 
 export type Role = "admin" | "staff"

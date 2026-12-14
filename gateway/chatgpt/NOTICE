@@ -10,12 +10,11 @@ Provenance (chain of custody)
 1. yukkcat/chatgpt2api, commit 9d3e6fc43187c6e2670d93c70d0a700f8b40c1a6,
    VERSION 3.2.2 (AGPL-3.0-only; includes MIT-licensed code derived from
    basketikun/chatgpt2api, see upstream/NOTICE).
-2. giapducthang/topskill (private), directory chatgpt-gateway/, commit b958cc7
-   (2026-12-09): pristine copy of (1) in upstream/, plus Dockerfile and i18n/
-   (Vietnamese translation applied at build time).
-3. gen-image-noti, directory gateway/chatgpt/ (vendored 2026-12-09 from (2)):
-   upstream/ byte-for-byte identical, i18n/ unchanged, Dockerfile with the
-   changes listed in UPSTREAM.md (marked "GEN-IMAGE PATCH").
+2. gen-image-noti, directory gateway/chatgpt/ (vendored 2026-12-09):
+   upstream/ is a byte-for-byte copy of (1); Dockerfile, i18n/ (Vietnamese
+   translation applied at build time), patches/ and deps/ are by the
+   gen-image-noti authors, with the changes listed in UPSTREAM.md (marked
+   "GEN-IMAGE PATCH").
 
 Network use (AGPL section 13)
 -----------------------------

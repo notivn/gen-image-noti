@@ -1,6 +1,6 @@
 // Progress rows of an update request (pure): which of drain / backup / pull / migrate / restart / healthcheck is done,
 // running, waiting or failed, given the status + step the updater wrote (update-system.md).
-// Adapted from Ads-Agent-Simple src/components/settings/update-steps.ts (v0.19.0), release mode only.
+// Release mode only.
 import {
   UPDATE_STEPS,
   type UpdateRequestStatus,

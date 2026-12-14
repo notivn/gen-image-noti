@@ -1,5 +1,4 @@
 // Removes the VISIBLE Gemini sparkle watermark from generated images.
-// Ported from giapducthang/topskill src/lib/watermark.ts@b958cc7.
 //
 // The real library lives in vendor/gemini-watermark-remover/ (MIT, pristine, see
 // UPSTREAM.md there). sharp decodes/encodes on the main thread (native, async);

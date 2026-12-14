@@ -9,9 +9,9 @@
 # Build-arg APP_BUILD_VERSION (CI passes the tag v1.2.3 -> 1.2.3; default "dev") is the version SHOWN in the app,
 # not the compose variable APP_VERSION (which image tag to run; written by the updater).
 # Deployment config (domain, secrets...) is read from the environment at runtime, never baked into the image.
-# Base images pinned by digest (same digests as Ads-Agent-Simple v0.19.0): change the tag -> change the digest.
-# Adapted from Ads-Agent-Simple Dockerfile (v0.19.0): no gateway-source stage, no source-build (branch) mode, plus the
-# vendored watermark remover (vendor/) and sharp (linux x64 + arm64 via the per-platform pnpm install).
+# Base images pinned by digest: change the tag -> change the digest.
+# No source-build (branch) mode. Includes the vendored watermark remover (vendor/) and sharp (linux x64 + arm64 via
+# the per-platform pnpm install).
 
 # ---------------------------------------------------------------------------
 FROM node:24-slim@sha256:55fb5f5a527ea2c5c4a95f963e48ef90aa38c7b346054fdc8ee9957a2b55d205 AS base

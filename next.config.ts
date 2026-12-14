@@ -1,4 +1,4 @@
-// Adapted from Ads-Agent-Simple next.config.ts (v0.19.0, commit 9b85898). Security headers + CSP.
+// Security headers + CSP.
 import type { NextConfig } from "next"
 
 const isDev = process.env.NODE_ENV === "development"

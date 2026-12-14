@@ -1,5 +1,5 @@
 // Client-safe shapes of the update system (.agents/references/update-system.md). Plain serialisable data: the server
-// builds them, the /settings/updates page renders them. Copied from Ads-Agent-Simple src/lib/update-types.ts (v0.19.0).
+// builds them, the /settings/updates page renders them.
 
 /** Steps the `updater` reports, in execution order (`rollback` only appears after a failure). */
 // "drain" runs first - pauses the worker (no new generation jobs) before the backup.

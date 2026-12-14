@@ -1,4 +1,4 @@
-// Shared app components (vendored from Ads-Agent-Simple v0.19.0 9b85898 - see VENDORED.md; design:
+// Shared app components (see VENDORED.md; design:
 // .agents/references/noti-design-system.md). GEN-IMAGE: exports of the modules not vendored here removed.
 export { AppShell, type AppShellProps, type AppUser } from "./app-shell"
 export { AppVersionProvider, useAppVersion } from "./app-version"

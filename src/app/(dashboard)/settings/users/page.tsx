@@ -1,5 +1,5 @@
 // /settings/users - admin only: list users, add staff with a temp password, change role, reset password / 2FA,
-// ban / unban. Ported from Ads-Agent-Simple src/app/(dashboard)/users/page.tsx (v0.19.0), trimmed.
+// ban / unban.
 import type { Metadata } from "next"
 
 import { PageHeader } from "@/components/app"

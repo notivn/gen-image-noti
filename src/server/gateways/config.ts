@@ -49,7 +49,7 @@ export function geminiAdminCreds(): { email: string; password: string } | null {
   const e = env()
   if (!e.GEMINI_GATEWAY_ADMIN_PASSWORD) return null
   return {
-    email: e.GEMINI_GATEWAY_ADMIN_EMAIL ?? "admin@noti.vn",
+    email: e.GEMINI_GATEWAY_ADMIN_EMAIL ?? "admin@example.com",
     password: e.GEMINI_GATEWAY_ADMIN_PASSWORD,
   }
 }

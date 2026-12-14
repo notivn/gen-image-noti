@@ -5,29 +5,26 @@ tu do lam image thay the drop-in cho image cong khai truoc day.
 
 ## Nguon goc (gen-image-noti)
 
-Chuoi vendor: `yukkcat/chatgpt2api` -> `giapducthang/topskill` (`chatgpt-gateway/`) ->
-gen-image-noti (`gateway/chatgpt/`).
+Chuoi vendor: `yukkcat/chatgpt2api` -> gen-image-noti (`gateway/chatgpt/`).
 
 | | |
 |---|---|
 | Repo upstream | https://github.com/yukkcat/chatgpt2api |
 | Commit upstream | `9d3e6fc43187c6e2670d93c70d0a700f8b40c1a6` |
 | VERSION | `3.2.2` |
-| Ngay topskill vendor upstream | 2026-09-01 |
-| Repo trung gian | `giapducthang/topskill` (private), commit `b958cc7` (2026-12-09) |
 | Ngay vendor vao gen-image-noti | 2026-12-09 |
 | Giay phep | AGPL-3.0-only (`upstream/LICENSE`, `upstream/NOTICE`; xem them `NOTICE`) |
 
-Da chep NGUYEN tu topskill: `upstream/` (byte-for-byte, da kiem bang `diff -r`), `i18n/`,
-`Dockerfile`, file nay. Khong co `.git`, `node_modules` trong `upstream/`.
+`upstream/` la ban sao byte-for-byte cua commit tren (da kiem bang `diff -r`). Khong co `.git`,
+`node_modules` trong `upstream/`. `Dockerfile`, `i18n/`, `patches/`, `deps/` va file nay la cua gen-image-noti.
 
-### Thay doi cua gen-image-noti so voi topskill
+### File cua gen-image-noti ngoai `upstream/`
 
 Ngoai `upstream/` (khong bao gio sua):
 
 | File | Thay doi |
 |---|---|
-| `Dockerfile` | Comment dau file ghi nguon; `GEN-IMAGE PATCH (2026-12-09)`: ghim `uv==0.13.13` (topskill cai `uv` khong ghim) |
+| `Dockerfile` | Build multi-stage tu `upstream/` (cung ket qua voi `upstream/Dockerfile`); `GEN-IMAGE PATCH (2026-12-09)`: ghim `uv==0.13.13` |
 | `.dockerignore` (moi) | Bo `.git`, `node_modules`, `dist`, `.venv`, `__pycache__`, `patches/README.md` khoi build context |
 | `NOTICE` (moi) | Nguon goc + giay phep |
 | `patches/README.md` (moi) | Mo ta cac patch DU KIEN (chua ap dung) |
@@ -40,8 +37,7 @@ Ngoai `upstream/` (khong bao gio sua):
 | `english-locale.patch` (2026-12-09) | Doi `OAI-Language`/`Accept-Language` zh-CN -> en-US, van tay trinh duyet `language-zh-CN` -> `en-US`, 2 cau goi y prompt anh tieng Trung -> tieng Anh. Truoc do ChatGPT dat ten cuoc chat va gui thong bao "anh da xong" bang tieng Trung. | `services/openai_backend_api.py`, `utils/pow.py`, `services/protocol/conversation.py`; Dockerfile ap TRUOC `vietnamize` |
 | `image-hide-on-failure.patch` (2026-12-12) | Khi bat `image_remove_conversation_after_result`, upstream chi an cuoc chat tao anh THANH CONG: lan bi tu choi / tra loi chu / qua gio / khong ra anh, va tai khoan bi bo lai khi doi tai khoan thu lai, van nam trong lich su ChatGPT. Patch an ca cuoc chat cua moi lan thu khong ra anh (best-effort, `PATCH is_visible=false`). | `services/protocol/conversation.py` (`_generate_single_image`, ham moi `_cleanup_image_conversation_after_failure`); tao tren nen `english-locale`, Dockerfile ap ngay sau no |
 
-Cac patch con lai van la du kien (xem `patches/README.md`). Viet hoa giao dien + chuoi loi backend lam o buoc build bang `i18n/`
-(giu nguyen tu topskill).
+Cac patch con lai van la du kien (xem `patches/README.md`). Viet hoa giao dien + chuoi loi backend lam o buoc build bang `i18n/`.
 
 ## Nguyen tac BAT BIEN
 
@@ -67,6 +63,6 @@ commit moi cho ra diff sach, khong lan lon voi sua doi cua ta.
 
 ## Cac pha
 
-- Pha 1 (hien tai): build pristine upstream + Viet hoa qua `i18n/` (nhu topskill).
+- Pha 1 (hien tai): build pristine upstream + Viet hoa qua `i18n/`.
 - Pha 2: chen buoc ap `patches/*.patch` trong Dockerfile (co san anchor
   "PHASE 2/3 ANCHOR"). Chi lam sau khi kiem tren tai khoan ChatGPT that.

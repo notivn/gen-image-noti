@@ -1,5 +1,5 @@
 // Shared text-safety rules: schema rejection of control / bidi characters and the sanitiser for external labels
-// returned to AI clients. Ported from Ads MCP Simple v1.1.11 (Telegram channel label cases dropped - no such tool).
+// returned to AI clients.
 import { describe, expect, it } from "vitest"
 
 import {

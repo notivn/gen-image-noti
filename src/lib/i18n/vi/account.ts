@@ -1,5 +1,4 @@
 // Chuỗi giao diện tiếng Việt - nhóm "account" (trang Tài khoản của tôi).
-// Bố cục theo Ads-Agent-Simple (v0.19.0), bỏ Telegram / Zalo / thông báo.
 export const account = {
   metaTitle: "Tài khoản",
   title: "Tài khoản",

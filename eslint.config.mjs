@@ -1,4 +1,4 @@
-// Adapted from Ads-Agent-Simple eslint.config.mjs (v0.19.0). Import boundaries of AGENTS.md rule 7 /
+// Import boundaries of AGENTS.md rule 7 /
 // architecture.md §3: components never import server code (types only); worker-shared code never imports next/*;
 // sharp only inside src/server/image/**.
 import { defineConfig, globalIgnores } from "eslint/config"

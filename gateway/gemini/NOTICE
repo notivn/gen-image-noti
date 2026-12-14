@@ -6,18 +6,17 @@ This directory is licensed under the GNU Affero General Public License version 3
 Provenance (chain of custody)
 -----------------------------
 
-1. giapducthang/gemini-api (private): original FastAPI gateway exposing an
-   OpenAI-compatible API on top of gemini-webapi.
-2. giapducthang/topskill (private), directory gateway/, commit b958cc7
-   (2026-12-09): vendored copy of (1) with TopSkill changes (named sessions,
-   image generation endpoint, extension cookie sync, admin WebUI).
-3. gen-image-noti, directory gateway/gemini/ (vendored 2026-12-09 from (2)):
-   copied app/, Dockerfile, requirements.txt, .env.example, .dockerignore, then
-   applied the changes listed in UPSTREAM.md, each marked in the source with
-   "GEN-IMAGE PATCH (YYYY-MM-DD): reason". New files added by gen-image-noti:
-   app/edits.py, tests/, requirements.lock, requirements-dev.txt,
-   requirements-dev.lock, README.md, NOTICE, UPSTREAM.md, LICENSE (copied from
-   yukkcat/chatgpt2api because topskill gateway/ did not ship one).
+1. Original FastAPI gateway exposing an OpenAI-compatible API on top of
+   gemini-webapi (named sessions, image generation endpoint, extension cookie
+   sync, admin WebUI), written by the author of gen-image-noti in earlier
+   projects.
+2. gen-image-noti, directory gateway/gemini/ (imported 2026-12-09 and
+   maintained here since): app/, Dockerfile, requirements.txt, .env.example,
+   .dockerignore from (1), with the changes listed in UPSTREAM.md, each marked
+   in the source with "GEN-IMAGE PATCH (YYYY-MM-DD): reason". New files added
+   by gen-image-noti: app/edits.py, app/accounts.py, app/log_redact.py,
+   app/webapi_patches.py, tests/, requirements.lock, requirements-dev.txt,
+   requirements-dev.lock, README.md, NOTICE, UPSTREAM.md, LICENSE.
 
 Third-party library
 -------------------

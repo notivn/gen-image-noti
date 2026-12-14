@@ -1,8 +1,7 @@
 // Admin client of the ChatGPT gateway (chatgpt2api 3.2.2 pool): list / add (OAuth or pasted access token) / renew /
 // enable-disable / delete accounts, read the image model catalog, and the "hide image chats" flag
-// (image_remove_conversation_after_result). Ported from giapducthang/topskill b958cc7 src/server/chatgpt-gateway-admin.ts
-// (framework-free, strings in src/lib/i18n/vi/ai-accounts.ts, fake mode added) and checked against the pristine
-// upstream (gateway/chatgpt/upstream):
+// (image_remove_conversation_after_result). Framework-free, strings in src/lib/i18n/vi/ai-accounts.ts, has a fake
+// mode; endpoints checked against the pristine upstream (gateway/chatgpt/upstream):
 // - GET  /api/accounts?page=&page_size<=500 -> {items:[account_row], total}   (api/accounts.py, services/account_view.py)
 // - GET  /api/accounts/{id} -> {item}
 // - POST /api/accounts {tokens, sync_after_import} -> {added, items, removed_ids, errors}

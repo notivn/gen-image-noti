@@ -3,7 +3,7 @@
 Web tự host tạo **ảnh feedback / ảnh UGC** cho sản phẩm bằng tài khoản web ChatGPT và Gemini, ưu tiên điện thoại.
 
 - Từ 1 ảnh sản phẩm ra 1-20 ảnh biến thể, hoặc ghép ảnh đồ vật + nhân vật + ảnh nền + mô tả (có bút tô đồ vật).
-- Tự gỡ watermark nhìn thấy của Gemini, xoá metadata AI, ghi EXIF điện thoại, xuất JPG, chèn logo.
+- Xuất JPG chất lượng cao kèm EXIF kiểu ảnh chụp điện thoại, chèn logo của bạn lên ảnh.
 - Thư viện, link chia sẻ có mật khẩu, kho nhân vật / ảnh nền / logo / prompt mẫu, xác thực 2 bước.
 - Cập nhật một chạm trên giao diện (Quản trị -> Cập nhật), có sao lưu và tự quay về bản cũ khi lỗi.
 
@@ -49,5 +49,14 @@ pnpm lint && pnpm typecheck && pnpm test
 
 ## Giấy phép
 
-Gateway trong `gateway/` là AGPL-3.0 (chatgpt2api, gemini-webapi); xem `THIRD_PARTY_NOTICES.md` và `LICENSE`,
-`NOTICE`, `UPSTREAM.md` trong từng thư mục gateway.
+Mã nguồn mở theo [GNU AGPL-3.0](LICENSE) kèm điều khoản bổ sung trong [NOTICE](NOTICE):
+
+- Bạn được tự do dùng, sửa, phát triển thêm tính năng và phân phối lại, kể cả dùng cho mục đích thương mại.
+- Nếu phân phối bản sửa hoặc cho người khác dùng qua mạng, bạn phải công khai mã nguồn phần đã sửa theo AGPL-3.0.
+- Phải **giữ nguyên logo noti.vn và dòng "Gen Image by noti.vn"** trên giao diện ở những chỗ ứng dụng đang hiển
+  thị (thanh bên / đầu trang, màn hình đăng nhập và cài đặt). Bạn có thể thêm tên, logo của mình bên cạnh.
+- Không được dùng tên, logo noti.vn để ngụ ý noti.vn làm ra hoặc bảo trợ bản sửa của bạn.
+
+Mã của bên thứ ba giữ giấy phép riêng: gateway trong `gateway/` (AGPL-3.0: chatgpt2api, gemini-webapi), thư viện
+trong `vendor/` (MIT). Xem [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) và `LICENSE`, `NOTICE`,
+`UPSTREAM.md` trong từng thư mục.
